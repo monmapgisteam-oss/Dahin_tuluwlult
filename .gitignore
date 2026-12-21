@@ -1,0 +1,12 @@
+# эх өгөгдөл, завсрын кэш (DSM/DTM raster, work.gpkg) — репод орохгүй
+/data/
+# ажлын дэлгэцийн зураг
+/outputs/ui-themes/
+/outputs/dsm-view/
+# орчны тохиргоо (серверийн хаяг)
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.log

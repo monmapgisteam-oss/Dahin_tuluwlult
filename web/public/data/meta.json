@@ -1,0 +1,130 @@
+{
+ "name": "Баянзүрх дүүргийн 2, 30, 31-р хорооны нутаг дэвсгэрийг хамрах орон сууцжуулах төсөл",
+ "areaHa": 158.2,
+ "unitAreaHa": 140.2,
+ "extent": [
+  106.93448329506904,
+  47.92349372082666,
+  106.96629310749309,
+  47.9331984290001
+ ],
+ "counts": {
+  "parcels": 1370,
+  "parcelsRaw": 1488,
+  "buildings": 2321,
+  "gers": 418,
+  "units": 162
+ },
+ "pop": 15138,
+ "hh": 4325,
+ "hhByKind": {
+  "apt": 2154,
+  "ger": 418,
+  "house": 813,
+  "mixedres": 940
+ },
+ "fp": 245135,
+ "gfa": 566504,
+ "greenM2": 6675,
+ "roadKm": {
+  "arterial": 4.73,
+  "local": 18.7,
+  "service": 7.27,
+  "walk": 0.66
+ },
+ "facInside": {
+  "bus": 7,
+  "health": 6,
+  "kinder": 1,
+  "school": 4
+ },
+ "parcelStatus": {
+  "Хүчинтэй": 918,
+  "Цуцлагдсан": 256,
+  "Тодорхойгүй": 70,
+  "Шинэчлэх": 62,
+  "Төсөл": 43,
+  "Хугацаа дууссан": 21
+ },
+ "parcelGrp": {
+  "amin": {
+   "n": 47,
+   "ha": 2.98
+  },
+  "apt": {
+   "n": 53,
+   "ha": 9.45
+  },
+  "commercial": {
+   "n": 73,
+   "ha": 7.6
+  },
+  "ger": {
+   "n": 1146,
+   "ha": 49.61
+  },
+  "industrial": {
+   "n": 13,
+   "ha": 2.35
+  },
+  "infra": {
+   "n": 6,
+   "ha": 1.19
+  },
+  "public": {
+   "n": 32,
+   "ha": 15.28
+  }
+ },
+ "floorsKnown": 95,
+ "floorsDsm": 117,
+ "heightDsm": 2299,
+ "buildingsGone": 88,
+ "terrain": {
+  "source": "DSM UB2026_0423_dsm (0.03 м) → газрын гадарга 5 м (PMF шүүлтүүр) талбайд + Copernicus GLO-30 гадна",
+  "res": 5.0,
+  "slopeExtent": [
+   106.93423438693914,
+   47.92322464192755,
+   106.96663806981229,
+   47.933345617645024
+  ],
+  "slopeBreaks": [
+   0,
+   3,
+   8,
+   15,
+   25
+  ],
+  "slopeShare": [
+   5.1,
+   41.5,
+   34.2,
+   14.7,
+   4.4
+  ],
+  "elevMin": 1312.5,
+  "elevMax": 1425.2,
+  "slopeMean": 10.3,
+  "floodAreaHa": 17.74,
+  "steepAreaHa": 29.88,
+  "maxAccHa": 364.7,
+  "hasDsm": true
+ },
+ "layers": {
+  "boundary": 1,
+  "units": 162,
+  "parcels": 1370,
+  "buildings": 2321,
+  "gers": 418,
+  "facilities": 185,
+  "roads": 863,
+  "green": 33,
+  "hazard": 2,
+  "flow": 3,
+  "scen": 801,
+  "scen_streets": 113,
+  "scen_zones": 7
+ },
+ "generated": "2026-12-21 15:37"
+}

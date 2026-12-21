@@ -1,0 +1,40 @@
+{
+  "_note": "Бүх босго, норм, нэгж өртөг ЭНД. Python шинжилгээ ба вэб апп хоёулаа уншина. ТААМАГЛАЛ = зах зээл/мэргэжилтнээр солих; ШАЛГАХ = нормын заалтыг баталгаажуулах.",
+  "pop": { "hhSize": 3.5, "houseMinM2": 40, "gerFootM2": 30, "aptNetRatio": 0.75, "aptUnitM2": 55 },
+  "roadWidth": { "trunk": 30, "primary": 26, "secondary": 18, "tertiary": 12, "residential": 7, "unclassified": 7, "living_street": 6 },
+  "blockMinM2": 2500,
+  "blockSplitM2": 20000,
+  "cellM": 105,
+  "pieceMinM2": 3500,
+  "radii": [300, 500, 750, 1000],
+  "densityNorm": {
+    "ger": { "far": 0.4, "bcr": 20 },
+    "apt": { "far": 1.2, "bcr": 40 },
+    "mixed": { "far": 3.0, "bcr": 100 },
+    "public": { "far": 2.4, "bcr": 80 }
+  },
+  "strictNorm": true,
+  "normFailMax": 44,
+  "minMeasuredShare": 0.5,
+  "indicators": [
+    { "id": "far", "cat": "urban", "mode": "lower", "weight": 12, "byType": "far", "best": 1.2, "hardMax": 2.4, "decimals": 2 },
+    { "id": "bcr", "cat": "urban", "mode": "lower", "weight": 6, "byType": "bcr", "best": 40, "hardMax": 80, "decimals": 1 },
+    { "id": "density", "cat": "urban", "mode": "band", "weight": 16, "hardMin": 40, "optMin": 300, "optMax": 450, "hardMax": 700, "decimals": 0 },
+    { "id": "green", "cat": "urban", "mode": "higher", "weight": 12, "hardMin": 0, "target": 6, "decimals": 1 },
+    { "id": "bus", "cat": "logistic", "mode": "higher", "weight": 10, "hardMin": 0, "target": 100, "decimals": 0, "radius": 500 },
+    { "id": "arterial", "cat": "logistic", "mode": "lower", "weight": 4, "best": 300, "hardMax": 800, "decimals": 0 },
+    { "id": "streetDensity", "cat": "logistic", "mode": "higher", "weight": 0, "ref": true, "decimals": 1 },
+    { "id": "kinder", "cat": "social", "mode": "higher", "weight": 8, "hardMin": 0, "target": 100, "decimals": 0, "radius": 500 },
+    { "id": "school", "cat": "social", "mode": "higher", "weight": 8, "hardMin": 0, "target": 100, "decimals": 0, "radius": 500 },
+    { "id": "health", "cat": "social", "mode": "higher", "weight": 6, "hardMin": 0, "target": 100, "decimals": 0, "radius": 500 },
+    { "id": "slope", "cat": "hazard", "mode": "lower", "weight": 9, "best": 8, "hardMax": 25, "decimals": 1 },
+    { "id": "flood", "cat": "hazard", "mode": "lower", "weight": 9, "best": 0, "hardMax": 30, "decimals": 0 }
+  ],
+  "hazard": { "floodAccumHa": 2.0, "floodBufferM": 9, "steepPct": 15 },
+  "service": { "kinderPer1000": 60, "schoolPer1000": 150, "bedsPer1000": 6, "kinderSeats": 150, "kinderFp": 880, "schoolLotM2": { "soft": 3500, "super": 5500 }, "schoolSeats": { "soft": 640, "super": 960 }, "schoolFp": { "soft": 1500, "super": 1900 }, "schoolFloors": { "soft": 3, "super": 4 } },
+  "scenario": {
+    "minZoneM2": 4000, "unitM2": 60, "slopeNoBuild": 22, "slopeLowRise": 15, "lowRiseFloors": { "soft": 4, "super": 6 },
+    "soft": { "blockW": 72, "blockH": 60, "street": 14, "depth": 12, "setback": 3, "edge": 6, "minBlock": 900, "floorsHigh": 6, "floorsMid": 6, "floorsLow": 5 },
+    "super": { "blockW": 90, "blockH": 90, "streetIn": 10, "streetOut": 22, "depth": 14, "setback": 4, "edge": 8, "minBlock": 1400, "floorsHigh": 16, "floorsMid": 12, "floorsLow": 12 }
+  }
+}
