@@ -3,11 +3,11 @@ import { useApp } from "@/lib/store";
 import { CATS, IND, UTYPE, P } from "@/lib/config";
 import { normFor, normText, passes, scoreColor, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
-import { HBars, Hero, Kpi, Pass, ScoreChip, Section, Stack } from "../ui";
+import { HBars, Hero, Kpi, Pass, ScoreChip, Section, Stack, Links } from "../ui";
 
 const HH = { ger: ["Гэр", "#c97d55"], house: ["Байшин", "#bf9440"], apt: ["Орон сууц", "#5f93d6"], mixedres: ["Үйлчилгээтэй орон сууц", "#958ad6"] } as const;
 export default function Overview() {
-  const { data, rows, overall, inds, dn, setSection, setMetric } = useApp();
+  const { data, rows, overall, inds, dn, setSection, setMetric, go } = useApp();
   if (!data) return null;
   const m = data.meta;
   const byType = Object.keys(UTYPE).map((k) => ({ key: k, label: UTYPE[k].label, color: UTYPE[k].color, value: rows.filter((r) => r.utype === k).reduce((s, r) => s + r.area_ha, 0) }));
@@ -47,6 +47,7 @@ export default function Overview() {
           {m.buildingsGone > 0 && <li><b>DSM-д байхгүй суурь:</b> {nf(m.buildingsGone)} — тооцооноос хассан</li>}
         </ul>
       </Section>
+      <Links items={[{ label: "Одоогийн байдал", go: () => go("current") }, { label: "Тохиромжийн үнэлгээ", go: () => go("suit") }, { label: "Талбай сонгох", go: () => go("prep", "site") }, { label: "Хувилбар", go: () => go("scenario") }]} />
     </>
   );
 }

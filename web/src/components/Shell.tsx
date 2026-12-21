@@ -2,6 +2,8 @@
 // Бүрхүүл — Бөөрөлжүүтийн загвар: зүүн цэс (хураагддаг dock) · толгой мөр · бөөрөнхий шилэн газрын зураг · өргөн нь чирэгддэг баруун самбар.
 import dynamic from "next/dynamic";
 import { FAC_ICON, GER_ICON } from "@/lib/symbols";
+import { BENEFITS, benefitLegend, useBenefit } from "@/lib/benefit";
+import { SPEED_LEG } from "./sections/Traffic";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Provider, useApp, type Section } from "@/lib/store";
 import { CATS, FAC, IND, PHASE, PHASE_COLOR, SCORE_LEVELS, UTYPE } from "@/lib/config";
@@ -46,9 +48,9 @@ const groupOf = (k: Section) => { let g = "Ерөнхий"; for (const n of NAV)
 const ICONS_LEG: [string, string][] = [[FAC_ICON.school, "Сургууль"], [FAC_ICON.kinder, "Цэцэрлэг"], [FAC_ICON.health, "Эмнэлэг"], [FAC_ICON.bus, "Буудал"], [GER_ICON, "Гэр"]];
 
 function Legend() {
-  const { section, metric, prepView } = useApp();
-  const suitImg = useSuitImage();
-  let title = "", items: { c: string; l: string }[] = [];
+  const { section, metric, prepView, benefit } = useApp();
+  const suitImg = useSuitImage(), ben = useBenefit();
+  let title = "", items: { c: string; l: string; ring?: boolean }[] = [];
   if (section === "overview") { title = "Хэсгийн төрөл"; items = Object.values(UTYPE).map((v) => ({ c: v.color, l: v.label })); }
   else if (section === "current" || section === "assume") {
     title = metric === "score" ? "Нийт оноо" : metric.startsWith("cat:") ? CATS.find((c) => c.key === metric.slice(4))!.short : IND[metric].short;
@@ -57,10 +59,15 @@ function Legend() {
     if (FAC[metric]) items.push({ c: FAC[metric].color, l: FAC[metric].label });
   } else if (section === "suit") { title = suitImg?.label ?? "Тохиромж"; items = SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` }));
   } else if (section === "prep") {
-    if (prepView === "site") { title = "Ээлж дараалал"; items = [1, 2, 3].map((p) => ({ c: PHASE_COLOR[p], l: PHASE[p] })); }
+    if (prepView === "site") { title = "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` })), ...[1, 2, 3].map((p) => ({ c: PHASE_COLOR[p], l: `${PHASE[p]} (хүрээ)`, ring: true }))]; }
+    else if (prepView === "benefit" && benefit === "traffic") { title = "Гудамжны дундаж хурд · оргил цаг"; items = SPEED_LEG; }
+    else if (prepView === "benefit" && ben) {
+      title = BENEFITS.find((b) => b.id === benefit)!.title; items = benefitLegend(ben, benefit);
+      if (benefit === "kinder" || benefit === "school") items.push({ c: BENEFITS.find((b) => b.id === benefit)!.ramp[4], l: `Шинэ ${benefit === "kinder" ? "цэцэрлэг" : "сургууль"} · ${ben.radius[benefit]} м`, ring: true });
+    }
     else { title = "Чөлөөлөх нэгж талбар"; items = [{ c: "#e09a5e", l: "Өмчлөх" }, { c: "#958ad6", l: "Эзэмших / ашиглах" }, { c: "#ffffff", l: "Гэр" }]; }
   } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...Object.values(GREEN_ROLE)].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
-  return <div className="mapLegend"><b>{title}</b><ul>{items.map((i) => <li key={i.l}><i style={{ background: i.c }} />{i.l}</li>)}</ul>
+  return <div className="mapLegend"><b>{title}</b><ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>
     <ul className="legIcons">{ICONS_LEG.map(([src, l]) => <li key={l}><img src={src} alt="" />{l}</li>)}</ul></div>;
 }
 

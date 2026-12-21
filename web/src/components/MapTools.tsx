@@ -7,7 +7,7 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type Mode = "2d" | "3d";
 export type LayerDef = { k: string; label: string; color: string; shape?: "line" | "dot"; noOpacity?: boolean };
 type PanelKey = "base" | "layers" | "opacity" | "measure" | null;
-export type MapMods = { BasemapGallery?: Any; LocalBasemapsSource?: Any; Measurement?: Any; watch?: Any; basemaps?: Any[]; scene?: Any; media?: Any };
+export type MapMods = { BasemapGallery?: Any; LocalBasemapsSource?: Any; Measurement?: Any; watch?: Any; basemaps?: Any[]; scene?: Any; media?: Any; Graphic?: Any };
 
 const I = {
   base: <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><rect x="1.5" y="1.5" width="5.2" height="5.2" rx="1" /><rect x="9.3" y="1.5" width="5.2" height="5.2" rx="1" /><rect x="1.5" y="9.3" width="5.2" height="5.2" rx="1" /><rect x="9.3" y="9.3" width="5.2" height="5.2" rx="1" /><path d="M4.1 4.1h.01M11.9 4.1h.01M4.1 11.9h.01M11.9 11.9h.01" strokeLinecap="round" strokeWidth="1.6" /></svg>,

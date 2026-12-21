@@ -4,10 +4,10 @@ import { useApp, metricScore } from "@/lib/store";
 import { CATS, IND, SCORE_LEVELS, UTYPE, P, type Cat } from "@/lib/config";
 import { levelOf, normFor, normText, passes, scoreColor, scoreInk, scoreInd, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
-import { Flag, Hero, Pass, ScoreChip, Section, Stack, Tabs, tip } from "../ui";
+import { Flag, Hero, Pass, ScoreChip, Section, Stack, Tabs, tip, Links } from "../ui";
 
 export default function Current() {
-  const { data, rows, overall, inds, setInds, dn, metric, setMetric, selected, setSelected, pubOnly, setPubOnly } = useApp();
+  const { data, rows, overall, inds, setInds, dn, metric, setMetric, selected, setSelected, pubOnly, setPubOnly, go } = useApp();
   const tab = (metric === "score" ? "score" : metric.startsWith("cat:") ? metric.slice(4) : inds.find((i) => i.id === metric)?.cat ?? "score") as "score" | Cat;
   const list = useMemo(() => [...rows].map((r) => ({ r, s: metricScore(r, metric) })).sort((a, b) => (a.s ?? 999) - (b.s ?? 999)), [rows, metric]);
   if (!data) return null;
@@ -66,6 +66,7 @@ export default function Current() {
             <span className="scoreTag" style={{ background: scoreColor(s), color: scoreInk(s) }} {...tip(scoreLabel(s))}>{s == null ? "—" : nf(s, 0)}</span>
           </button>))}</div>
       </Section>
+      <Links items={[{ label: "Тохиромжийн үнэлгээ (DSM)", go: () => go("suit") }, { label: "Замын хөдөлгөөний симуляци", go: () => go("prep", "benefit", "traffic") }, { label: "Дахин төлөвлөлтийн үр өгөөж", go: () => go("prep", "benefit", "homes") }]} />
     </>
   );
 }

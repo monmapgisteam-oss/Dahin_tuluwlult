@@ -9,12 +9,12 @@ import { nf } from "@/lib/format";
 import { DEFAULT_W, MODELS, combine, floodDepth, loadPresets, loadSuit, paint, scoreGrid, suitExtent, summarize, unitMeans,
   type FloodResult, type ModelId, type RainPreset, type Scores, type SuitData } from "@/lib/suit";
 import { setSuitImage, useSuitState } from "@/lib/suitStore";
-import { Hero, ScoreChip, Section, Stack, Tabs, tip } from "../ui";
+import { Hero, Links, ScoreChip, Section, Stack, Tabs, tip } from "../ui";
 
 const Eye = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
 
 export default function Suit() {
-  const { rows, selected, setSelected } = useApp();
+  const { rows, selected, setSelected, go } = useApp();
   const [st, set] = useSuitState();
   const [data, setData] = useState<SuitData | null>(null);
   const [presets, setPresets] = useState<RainPreset[]>([]);
@@ -88,6 +88,7 @@ export default function Suit() {
         <Hero eyebrow="Эцсийн тохиромж" value={nf(sum?.mean, 0)} unit="/ 100" chip={<ScoreChip score={nf(sum?.mean, 0)} label={scoreLabel(sum?.mean)} color={scoreColor(sum?.mean)} />}>
           {sum && <Stack segs={SCORE_LEVELS.map((L, i) => ({ key: L.label, label: L.label, color: L.color, value: sum.areas[i] }))} fmt={(v) => `${nf(v, 1)} га`} />}
         </Hero>
+        <Links items={[{ label: "Энэ үнэлгээгээр талбай сонгох", go: () => go("prep", "site") }, { label: "Үр өгөөж", go: () => go("prep", "benefit", "homes") }]} />
         <Section title="Бүсээр">
           <table className="tbl"><tbody>
             <tr><td>Дахин төлөвлөх хэсэг</td><td className="r num">{nf(part((r) => !!r.redev), 0)}</td></tr>

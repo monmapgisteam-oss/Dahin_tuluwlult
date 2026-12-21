@@ -14,7 +14,10 @@ import { buildScenMesh, treeSymbols } from "@/lib/scen3d";
 import { SVC, MESH_EXT } from "@/lib/services";
 import { loadBaseLayers, type BaseUrls } from "@/lib/svcdata";
 import { useSuitImage } from "@/lib/suitStore";
-import { facilityLevel, facilityLabels, facRenderer, facilitySpacing, gerRenderer } from "@/lib/symbols";
+import { FAC_ICON, facilityLevel, facilityLabels, facRenderer, facilitySpacing, gerRenderer } from "@/lib/symbols";
+import { getTraffic, setTraffic, useTraffic } from "@/lib/trafficStore";
+import { IDLE_COLOR, SPEED_COLOR, makeSim, speedClass, type Sim } from "@/lib/traffic/sim";
+import { BENEFITS, DETOUR, benefitBreaks, benefitClass, benefitText, benefitValue, useBenefit } from "@/lib/benefit";
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const FLOOR_H = 3.2;
@@ -70,7 +73,10 @@ export default function MapCanvas() {
   const [imOn, setImOn] = useState(false);       // серверийн бодит 3D mesh ачаалагдсан эсэх
   const [bmOn, setBmOn] = useState(false);
   const [tick, setTick] = useState(0);      // view солигдсоны дараа сонголтын тодруулгыг сэргээнэ
-  const { data, section, metric, rows, selected, setSelected, scen, prepView } = useApp();
+  const { data, section, metric, rows, selected, setSelected, scen, prepView, benefit } = useApp();
+  const ben = useBenefit();
+  const traf = useTraffic();
+  const trafOn = section === "prep" && prepView === "benefit" && benefit === "traffic";
   const activeFacility = section === "current" && FAC[metric] ? metric : null;
   const suitImg = useSuitImage();
   const imUse = layers.imesh && imOn;
@@ -93,6 +99,7 @@ export default function MapCanvas() {
         import("@arcgis/core/layers/support/SceneModifications"), import("@arcgis/core/layers/support/SceneModification"),
           import("@arcgis/core/layers/MediaLayer"), import("@arcgis/core/layers/support/ImageElement"), import("@arcgis/core/layers/support/ExtentAndRotationGeoreference"),
       ])).map((m) => m.default) as Any[];
+      const Graphic = (await import("@arcgis/core/Graphic")).default;
       const svc: Partial<BaseUrls> = (await baseP) ?? {};
       if (dead) return;
       (window as Any).__baseSrc = svc.buildings ? "service" : "local";
@@ -153,6 +160,12 @@ export default function MapCanvas() {
       L.scenMesh = new GraphicsLayer({ id: "scenMesh", elevationInfo: { mode: "absolute-height" }, visible: false });
       treeSymbols().then((sy) => { if (dead) return; R.current.treeR = { type: "unique-value", field: "sp", defaultSymbol: sy.dec, uniqueValueInfos: Object.entries(sy).map(([k, symbol]) => ({ value: k, symbol })),
         visualVariables: [{ type: "size", field: "h", axis: "height", valueUnit: "meters" }, { type: "size", axis: "width-and-depth", useSymbolValue: true }, { type: "rotation", field: "rot" }] }; setTreesOn(true); }).catch((e) => console.warn("[trees]", e));
+      // үр өгөөж: шинэ сургууль, цэцэрлэгийн байршил ба хүртээмжийн тойрог
+      L.fx = new GraphicsLayer({ id: "fx", elevationInfo: { mode: "on-the-ground" } });
+      // замын хөдөлгөөний симуляци: гудамжны дундаж хурд + хөдөлж буй машин
+      L.trafRoads = new GraphicsLayer({ id: "trafRoads", elevationInfo: { mode: "on-the-ground" }, visible: false });
+      L.trafCars = new GraphicsLayer({ id: "trafCars", elevationInfo: { mode: "on-the-ground" }, visible: false });
+      mods.current.Graphic = Graphic;
       L.bmesh = new GraphicsLayer({ id: "bmesh", elevationInfo: { mode: "absolute-height" }, visible: false });
       L.boundary = gj("boundary", "boundary", { renderer: { type: "simple", symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: [79, 140, 255, 1], width: 2.4 } } } });
       L.facilities = gj("facilities", "facilities", { elevationInfo: { mode: "relative-to-scene" },
@@ -161,7 +174,7 @@ export default function MapCanvas() {
       const basemaps = BASEMAPS.map((id) => Basemap.fromId(id)).filter(Boolean);
       mods.current = { ...mods.current, BasemapGallery, LocalBasemapsSource, Measurement, watch, basemaps };
       const map = new ArcGISMap({ basemap: basemaps[0], ground: "world-elevation",
-        layers: [L.ortho, L.orthoHi, L.imesh, L.suit, L.units, L.green, L.parcels, L.hazard, L.scenGround, L.scenLot, L.scenGreen, L.scenRoad, L.scenStreet, L.flow, L.buildings, L.bmesh, L.scenBld, L.scenMesh, L.scenTrees, L.gers, L.khoroo, L.boundary, L.facilities] });
+        layers: [L.ortho, L.orthoHi, L.imesh, L.suit, L.units, L.green, L.parcels, L.hazard, L.scenGround, L.scenLot, L.scenGreen, L.scenRoad, L.scenStreet, L.flow, L.buildings, L.bmesh, L.scenBld, L.scenMesh, L.scenTrees, L.gers, L.khoroo, L.boundary, L.trafRoads, L.trafCars, L.fx, L.facilities] });
       R.current.map = map;
       const make = (m: Mode, vp?: Any) => {
         const base = { container: el.current!, map, popupEnabled: false, ui: { components: ["attribution"] } };   // хэрэгсэл — MapTools (өөрийн шилэн капсул)
@@ -203,21 +216,33 @@ export default function MapCanvas() {
     const ground = mode === "3d" && surfOn;
     const im = ground && imUse;                  // серверийн бодит 3D mesh харагдаж байгаа
     const real = ground && (im || (layers.bmesh && bmOn));      // бодит харагдац: серверийн mesh эсвэл DSM-ээс гаргасан барилгын загвар
-    const color = (r: (typeof rows)[number]): [string, number] => {
+    const benOn = section === "prep" && prepView === "benefit" && !!ben && benefit !== "traffic";
+    const ramp = BENEFITS.find((b) => b.id === benefit)!.ramp, breaks = benOn ? benefitBreaks(ben, benefit) : [];
+    const color = (r: (typeof rows)[number]): [string, number, string?, number?] => {
       if (section === "suit") return [NO_DATA, 0.01];      // raster харагдахын тулд хэсгийг зөвхөн хүрээгээр
       if (section === "overview") return [UTYPE[r.utype]?.color ?? NO_DATA, layers.ortho && !real ? 0.34 : 0.5];
-      if (section === "prep") return prepView === "site" ? [r.phase ? PHASE_COLOR[r.phase] : "#334155", r.phase ? 0.68 : 0.12] : [r.redev ? "#c97d55" : "#334155", r.redev ? 0.4 : 0.1];
+      if (section === "prep" && prepView === "site") return r.site != null ? [PHASE_COLOR[r.phase], 0.01, PHASE_COLOR[r.phase], 2.4] : ["#334155", 0.1];   // тохиромжийн raster дээр ээлжийг хүрээгээр
+      if (section === "prep" && prepView === "benefit") {
+        const u = benOn ? ben.units.get(r.blk) : undefined, v = u ? benefitValue(u, benefit) : null;
+        return v == null ? ["#334155", 0.06] : [ramp[benefitClass(v, breaks)], benefit === "green" ? 0.5 : 0.8];
+      }
+      if (section === "prep") return [r.redev ? "#c97d55" : "#334155", r.redev ? 0.4 : 0.1];
       const s = metricScore(r, metric); return [scoreColor(s), s == null ? 0.25 : 0.66];
     };
+    // газрын зурагт тоогоор: талбай сонголт — тохиромжийн оноо; үр өгөөж — хэсгийн утга
+    const lab: Record<string, string> = {};
+    if (section === "prep" && prepView === "site") for (const r of rows) { if (r.site != null) lab[r.blk] = String(Math.round(r.site)); }
+    else if (benOn) for (const u of ben.units.values()) { const v = benefitValue(u, benefit); if (v != null) lab[u.blk] = benefitText(v, benefit); }
+    const hasLab = Object.keys(lab).length > 0;
     L.units.renderer = { type: "unique-value", field: "blk", defaultSymbol: fill(NO_DATA, 0.2),
-      uniqueValueInfos: rows.map((r) => { const [c, a] = color(r); return { value: r.blk, symbol: fill(c, a * (real ? 0.62 : 1), "rgba(255,255,255,.45)", 0.5) }; }) };   // бодит горимд доорх бодит гадарга тодорхой харагдана
+      uniqueValueInfos: rows.map((r) => { const [c, a, o, w] = color(r); return { value: r.blk, symbol: fill(c, a * (real && !o ? 0.62 : 1), o ?? "rgba(255,255,255,.45)", w ?? 0.5) }; }) };   // бодит горимд доорх бодит гадарга тодорхой харагдана
     L.units.visible = !sc && layers.units;
-    L.parcels.visible = section === "prep" && layers.parcels;
+    L.parcels.visible = section === "prep" && (prepView === "reloc" || prepView === "cost") && layers.parcels;
     L.parcels.renderer = { type: "unique-value", valueExpression: "IIf($feature.redev == 1, IIf($feature.right == 'өмчлөх', 'own', 'poss'), 'no')", uniqueValueInfos: [
       { value: "own", symbol: fill("#e09a5e", 0.55, "rgba(255,255,255,.8)", 0.5) }, { value: "poss", symbol: fill("#958ad6", 0.6, "rgba(255,255,255,.8)", 0.5) },
       { value: "no", symbol: fill("#94a3b8", 0.06, "rgba(255,255,255,.3)", 0.4) }] };
     const where = `scen = '${scen.id}' AND ((zone = 'ger' AND phase <= ${scen.maxPhase})${scen.useVacant ? " OR zone = 'vacant'" : ""})`;
-    for (const [k, kind] of [["scenBld", "bld"], ["scenLot", "lot"], ["scenGreen", "green"]] as const) { L[k].visible = sc; L[k].definitionExpression = `${where} AND kind = '${kind}'`; }
+    for (const [k, kind] of [["scenBld", "bld"], ["scenLot", "lot"], ["scenGreen", "green"]] as const) { L[k].visible = sc || (k === "scenGreen" && benOn && benefit === "green"); L[k].definitionExpression = `${where} AND kind = '${kind}'`; }
     L.scenStreet.visible = sc && !real; L.scenStreet.definitionExpression = where;
     // бодит горим: суурь + зам + мод + фасадтай барилга; энгийн горим: өнгөт блок
     const zwhere = `(zone = 'ger' AND phase <= ${scen.maxPhase})${scen.useVacant ? " OR zone = 'vacant'" : ""}`;
@@ -238,7 +263,7 @@ export default function MapCanvas() {
     L.scenBld.renderer = { type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
       uniqueValueInfos: Object.entries(SCEN_ROLE).map(([k, v]) => ({ value: k, symbol: sym(v.color) })),
       ...(mode === "3d" ? { visualVariables: [{ type: "size", valueExpression: `IIf($feature.role == 'res', Max(2, $feature.floors + (${scen.floorDelta})), $feature.floors) * ${FLOOR_H}`, valueUnit: "meters" }] } : {}) };
-    L.buildings.visible = layers.buildings && !real && section !== "suit";
+    L.buildings.visible = layers.buildings && !real && section !== "suit" && !(section === "prep" && (prepView === "site" || prepView === "benefit"));
     L.buildings.minScale = mode === "2d" && layers.ortho && section === "overview" ? 25000 : 0;
     // хувилбарт: буулгах гэр хорооллын барилгыг нууж, үлдэхийг саарлаар
     const gone = `blk IN (${rows.filter((r) => r.redev && r.phase <= scen.maxPhase).map((r) => r.blk).join(",") || 0})`;
@@ -270,12 +295,26 @@ export default function MapCanvas() {
     L.boundary.visible = layers.boundary;
     for (const [k, ids] of Object.entries(OPACITY_OF)) for (const id of ids) L[id].opacity = (opacity[k] ?? 1) * (id === "buildings" && sc ? 0.55 : 1);
     // Хэсгийн дугаар (A-01 …) — хэрэгслийн «Aa» товч
-    L.units.labelingInfo = [{ labelExpressionInfo: { expression: "$feature.name" }, labelPlacement: "always-horizontal", symbol: mode === "3d"
-      ? { type: "label-3d", symbolLayers: [{ type: "text", material: { color: [255, 255, 255, 1] }, halo: { color: [8, 17, 34, 0.9], size: 1.2 }, font: { weight: "bold" }, size: 9 }] }
-      : { type: "text", color: [255, 255, 255, 1], haloColor: [8, 17, 34, 0.9], haloSize: 1.4, font: { size: 9, weight: "bold" } } }];
-    L.units.labelsVisible = labels;
-    L.facilities.definitionExpression = activeFacility ? `ftype = '${activeFacility}'` : "";
-  }, [ready, rows, section, metric, activeFacility, scen, layers, prepView, mode, opacity, labels, surfOn, bmOn, imUse, treesOn, gerDuplicates, showDsm]);
+    const lsize = hasLab ? 10.5 : 9;
+    L.units.labelingInfo = [{ labelExpressionInfo: { expression: hasLab ? `var d = ${JSON.stringify(lab)}; var k = Text($feature.blk); IIf(HasKey(d, k), d[k], "")` : "$feature.name" }, labelPlacement: "always-horizontal", symbol: mode === "3d"
+      ? { type: "label-3d", symbolLayers: [{ type: "text", material: { color: [255, 255, 255, 1] }, halo: { color: [8, 17, 34, 0.9], size: 1.2 }, font: { weight: "bold" }, size: lsize }] }
+      : { type: "text", color: [255, 255, 255, 1], haloColor: [8, 17, 34, 0.9], haloSize: 1.4, font: { size: lsize, weight: "bold" } } }];
+    L.units.labelsVisible = labels || hasLab;
+    const facOnly = activeFacility ?? (benOn && (benefit === "kinder" || benefit === "school") ? benefit : null);
+    L.facilities.definitionExpression = facOnly ? `ftype = '${facOnly}'` : "";
+    // шинэ сургууль / цэцэрлэг: тэмдэг + хүртээмжийн тойрог (шулуун зайгаар = радиус / тойрох коэффициент)
+    const fx = L.fx, G = mods.current.Graphic; fx.removeAll();
+    if (benOn && G && (benefit === "kinder" || benefit === "school")) {
+      const rad = ben.radius[benefit] / DETOUR, col = hex(ramp[4], 1), href = FAC_ICON[benefit];
+      for (const f of ben.fac) { if (f.type !== benefit) continue;
+        const ring = Array.from({ length: 49 }, (_, i) => { const t = (i / 48) * 2 * Math.PI; return [f.c[0] + (rad * Math.cos(t)) / (111320 * Math.cos((f.c[1] * Math.PI) / 180)), f.c[1] + (rad * Math.sin(t)) / 110540]; });
+        fx.add(new G({ geometry: { type: "polygon", rings: [ring], spatialReference: { wkid: 4326 } }, symbol: { type: "simple-fill", color: [col[0], col[1], col[2], 0.05], outline: { color: col, width: 1.5, style: "dash" } } }));
+        fx.add(new G({ geometry: { type: "point", longitude: f.c[0], latitude: f.c[1] }, symbol: mode === "3d"
+          ? { type: "point-3d", symbolLayers: [{ type: "icon", resource: { href }, size: "26px", outline: { color: [255, 255, 255, 1], size: 1 } }], verticalOffset: { screenLength: 22, maxWorldLength: 40, minWorldLength: 2 }, callout: { type: "line", size: 0.8, color: [255, 255, 255, 0.95] } }
+          : { type: "picture-marker", url: href, width: "28px", height: "28px" } }));
+      }
+    }
+  }, [ready, rows, section, metric, activeFacility, scen, layers, prepView, benefit, ben, mode, opacity, labels, surfOn, bmOn, imUse, treesOn, gerDuplicates, showDsm]);
 
   // Масштабын зааг давахад зөвхөн цэгэн тэмдгээ солино. 2D-д хамгийн ойрын
   // харагдаж буй цэг хүртэлх зайгаар диаметрийг хязгаарлана.
@@ -351,16 +390,50 @@ export default function MapCanvas() {
     return () => { dead = true; };
   }, [ready, imOn, scOn, scen.maxPhase, scen.useVacant]);
 
+  // ── замын хөдөлгөөн: хэмжсэн дундаж хурдаар гудамжийг будна ──
+  const trafRes = trafOn ? traf.results[traf.view] : undefined;
+  useEffect(() => {
+    const L = R.current.L, G = mods.current.Graphic; if (!ready || !G || !L.trafRoads) return;
+    L.trafRoads.visible = L.trafCars.visible = trafOn;
+    L.trafRoads.removeAll();
+    if (!trafRes) return;
+    L.trafRoads.addMany(trafRes.edge.map((e) => new G({ geometry: { type: "polyline", paths: [e.p], spatialReference: { wkid: 102100 } },
+      symbol: { type: "simple-line", cap: "round", width: e.c <= 3 ? 3.4 : e.c >= 6 ? 2.6 : 1.7, color: hex(e.kmh == null ? IDLE_COLOR : SPEED_COLOR[speedClass(e.kmh / e.lim)], e.kmh == null ? 0.7 : 0.95) } })));
+  }, [ready, trafOn, trafRes]);
+  // ── замын хөдөлгөөн: «Тоглуулах» үед симуляцийг бодит цагт урагшлуулж машинуудыг зурна ──
+  const trafPlay = trafOn && traf.playing && !!trafRes;
+  useEffect(() => {
+    const lyr = R.current.L.trafCars, G = mods.current.Graphic; if (!ready || !lyr || !G) return;
+    if (!trafPlay || !traf.scen) { lyr.removeAll(); return; }
+    let dead = false, raf = 0, sim: Sim | null = null, last = 0, drawn = 0, told = 0;
+    const pool: Any[] = [], sym = SPEED_COLOR.map((c) => ({ type: "simple-marker", style: "circle", size: 5.5, color: hex(c, 1), outline: { color: [10, 16, 28, 0.9], width: 0.6 } }));
+    const loop = (now: number) => {
+      if (dead || !sim) return;
+      sim.step(Math.min(0.12, (now - (last || now)) / 1000) * getTraffic().speed); last = now;
+      if (now - drawn > 90) { drawn = now;
+        const ps = sim.poses();
+        for (let i = 0; i < ps.length; i++) { const p = ps[i], geometry = { type: "point", x: p.x, y: p.y, spatialReference: { wkid: 102100 } };
+          if (pool[i]) { pool[i].geometry = geometry; if (pool[i].attributes.k !== p.k) { pool[i].attributes.k = p.k; pool[i].symbol = sym[p.k]; } }
+          else { pool[i] = new G({ geometry, symbol: sym[p.k], attributes: { k: p.k } }); lyr.add(pool[i]); } }
+        if (pool.length > ps.length) lyr.removeMany(pool.splice(ps.length));
+      }
+      if (now - told > 800) { told = now; setTraffic({ live: { ...sim.stats(), t: sim.t } }); }
+      raf = requestAnimationFrame(loop);
+    };
+    makeSim(traf.view, traf.scen, 11).then((s) => { if (dead) return; s.step(300); s.resetStats(); sim = s; raf = requestAnimationFrame(loop); }).catch((e) => console.warn("[traffic]", e));
+    return () => { dead = true; cancelAnimationFrame(raf); lyr.removeAll(); };
+  }, [ready, trafPlay, traf.view, traf.scen]);
+
   // ── тохиромжийн raster: зураг солигдох бүрд MediaLayer-ийн элементийг шинэчилнэ ──
   useEffect(() => {
     const lyr = R.current.L.suit, M = mods.current.media; if (!ready || !lyr || !M) return;
-    lyr.visible = section === "suit" && !!suitImg;
+    lyr.visible = (section === "suit" || (section === "prep" && prepView === "site")) && !!suitImg;
     if (!suitImg || R.current.suitCanvas === suitImg.canvas) return;
     R.current.suitCanvas = suitImg.canvas;
     const [xmin, ymin, xmax, ymax] = suitImg.ext;
     lyr.source.elements.removeAll();
     lyr.source.elements.add(new M.ImageElement({ image: suitImg.canvas, georeference: new M.ExtentGeoref({ extent: new M.Extent({ xmin, ymin, xmax, ymax, spatialReference: { wkid: 3857 } }) }) }));
-  }, [ready, suitImg, section]);
+  }, [ready, suitImg, section, prepView]);
 
   // ── хувилбарын шинэ барилгын 3D загвар: сонголт өөрчлөгдөх бүрд дахин угсарна ──
   const realScen = scOn && mode === "3d" && surfOn && (imUse || (layers.bmesh && bmOn));

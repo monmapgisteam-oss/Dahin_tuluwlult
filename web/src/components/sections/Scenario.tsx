@@ -5,12 +5,12 @@ import { P } from "@/lib/config";
 import { GROUP, ITEM, type Group } from "@/lib/cost";
 import { relocCost, relocQty, scenFin, scenQty, type ScenOpt } from "@/lib/model";
 import { mnt, nf, usdM } from "@/lib/format";
-import { Flag, Kpi, Pass, Section, Stack, Tabs } from "../ui";
+import { Flag, Kpi, Pass, Section, Stack, Tabs, Links } from "../ui";
 import { PhasePick } from "./Prep";
 
 const NAME = { soft: "Soft city", super: "Superblock" } as const;
 export default function Scenario() {
-  const { data, rows, cost, scen, setScen, dn } = useApp();
+  const { data, rows, cost, scen, setScen, dn, go } = useApp();
   const calc = (o: ScenOpt) => { const q = scenQty(data!.feats, data!.streets, rows, o, cost); const rc = relocCost(relocQty(rows, o.maxPhase), cost); return { q, rc, f: scenFin(q, rc, o, cost), rel: relocQty(rows, o.maxPhase) }; };
   const both = useMemo(() => (data ? { soft: calc({ ...scen, id: "soft" }), super: calc({ ...scen, id: "super" }) } : null), [data, rows, cost, scen]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !both) return null;
@@ -71,6 +71,7 @@ export default function Scenario() {
           <tbody>{cmp.map(([l, fn]) => <tr key={l}><td>{l}</td><td className="r num">{fn(both.soft)}</td><td className="r num">{fn(both.super)}</td></tr>)}</tbody></table>
         <ul className="notes"><li>Айлын хэмжээ {P.scenario.unitM2} м² (нийт талбайгаас ашигтай {P.pop.aptNetRatio * 100}%) · өрх × {P.pop.hhSize}</li></ul>
       </Section>
+      <Links items={[{ label: "Үр өгөөж газрын зурагт", go: () => go("prep", "benefit", "homes") }, { label: "Замын хөдөлгөөн", go: () => go("prep", "benefit", "traffic") }, { label: "Ээлж, тохиромжтой байршил", go: () => go("prep", "site") }]} />
     </>
   );
 }

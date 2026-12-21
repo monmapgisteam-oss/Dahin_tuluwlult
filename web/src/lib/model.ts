@@ -9,9 +9,11 @@ export type Unit = {
   arterial: number; streetDensity: number; slope: number; flood: number; steep_pct: number; elev: number;
   redev: boolean; n_parcel: number; land_m2: number; land_own: number; land_poss: number; n_valid: number; n_cancel: number;
   keep_hh: number; keep_fp: number; keep_gfa: number; n_house: number; house_m2: number; aux_m2: number; other_gfa: number; hh_low: number; untitled_hh: number;
-  site: number | null; site_need: number | null; site_feas: number | null; site_acc: number | null; site_ease: number | null; site_rank: number | null; phase: number;
+  /** Талбай сонголт: DSM тохиромжийн дундаж оноо (0–100), «тохиромжтой» нүдний хувь ба талбай (га) — 04_indicators.py */
+  site: number | null; site_ok: number | null; site_ha: number | null; site_rank: number | null; phase: number;
 };
-export type SFeat = { scen: string; zone: string; kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; phase: number; slope: number; area: number };
+export type SFeat = { scen: string; zone: string; kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; phase: number; slope: number; area: number;
+  /** төв цэг [уртраг, өргөрөг] — store ачаалахдаа геометрээс бодно */ c?: [number, number] };
 export type SStreet = { scen: string; zone: string; cls: string; phase: number; len: number };
 export type Line = { k: string; qty: number; usd: number };
 

@@ -138,16 +138,47 @@ for c in hs: u[c] = hs[c].values.round(0)
 u["other_gfa"] = other.values.round(0); u["hh_low"] = lowhh.values
 u["untitled_hh"] = dw[dw.kind.isin(["house", "ger"]) & dw.pid.isna()].groupby("blk").hh.sum().reindex(blocks.blk).fillna(0).values
 
-# ───────── Талбай сонголт (дарааллын индекс, 0–100) ─────────
-# хэрэгцээ: одоогийн оноо бага; боломж: налуу, үер бага, гол зам/автобус ойр; хялбар: га тутмын өрх цөөн, хадгалах барилга бага
-def nz(s, lo, hi): return ((s - lo) / (hi - lo)).clip(0, 1)
-need = 1 - nz(u.score.fillna(50), 20, 80)
-feas = 1 - (0.6 * nz(u.slope, 5, 20) + 0.4 * nz(u.flood, 0, 40))
-acc = 1 - (0.5 * nz(u.arterial, 100, 600) + 0.5 * nz(u.d_bus, 200, 800))
-ease = 1 - (0.7 * nz(u.hh_low / u.area_ha, 5, 30) + 0.3 * nz(u.other_gfa / (u.area_ha * 1e4), 0, 0.3))
-u["site_need"] = (need * 100).round(0); u["site_feas"] = (feas * 100).round(0); u["site_acc"] = (acc * 100).round(0); u["site_ease"] = (ease * 100).round(0)
-u["site"] = (30 * need + 30 * feas + 20 * acc + 20 * ease).round(1)
-u.loc[~(u.redev | (u["utype"] == "vacant")), ["site", "site_need", "site_feas", "site_acc", "site_ease"]] = np.nan
+# ───────── Талбай сонголт: тохиромжтой байршил (DSM тохиромжийн үнэлгээ, 0–100) ─────────
+# Нүд бүрийн эцсийн тохиромж = Σ жин·оноо / Σ жин (params.json → suit; вэбийн lib/suit.ts-тэй ижил тооцоо).
+# Түүхий тор: 12_suit.py → web/public/suit; үерийн гүн: web/scripts/bake-flood.mjs → flood_T{rainT}.u16.
+# Хэсгийн оноо = нүднүүдийн дундаж; ээлж = тохиромжтойгоос нь эхэлнэ.
+def suit_by_unit():
+    import rasterio.transform as rt
+    from rasterio import features
+    S, cfg = ROOT / "web/public/suit", P["suit"]
+    if not (S / "meta.json").exists(): return None
+    m = json.loads((S / "meta.json").read_text(encoding="utf8")); nx, ny = m["nx"], m["ny"]
+    mask = np.fromfile(S / "mask.u8", "u1").astype(bool)
+    raw = {k: np.fromfile(S / f"{k}.f32", "<f4") for k in cfg["curves"]}
+    sc = {k: np.interp(raw[k], *zip(*c)) for k, c in cfg["curves"].items()}
+    fl = S / f"flood_T{cfg['rainT']}.u16"
+    if fl.exists():
+        raw["flood"] = (np.fromfile(fl, "<u2") / 100).astype("f4"); sc["flood"] = np.ones(nx * ny)
+        for mn, v in sorted(cfg["floodClasses"][:-1]): sc["flood"][raw["flood"] >= mn] = v
+    else: print("  ! үерийн гүн (flood_T%s.u16) алга — үерийн шалгуургүй тооцлоо" % cfg["rainT"])
+    tw = np.zeros(nx * ny); ts = np.zeros(nx * ny)
+    for k, v in sc.items():
+        w = cfg["weights"][k]; ok = ~np.isnan(v)
+        tw[ok] += w; ts[ok] += w * v[ok]
+    fin = np.where(tw > 0, ts / np.where(tw > 0, tw, 1), np.nan)
+    fin[(raw["slope"] > cfg["exclSlope"]) | (raw.get("flood", np.zeros(1)) >= cfg["exclFlood"])] = 0
+    fin[~mask] = np.nan
+    T = rt.from_origin(m["x0"], m["y1"], m["cell"], m["cell"])
+    ur = features.rasterize([(g, int(b)) for g, b in zip(blocks.to_crs(3857).geometry, blocks.blk)], out_shape=(ny, nx), transform=T, fill=0, dtype="uint16").ravel()
+    d = pd.DataFrame({"blk": ur, "s": fin * 100}).dropna(); d = d[d.blk > 0]
+    d["ok"] = d.s >= cfg["okMin"]
+    g = d.groupby("blk").agg(site=("s", "mean"), n=("s", "size"), ok=("ok", "sum"))
+    g["site_ok"] = g.ok / g.n * 100; g["site_ha"] = g.ok * m["cellGround"] ** 2 / 1e4
+    return g
+
+su = suit_by_unit()
+if su is not None:
+    u["site"] = u.blk.map(su.site).round(1); u["site_ok"] = u.blk.map(su.site_ok).round(0); u["site_ha"] = u.blk.map(su.site_ha).round(2)
+else:      # тохиромжийн тор үүсээгүй үед: налуу + урсацын зурваст суурилсан ойролцоо оноо
+    print("  ! web/public/suit алга — талбай сонголтыг налуу, урсацын зурвасаар ойролцоолов (12_suit.py-г ажиллуулаад дахин тооцно)")
+    def nz(s, lo, hi): return ((s - lo) / (hi - lo)).clip(0, 1)
+    u["site"] = ((1 - (0.6 * nz(u.slope, 5, 20) + 0.4 * nz(u.flood, 0, 40))) * 100).round(1); u["site_ok"] = np.nan; u["site_ha"] = np.nan
+u.loc[~(u.redev | (u["utype"] == "vacant")), ["site", "site_ok", "site_ha"]] = np.nan
 cand = u[u["site"].notna()].sort_values("site", ascending=False)
 u["site_rank"] = cand["site"].rank(ascending=False, method="min").reindex(u.index)
 q = cand["site"].quantile([2 / 3, 1 / 3]).values

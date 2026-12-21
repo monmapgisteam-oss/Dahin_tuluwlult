@@ -63,6 +63,10 @@ export const ScoreChip = ({ score, label, color }: { score: string; label: strin
 );
 export const Flag = ({ f }: { f?: string }) => (f ? <span className={`flag ${f === "ШАЛГАХ" ? "chk" : ""}`} {...tip(f === "ШАЛГАХ" ? "Нормын заалтыг баталгаажуулах шаардлагатай" : "Концепц шатны таамаглал — зах зээл, мэргэжилтнээр солино")}>{f}</span> : null);
 
+/** Хэсэг хоорондын холбоос — шинжилгээний алхмуудыг дараалан үзэхэд */
+export function Links({ items }: { items: { label: string; go: () => void }[] }) {
+  return <nav className="xlinks" aria-label="Холбоотой хэсэг"><span>Холбоотой</span>{items.map((i) => <button key={i.label} className="xlink" onClick={i.go}>{i.label} →</button>)}</nav>;
+}
 export function Section({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
   return <section className="sec"><header><h3>{title}</h3>{right}</header>{children}</section>;
 }

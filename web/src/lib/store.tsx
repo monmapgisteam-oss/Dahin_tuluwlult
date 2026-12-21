@@ -4,6 +4,7 @@ import { INDICATORS, P, type Indicator, type Cat } from "./config";
 import { DEFAULT_COST, type CostParams } from "./cost";
 import { scoreUnit, type Scored } from "./score";
 import type { Unit, SFeat, SStreet, ScenOpt } from "./model";
+import type { BenefitId } from "./benefit";
 
 export type Section = "overview" | "current" | "suit" | "prep" | "scenario" | "assume";
 export type Meta = {
@@ -12,8 +13,9 @@ export type Meta = {
   parcelGrp: Record<string, { n: number; ha: number }>;
   terrain: { source: string; hasDsm: boolean; slopeMean: number; slopeShare: number[]; slopeBreaks: number[]; elevMin: number; elevMax: number; floodAreaHa: number; steepAreaHa: number; maxAccHa: number };
 };
-type Dw = { blk: number; pop: number; d: Record<string, number> };
+export type Dw = { blk: number; pop: number; kind: string; lon: number; lat: number; d: Record<string, number> };
 export type Data = { meta: Meta; units: Unit[]; dw: Dw[]; feats: SFeat[]; streets: SStreet[] };
+export type PrepView = "reloc" | "cost" | "site" | "benefit";
 export type DN = Record<string, { far: number; bcr: number }>;
 export type Row = Unit & { raw: Record<string, number | null>; sc: Scored };
 
@@ -25,8 +27,11 @@ type Ctx = {
   inds: Indicator[]; setInds: (i: Indicator[]) => void; dn: DN; setDn: (d: DN) => void;
   cost: CostParams; setCost: (c: CostParams) => void;
   scen: ScenOpt; setScen: (s: ScenOpt) => void;
-  prepView: "reloc" | "site"; setPrepView: (v: "reloc" | "site") => void;
+  prepView: PrepView; setPrepView: (v: PrepView) => void;
+  benefit: BenefitId; setBenefit: (b: BenefitId) => void;   // «Үр өгөөж» табд газрын зурагт харуулах үзүүлэлт
   pubOnly: boolean; setPubOnly: (v: boolean) => void;      // сургууль → зөвхөн төрийн, эмнэлэг → зөвхөн өрхийн эрүүл мэндийн төв
+  /** Хэсэг хооронд шилжих (холбоос): хэсэг + «Бэлтгэл»-ийн таб + үр өгөөжийн үзүүлэлт */
+  go: (s: Section, v?: PrepView, b?: BenefitId) => void;
   rows: Row[]; overall: { score: number | null; cats: Record<Cat, number | null>; raw: Record<string, number | null> };
   reset: () => void;
 };
@@ -34,6 +39,13 @@ const C = createContext<Ctx | null>(null);
 export const useApp = () => { const c = useContext(C); if (!c) throw new Error("no ctx"); return c; };
 
 const KEY = "dahin:v1";
+/** Полигоны гадна цагиргийн хүрээний төв [уртраг, өргөрөг] */
+function centre(g: { type: string; coordinates: number[][][] | number[][][][] }): [number, number] | undefined {
+  const ring = (g.type === "MultiPolygon" ? (g.coordinates as number[][][][])[0]?.[0] : (g.coordinates as number[][][])[0]); if (!ring?.length) return undefined;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [(x0 + x1) / 2, (y0 + y1) / 2];
+}
 const j = async (u: string) => { const r = await fetch(u); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); };
 
 export function Provider({ children }: { children: ReactNode }) {
@@ -46,7 +58,8 @@ export function Provider({ children }: { children: ReactNode }) {
   const [dn, setDn] = useState<DN>(P.densityNorm);
   const [cost, setCost] = useState<CostParams>(DEFAULT_COST);
   const [scen, setScen] = useState<ScenOpt>({ id: "soft", floorDelta: 0, useVacant: false, maxPhase: 3 });
-  const [prepView, setPrepView] = useState<"reloc" | "site">("reloc");
+  const [prepView, setPrepView] = useState<PrepView>("reloc");
+  const [benefit, setBenefit] = useState<BenefitId>("homes");
   const [pubOnly, setPubOnly] = useState(false);
 
   useEffect(() => {
@@ -61,8 +74,8 @@ export function Provider({ children }: { children: ReactNode }) {
         const ci = (n: string) => d.cols.indexOf(n);
         setData({
           meta, units: u.features.map((x: { properties: Unit }) => x.properties),
-          dw: d.rows.map((r: (number | string)[]) => ({ blk: r[ci("blk")], pop: r[ci("pop")], d: { bus: r[ci("bus")], kinder: r[ci("kinder")], school: r[ci("school")], health: r[ci("health")], schoolpub: r[ci("schoolpub")], healthfam: r[ci("healthfam")] } })),
-          feats: f.features.map((x: { properties: SFeat }) => x.properties), streets: s.features.map((x: { properties: SStreet }) => x.properties),
+          dw: d.rows.map((r: (number | string)[]) => ({ blk: r[ci("blk")], pop: r[ci("pop")], kind: r[ci("kind")], lon: r[ci("lon")], lat: r[ci("lat")], d: { bus: r[ci("bus")], kinder: r[ci("kinder")], school: r[ci("school")], health: r[ci("health")], schoolpub: r[ci("schoolpub")], healthfam: r[ci("healthfam")] } })),
+          feats: f.features.map((x: { properties: SFeat; geometry: { type: string; coordinates: number[][][] | number[][][][] } }) => ({ ...x.properties, c: centre(x.geometry) })), streets: s.features.map((x: { properties: SStreet }) => x.properties),
         });
       }).catch((e) => setErr(String(e)));
   }, []);
@@ -103,8 +116,9 @@ export function Provider({ children }: { children: ReactNode }) {
     return { rows, overall };
   }, [data, inds, dn, pubOnly]);
 
+  const go = (s: Section, v?: PrepView, b?: BenefitId) => { if (v) setPrepView(v); if (b) setBenefit(b); setSection(s); };
   const reset = () => { setInds(INDICATORS); setDn(P.densityNorm); setCost(DEFAULT_COST); };
-  return <C.Provider value={{ data, err, section, setSection, metric, setMetric, selected, setSelected, inds, setInds, dn, setDn, cost, setCost, scen, setScen, prepView, setPrepView, pubOnly, setPubOnly, rows, overall, reset }}>{children}</C.Provider>;
+  return <C.Provider value={{ data, err, section, setSection, metric, setMetric, selected, setSelected, inds, setInds, dn, setDn, cost, setCost, scen, setScen, prepView, setPrepView, benefit, setBenefit, go, pubOnly, setPubOnly, rows, overall, reset }}>{children}</C.Provider>;
 }
 
 /** Сонгосон хэмжүүрийн утга (оноо эсвэл түүхий) */

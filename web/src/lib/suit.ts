@@ -2,7 +2,7 @@
 // шалгуур бүр raster (түүхий утга → 0–1 оноо, муруйгаар), эцсийн тохиромж = Σ жин·оноо / Σ жин.
 // Түүхий тор: analysis/12_suit.py → /suit (EPSG:3857, үерийн шийдэгчийн нүдтэй давхцана). Үерийн гүн: lib/flood (WebGL2 гүехэн усны шийдэгч).
 // Цэвэр функц — DOM/SDK-гүй (зураг будах, шийдэгч ажиллуулахаас бусад).
-import { SCORE_LEVELS } from "./config";
+import { P, SCORE_LEVELS } from "./config";
 
 export type Curve = [number, number][];
 export function curveScore(c: Curve, v: number) {
@@ -12,19 +12,12 @@ export function curveScore(c: Curve, v: number) {
 }
 export type ModelId = "slope" | "earth" | "flood" | "sun" | "shelter" | "view" | "elev";
 export type ModelDef = { id: ModelId; label: string; unit: string; note: string; hint: string; curve?: Curve; score: (v: number) => number };
-/** Үерийн гүний ангилал → оноо (Бөөрөлжүүт lib/buildingSuit FLOOD_CLASSES) */
-export const FLOOD_CLASSES = [{ min: 1, score: 0 }, { min: 0.5, score: 0.15 }, { min: 0.3, score: 0.35 }, { min: 0.1, score: 0.6 }, { min: -Infinity, score: 1 }];
+/** Үерийн гүний ангилал → оноо (Бөөрөлжүүт lib/buildingSuit FLOOD_CLASSES) — params.json suit.floodClasses [доод гүн м, оноо] */
+export const FLOOD_CLASSES = (P.suit.floodClasses as number[][]).map(([min, score], i, a) => ({ min: i === a.length - 1 ? -Infinity : min, score }));
 const floodScore = (d: number) => FLOOD_CLASSES.find((c) => d >= c.min)!.score;
 const byCurve = (c: Curve) => (v: number) => curveScore(c, v);
-/** ТААМАГЛАЛ: муруйнууд концепц шатны; налуу, газар шороо, үер нь Бөөрөлжүүт төслийн муруй */
-const CURVES: Record<Exclude<ModelId, "flood">, Curve> = {
-  slope: [[0, 0.8], [0.5, 1], [3, 1], [8, 0.75], [15, 0.45], [25, 0.1], [35, 0]],
-  earth: [[0, 1], [0.25, 0.95], [0.5, 0.8], [1, 0.55], [2, 0.25], [3, 0.05], [4, 0]],
-  sun: [[50, 0], [80, 0.3], [100, 0.6], [125, 0.9], [150, 1]],
-  shelter: [[-2, 0], [0, 0.3], [3, 0.65], [8, 1]],
-  view: [[10, 0], [30, 0.4], [50, 0.75], [70, 1]],
-  elev: [[0, 1], [30, 1], [60, 0.6], [90, 0.25], [115, 0]],
-};
+/** ТААМАГЛАЛ: муруйнууд концепц шатны; налуу, газар шороо, үер нь Бөөрөлжүүт төслийн муруй. Утга: config/params.json → suit.curves */
+const CURVES = P.suit.curves as unknown as Record<Exclude<ModelId, "flood">, Curve>;
 export const MODELS: ModelDef[] = [
   { id: "slope", label: "Налуу", unit: "%", note: "гадаргын налуу", hint: "0.5–3% хамгийн тохиромжтой; 25%-иас дээш бол барилгажилтад тохиромжгүй (оноо 0).", curve: CURVES.slope, score: byCurve(CURVES.slope) },
   { id: "earth", label: "Газар шороо", unit: "м", note: "тэгшлэх гүн", hint: "40 × 40 м талбайг хэвтээ тэгшлэх ухалт/дүүргэлтийн дундаж гүн.", curve: CURVES.earth, score: byCurve(CURVES.earth) },
@@ -37,9 +30,11 @@ export const MODELS: ModelDef[] = [
 export const MODEL_IDS = MODELS.map((m) => m.id);
 export type Weights = Record<ModelId, number>;
 /** ТААМАГЛАЛ: анхдагч жин (нийлбэр 100) */
-export const DEFAULT_W: Weights = { slope: 20, earth: 15, flood: 25, sun: 15, shelter: 10, view: 5, elev: 10 };
+export const DEFAULT_W: Weights = P.suit.weights;
 /** Хоригдох нүд: налуу > 25% эсвэл үерийн гүн ≥ 1 м → эцсийн оноо 0 */
-export const EXCL_SLOPE = 25, EXCL_FLOOD = 1;
+export const EXCL_SLOPE = P.suit.exclSlope, EXCL_FLOOD = P.suit.exclFlood;
+/** Талбай сонголт: «тохиромжтой» гэж тооцох доод оноо (0–100) ба үерийн тооцооны борооны давтамж */
+export const OK_MIN = P.suit.okMin, SITE_T = P.suit.rainT;
 
 export type SuitMeta = { x0: number; y1: number; cell: number; cellGround: number; nx: number; ny: number; i0: number; j0: number; areaHa: number; stats: Record<string, number[]> };
 export type SuitData = { m: SuitMeta; mask: Uint8Array; units: Uint16Array; raw: Partial<Record<ModelId, Float32Array>> };
