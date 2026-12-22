@@ -1,53 +1,119 @@
 "use client";
-import { useApp } from "@/lib/store";
-import { CATS, IND, UTYPE, P } from "@/lib/config";
+import type { CSSProperties, ReactNode } from "react";
+import { useApp, weightedScore, type Row } from "@/lib/store";
+import { BLD_GROUP, CATS, HH, IND, UTYPE, P, type BuildingStyle, type StructureGroup } from "@/lib/config";
+import { countStructures } from "@/lib/screening";
 import { normFor, normText, passes, scoreColor, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
-import { HBars, Hero, Kpi, Pass, ScoreChip, Section, Stack, Links } from "../ui";
+import { Donut, HBars, Kpi, Pass, Section, Stack } from "../ui";
 
-const HH = { ger: ["Гэр", "#c97d55"], house: ["Байшин", "#bf9440"], apt: ["Орон сууц", "#5f93d6"], mixedres: ["Үйлчилгээтэй орон сууц", "#958ad6"] } as const;
-export default function Overview() {
-  const { data, rows, overall, inds, dn, setSection, setMetric, go } = useApp();
+const FOLD_ICON = {
+  chart: "M4 20v-8M12 20V4M20 20v-12",
+  table: "M3 4h18v16H3ZM3 10h18M3 15h18M10 10v10",
+  doc: "M5 3h10l4 4v14H5ZM9 9h2m-2 4h6m-6 4h6",
+};
+function Fold({ icon, title, hint, children }: { icon: keyof typeof FOLD_ICON; title: string; hint?: string; children: ReactNode }) {
+  return <details>
+    <summary>
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={FOLD_ICON[icon]} /></svg>
+      {title}<span>{hint}</span>
+    </summary>
+    <div>{children}</div>
+  </details>;
+}
+
+const structureGroups: StructureGroup[] = ["ger", "house", "apt", "service", "aux", "industrial"];
+type StructureControl = { style: BuildingStyle; onHighlight: (style: StructureGroup | "all") => void };
+
+export default function Overview({ style, onHighlight }: StructureControl) {
+  const { data, visibleRows, selected, households, parcelCounts, filters, toggleFilter, overall, inds, dn, setSection, setMetric } = useApp();
   if (!data) return null;
   const m = data.meta;
-  const byType = Object.keys(UTYPE).map((k) => ({ key: k, label: UTYPE[k].label, color: UTYPE[k].color, value: rows.filter((r) => r.utype === k).reduce((s, r) => s + r.area_ha, 0) }));
+  const selectedRow = visibleRows.find((r) => r.blk === selected);
+  const rows = selectedRow ? [selectedRow] : visibleRows;
+  const scoped = !!selectedRow || Object.values(filters).some((keys) => keys.length > 0);
+  const unit = rows.length === 1 ? rows[0] : null;
+  const sum = (get: (r: Row) => number) => rows.reduce((s, r) => s + get(r), 0);
+  const unitArea = scoped ? sum((r) => r.area_ha) : m.unitAreaHa;
+  const hh = scoped ? sum((r) => r.hh) : m.hh;
+  const structures = countStructures(data.inventory.assets, rows);
+  const parcels = !scoped ? m.counts.parcels : parcelCounts && sum((r) => parcelCounts.get(r.blk)?.count ?? 0);
+  const valid = !scoped ? m.parcelStatus["Хүчинтэй"] : parcelCounts && sum((r) => parcelCounts.get(r.blk)?.valid ?? 0);
+  const byType = Object.entries(UTYPE).map(([key, { label, color }]) => ({
+    key, label, color, value: sum((r) => r.utype === key ? r.area_ha : 0),
+  }));
+  const byHome = Object.entries(HH).map(([key, [label, color]]) => ({
+    key, label, color, value: scoped ? sum((r) => households.get(r.blk)?.[key] ?? 0) : m.hhByKind[key] ?? 0,
+  }));
+  const score = scoped ? weightedScore(rows, (r) => r.sc.score) : overall.score;
+  const categories = CATS.map((c) => {
+    const value = scoped ? weightedScore(rows, (r) => r.sc.cats[c.key]) : overall.cats[c.key];
+    return { key: c.key, label: c.short, value, color: scoreColor(value), display: nf(value, 0) };
+  });
   const head = ["far", "bcr", "density", "green", "bus", "kinder", "school", "health"];
+  const openScore = () => { setMetric("score"); setSection("current"); };
   return (
     <>
-      <Hero eyebrow="Төлөвлөлтийн нийт талбай" value={nf(m.areaHa, 1)} unit="га" chip={<ScoreChip score={nf(overall.score, 0)} label={scoreLabel(overall.score)} color={scoreColor(overall.score)} />}>
-        <Stack segs={byType} fmt={(v) => nf(v, 1)} />
-      </Hero>
-      <div className="kpis">
-        <Kpi label="Хүн ам" value={nf(m.pop)} sub="тооцоолсон" />
-        <Kpi label="Өрх" value={nf(m.hh)} />
-        <Kpi label="Талбар" icon="parcel" value={nf(m.counts.parcels)} sub={`хүчинтэй ${nf(m.parcelStatus["Хүчинтэй"])}`} />
-        <Kpi label="Барилга" value={nf(m.counts.buildings)} sub={`гэр ${nf(m.counts.gers)}`} />
+      <div className="ovHero">
+        {unit ? `${unit.name} хэсгийн талбай` : scoped ? "Шүүсэн хэсгүүдийн талбай" : "Төлөвлөлтийн нийт талбай"}
+        <div className="ovHeroNum">{nf(scoped ? unitArea : m.areaHa, unit ? 2 : 1)} <small>га</small></div>
+        <button className="ovChip" onClick={openScore} title="Стандартын нийцэл" style={{ "--c": scoreColor(score) } as CSSProperties}>
+          <i />{score != null && `${nf(score, 0)} / 100`} <span>{scoreLabel(score)}</span>
+        </button>
       </div>
-      <Section title="Өрхийн бүрдэл"><Stack segs={Object.entries(HH).map(([k, [label, color]]) => ({ key: k, label, color, value: m.hhByKind[k] ?? 0 }))} /></Section>
-      <Section title="Стандартын нийцэл — 4 бүлэг" right={<button className="link" onClick={() => setSection("current")}>Дэлгэрэнгүй →</button>}>
-        <HBars max={100} onPick={(k) => { setMetric("cat:" + k); setSection("current"); }}
-          rows={CATS.map((c) => ({ key: c.key, label: c.short, value: overall.cats[c.key], color: scoreColor(overall.cats[c.key]), display: nf(overall.cats[c.key], 0) }))} />
+      <div className="kpis">
+        <Kpi label="Хүн ам" value={nf(unit ? unit.pop : scoped ? hh * P.pop.hhSize : m.pop)} sub="тооцоолсон" />
+        <Kpi label="Өрх" value={nf(hh)} />
+        <Kpi label="Талбар" icon="parcel" value={nf(parcels)} sub={`хүчинтэй ${nf(valid)}`} />
+        <Kpi label="Барилга" value={nf(scoped ? sum((r) => r.n_bld) : m.counts.buildings)} sub={`гэр ${nf(structures.ger)}`} />
+      </div>
+      <Section title="Хэсгийн төрөл" right={<span>{nf(unitArea, unit ? 2 : 1)} га</span>}>
+        <Donut segs={byType} picked={filters.types} onPick={(key) => toggleFilter("types", key)}>
+          <b>{nf(rows.length)}</b>хэсэг
+        </Donut>
       </Section>
-      <Section title="Гол үзүүлэлт ба норм">
-        <table className="tbl">
-          <thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">Норм</th><th /></tr></thead>
-          <tbody>{head.map((id) => {
-            const ind = inds.find((i) => i.id === id)!; const eff = normFor(ind, "apt", dn); const v = overall.raw[id];
-            return <tr key={id}><td>{IND[id].short}</td><td className="r num">{nf(v, ind.decimals)} {IND[id].unit}</td><td className="r num">{normText(eff, IND[id].unit)}{ind.radius ? ` · ${ind.radius} м` : ""}</td><td className="r"><Pass ok={passes(v, eff)} /></td></tr>;
-          })}</tbody>
-        </table>
+      <Section title="Өрхийн бүрдэл" right={<span>{nf(hh)} өрх</span>}>
+        <Stack segs={byHome} picked={filters.homes} onPick={(key) => toggleFilter("homes", key)}
+          pickHint="Ийм сууцтай өрх бүхий хэсгүүдийг шүүх" />
+        <div className="bldLegend ovStructures" role="group" aria-label="Барилга, гэрийн тоо">
+          <div className="bldHead">
+            <b>Барилга, гэр</b>
+            <button type="button" aria-pressed={style === "all"} onClick={() => onHighlight("all")}>Бүгд</button>
+          </div>
+          {structureGroups.map(key => {
+            const active = style === key;
+            const label = key === "ger" ? "Гэр" : BLD_GROUP[key];
+            return <button key={key} type="button" aria-pressed={active} disabled={!structures[key] && !active}
+              title={active ? "Тодруулгыг арилгах" : `${label} · Газрын зурагт тодруулах`}
+              onClick={() => onHighlight(active ? "all" : key)}>
+              <i className={key === "ger" ? "gerDot" : undefined} />{label}<b>{nf(structures[key])}</b>
+            </button>;
+          })}
+        </div>
       </Section>
-      <Section title="Өгөгдөл">
-        <ul className="notes">
-          <li><b>Өндөр:</b> {m.terrain.source}</li>
-          <li><b>Хүн ам:</b> гэр, байшин = 1 өрх; орон сууц = ашигтай талбай ÷ {P.pop.aptUnitM2} м²; өрх × {P.pop.hhSize}</li>
-          <li><b>Нийгмийн дэд бүтэц, буудал, зам:</b> OpenStreetMap + барилгын бүртгэл</li>
-          <li><b>Давхар мэдэгдэх барилга:</b> {m.floorsKnown}%</li>
-          {m.heightDsm > 0 && <li><b>Барилгын өндөр (DSM):</b> {nf(m.heightDsm)} барилга · давхрыг өндрөөс нөхсөн {nf(m.floorsDsm)}</li>}
-          {m.buildingsGone > 0 && <li><b>DSM-д байхгүй суурь:</b> {nf(m.buildingsGone)} — тооцооноос хассан</li>}
-        </ul>
-      </Section>
-      <Links items={[{ label: "Одоогийн байдал", go: () => go("current") }, { label: "Тохиромжийн үнэлгээ", go: () => go("suit") }, { label: "Талбай сонгох", go: () => go("prep", "site") }, { label: "Хувилбар", go: () => go("scenario") }]} />
+      <div className="overviewFolds">
+        <Fold icon="chart" title="Стандартын нийцэл" hint={`${CATS.length} бүлэг`}>
+          <HBars max={100} onPick={(k) => { setMetric("cat:" + k); setSection("current"); }} rows={categories} />
+          <button className="link" onClick={openScore}>{scoped ? "Төслийн үнэлгээ" : "Дэлгэрэнгүй"} →</button>
+        </Fold>
+        <Fold icon="table" title={scoped && !unit ? "Төслийн үзүүлэлт ба норм" : "Гол үзүүлэлт ба норм"} hint={`${head.length} үзүүлэлт`}>
+          <table className="tbl">
+            <thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">Норм</th><th className="r">Төлөв</th></tr></thead>
+            <tbody>{head.map((id) => {
+              const ind = inds.find((i) => i.id === id)!; const eff = normFor(ind, unit?.utype ?? "apt", dn); const v = (unit ?? overall).raw[id];
+              return <tr key={id}><td>{IND[id].short}</td><td className="r num">{nf(v, ind.decimals)} {IND[id].unit}</td><td className="r num">{normText(eff, IND[id].unit)}{ind.radius ? ` · ${ind.radius} м` : ""}</td><td className="r"><Pass ok={passes(v, eff)} /></td></tr>;
+            })}</tbody>
+          </table>
+        </Fold>
+        <Fold icon="doc" title="Өгөгдөл">
+          <ul className="notes">
+            <li>Давхар бүртгэлтэй · <b>{m.floorsKnown}%</b></li>
+            {m.heightDsm > 0 && <li>DSM өндөртэй · <b>{nf(m.heightDsm)} барилга</b></li>}
+            {m.floorsDsm > 0 && <li>Давхрыг өндрөөс тооцсон · <b>{nf(m.floorsDsm)} барилга</b></li>}
+            {m.buildingsGone > 0 && <li>Хассан суурь · <b>{nf(m.buildingsGone)}</b></li>}
+          </ul>
+        </Fold>
+      </div>
     </>
   );
 }

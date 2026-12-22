@@ -6,13 +6,17 @@ import { BENEFITS, benefitLegend, useBenefit } from "@/lib/benefit";
 import { SPEED_LEG } from "./sections/Traffic";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Provider, useApp, type Section } from "@/lib/store";
-import { CATS, FAC, IND, PHASE, PHASE_COLOR, SCORE_LEVELS, UTYPE } from "@/lib/config";
+import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, UTYPE, type BuildingGroup, type BuildingStyle } from "@/lib/config";
+import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
-import { GREEN_ROLE, SCEN_ROLE } from "./MapCanvas";
+import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
+import { DEFAULT_LAYERS, GREEN_ROLE, SCEN_ROLE, osmDisplay } from "./MapCanvas";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
 import Suit from "./sections/Suit";
-import { useSuitImage } from "@/lib/suitStore";
+import { STATES } from "@/lib/screening";
+import { useFloodMap } from "@/lib/flood/map";
+import { useFloodView, useSuitImage } from "@/lib/suitStore";
 import Prep from "./sections/Prep";
 import Scenario from "./sections/Scenario";
 import Assume from "./sections/Assume";
@@ -24,73 +28,151 @@ const ICONS = {
   current: "m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5",
   suit: "M3 20h18M5 20v-6h3v6M10.5 20V9h3v11M16 20V4h3v16",
   prep: "M9 7V3H3v6h6V7Zm6 10v4h6v-6h-6v2ZM9 6h9v9M6 9v9h9",
+  benefit: "M3 20h18M5 16v-3m6 3V9m6 7V5M3 9l6-5 4 2 7-4m-4 0h4v4",
   scenario: "M3 21V9l6-5v17M9 12l7-5v14M16 12h5v9M1 21h22M5 10h1M5 14h1M12 13h1M12 17h1",
   assume: "M14 3H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9l-6-6Zm0 0v6h6M8 13h8M8 17h5",
   menu: "M4 6h16M4 12h16M4 18h16",
   moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10Z",
   sun: "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   reset: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
+  panel: "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm10 0v16M8 9l3 3-3 3",
 };
 const Ico = ({ name, size = 20 }: { name: keyof typeof ICONS; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
 );
-const NAV: { k: Section; n: string; title: string; short: string; group?: string }[] = [
+type NavKey = Section | "benefit";
+const NAV: { k: NavKey; n: string; title: string; short: string; group?: string }[] = [
   { k: "overview", n: "01", title: "Төслийн тойм", short: "Ерөнхий" },
   { k: "current", n: "02", title: "Одоогийн байдал · стандартын нийцэл", short: "Одоогийн байдал", group: "Шинжилгээ" },
   { k: "suit", n: "03", title: "Тохиромжийн үнэлгээ · DSM", short: "Тохиромж" },
   { k: "prep", n: "04", title: "Бэлтгэл арга хэмжээ", short: "Бэлтгэл" },
   { k: "scenario", n: "05", title: "Төлөвлөлтийн хувилбар", short: "Хувилбар", group: "Төлөвлөлт" },
-  { k: "assume", n: "06", title: "Норм, нэгж өртөг", short: "Норм, өртөг" },
+  { k: "benefit", n: "06", title: "Үр өгөөж", short: "Үр өгөөж" },
+  { k: "assume", n: "07", title: "Норм, нэгж өртөг", short: "Норм, өртөг" },
 ];
-const groupOf = (k: Section) => { let g = "Ерөнхий"; for (const n of NAV) { if (n.group) g = n.group; if (n.k === k) return g; } return g; };
+const groupOf = (k: NavKey) => { let g = "Ерөнхий"; for (const n of NAV) { if (n.group) g = n.group; if (n.k === k) return g; } return g; };
 
 /** Цэгэн тэмдгийн тайлбар — газрын зураг дээрхтэй ижил дүрс */
-const ICONS_LEG: [string, string][] = [[FAC_ICON.school, "Сургууль"], [FAC_ICON.kinder, "Цэцэрлэг"], [FAC_ICON.health, "Эмнэлэг"], [FAC_ICON.bus, "Буудал"], [GER_ICON, "Гэр"]];
+const FACILITY_KEYS = ["school", "kinder", "health", "bus"] as const;
 
-function Legend() {
-  const { section, metric, prepView, benefit } = useApp();
-  const suitImg = useSuitImage(), ben = useBenefit();
+type BuildingControl = { mode: Mode; style: BuildingStyle; setStyle: (style: BuildingStyle) => void };
+const buildingGroups = Object.keys(BLD_GROUP) as BuildingGroup[];
+
+function BuildingLegend({ mode, style, setStyle }: BuildingControl) {
+  const selected = mode === "3d" && style === "outline" ? "all" : style;
+  const colors = BUILDING_COLORS[mode];
+  const toggle = (key: BuildingStyle) => setStyle(key === selected ? "all" : key);
+  return <div className="bldLegend" role="group" aria-label="Барилгын зориулалт">
+    <div className="bldHead"><b>Барилга</b>
+      <button type="button" aria-pressed={selected === "all"} onClick={() => setStyle("all")}>Бүгд</button>
+    </div>
+    {buildingGroups.map((key) => {
+      const active = selected === key;
+      const color = active ? colors.active : selected === "all" || selected === "outline" ? colors.base : colors.dim;
+      return <button type="button" key={key} aria-pressed={active} onClick={() => toggle(key)}>
+        <i style={{ background: color }} />{BLD_GROUP[key]}
+      </button>;
+    })}
+    {mode === "2d" && <button type="button" aria-pressed={selected === "outline"} onClick={() => toggle("outline")}>
+      <i className="outline" />Зөвхөн хүрээ
+    </button>}
+  </div>;
+}
+
+const LegIco = ({ open }: { open: boolean }) => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  {open ? <path d="M6 9l6 6 6-6" /> : <><path d="M4 6h2M4 12h2M4 18h2" /><path d="M9 6h11M9 12h11M9 18h11" /></>}</svg>;
+
+function Legend({ layers, bld, open, setOpen, ...control }: { layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void } & BuildingControl) {
+  const app = useApp();
+  const { section, metric, prepView, benefit } = app;
+  const { green, roads, facOnly } = osmDisplay(layers.osm, app);
+  const icons = layers.osm ? FACILITY_KEYS.filter((key) => !facOnly || key === facOnly) : [];
+  const suitImg = useSuitImage(), ben = useBenefit(), flood = useFloodMap();
+  const floodView = useFloodView(section);
   let title = "", items: { c: string; l: string; ring?: boolean }[] = [];
-  if (section === "overview") { title = "Хэсгийн төрөл"; items = Object.values(UTYPE).map((v) => ({ c: v.color, l: v.label })); }
+  const neutral = section === "overview" && bld;
+  if (section === "overview") {
+    if (layers.units) { title = "Хэсгийн төрөл"; items = Object.values(UTYPE).map((v) => ({ c: v.color, l: v.label })); }
+  }
+  else if (floodView) {
+    title = flood?.title ?? "Үерийн шинжилгээ";
+    items = flood?.bands.map(b => ({ c: b.color, l: b.label })) ?? [];
+  }
   else if (section === "current" || section === "assume") {
-    title = metric === "score" ? "Нийт оноо" : metric.startsWith("cat:") ? CATS.find((c) => c.key === metric.slice(4))!.short : IND[metric].short;
-    items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` })), { c: "#64748b", l: "Өгөгдөлгүй" }];
+    title = app.vacantMap ? "Сул газрын тохиромж" : metric === "score" ? "Нийт оноо" : metric.startsWith("cat:") ? CATS.find((c) => c.key === metric.slice(4))!.short : IND[metric].short;
+    items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` })), { c: "#64748b", l: "Оноо тооцоогүй" }];
     if (metric === "cat:hazard" || metric === "slope" || metric === "flood") items.push({ c: "#38bdf8", l: "Үерийн зам" }, { c: "#ef4444", l: "Эгц налуу" });
-    if (FAC[metric]) items.push({ c: FAC[metric].color, l: FAC[metric].label });
   } else if (section === "suit") { title = suitImg?.label ?? "Тохиромж"; items = SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` }));
   } else if (section === "prep") {
-    if (prepView === "site") { title = "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` })), ...[1, 2, 3].map((p) => ({ c: PHASE_COLOR[p], l: `${PHASE[p]} (хүрээ)`, ring: true }))]; }
+    if (prepView === "site") { title = "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` })), { c: "#f8fafc", l: "Нэр дэвшигч хэсэг (хүрээ)", ring: true }]; }
     else if (prepView === "benefit" && benefit === "traffic") { title = "Гудамжны дундаж хурд · оргил цаг"; items = SPEED_LEG; }
     else if (prepView === "benefit" && ben) {
       title = BENEFITS.find((b) => b.id === benefit)!.title; items = benefitLegend(ben, benefit);
-      if (benefit === "kinder" || benefit === "school") items.push({ c: BENEFITS.find((b) => b.id === benefit)!.ramp[4], l: `Шинэ ${benefit === "kinder" ? "цэцэрлэг" : "сургууль"} · ${ben.radius[benefit]} м`, ring: true });
+      if (benefit === "kinder" || benefit === "school") items.push({ c: BENEFITS.find((b) => b.id === benefit)!.ramp[4], l: `Шинэ ${benefit === "kinder" ? "цэцэрлэг" : "сургууль"} · тойм хүрээ`, ring: true });
     }
-    else { title = "Чөлөөлөх нэгж талбар"; items = [{ c: "#e09a5e", l: "Өмчлөх" }, { c: "#958ad6", l: "Эзэмших / ашиглах" }, { c: "#ffffff", l: "Гэр" }]; }
-  } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...Object.values(GREEN_ROLE)].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
-  return <div className="mapLegend"><b>{title}</b><ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>
-    <ul className="legIcons">{ICONS_LEG.map(([src, l]) => <li key={l}><img src={src} alt="" />{l}</li>)}</ul></div>;
+    else { title = "Нүүлгэлт · давхраар"; items = STATES; }
+  } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...(layers.scenGreen ? Object.values(GREEN_ROLE) : [])].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
+  if (!title && !bld && !layers.osm && !layers.gers) return null;
+  // Тайлбарыг бүхэлд нь нуух / нээх
+  if (!open) return <button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button>;
+  return <div className="mapLegend">
+    <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>
+    {title && <><b>{title}</b><ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul></>}
+    {bld && <BuildingLegend {...control} />}
+    {(layers.osm || layers.gers) && <ul className="legIcons">
+      {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
+      {roads && <li><i style={{ background: neutral ? "#dae5ec" : "#ffe1a1", height: 2 }} />Зам</li>}
+      {green && <li><i style={{ background: neutral ? "#869693" : "#2e9e5b" }} />Ногоон</li>}
+      {layers.gers && <li><img src={GER_ICON} alt="" />Гэр</li>}
+    </ul>}</div>;
 }
 
-const PANEL_KEY = "dahin:panel", THEME_KEY = "dahin:theme", NAV_KEY = "dahin:nav";
+const PANEL_KEY = "dahin:panel", THEME_KEY = "dahin:theme", NAV_KEY = "dahin:nav", LEGEND_KEY = "dahin:legend";
 const clampPanel = (w: number) => Math.max(380, Math.min(720, Math.round(w)));
 
 function Inner() {
-  const { data, err, section, setSection, reset } = useApp();
+  const { data, err, section, metric, go, prepView, clearFilters, selected, reset } = useApp();
   const [navMin, setNavMin] = useState(true);
+  const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  const [buildingStyle, setBuildingStyle] = useState<BuildingStyle>("all");
+  const styleVisible = buildingStyle === "ger" ? section === "overview" && layers.gers : layers.buildings;
+  const activeStyle = styleVisible ? buildingStyle : "all";
+  const highlightStructure = (style: BuildingStyle) => {
+    const layer = style === "ger" ? "gers" : "buildings";
+    if (style !== "all" && !layers[layer]) setLayers(prev => ({ ...prev, [layer]: true }));
+    setBuildingStyle(style);
+  };
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [legendOpen, setLegendOpen] = useState(true);
   const [panelW, setPanelW] = useState<number | null>(null);
+  const [panelClosed, setPanelClosed] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [resizing, setResizing] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
-  const cur = NAV.find((n) => n.k === section)!;
+  const active = section === "prep" && prepView === "benefit" ? "benefit" : section;
+  const cur = NAV.find((n) => n.k === active)!;
+  const design = section === "overview" || section === "prep" || section === "scenario" ? "A" : "C";
+  const navigate = (key: NavKey) => {
+    setPanelClosed(false);
+    if (key !== active) clearFilters();
+    if (key === "benefit") go("prep", "benefit");
+    else if (key === "prep" && prepView === "benefit") go("prep", "reloc");
+    else go(key);
+  };
+
+  useEffect(() => { if (selected != null) setPanelClosed(false); }, [selected]);
+  useEffect(() => { setFiltersOpen(false); }, [active, panelClosed]);
 
   // Хадгалсан тохиргоог mount-ын дараа уншина (hydration зөрөхгүй)
   useEffect(() => { try {
     const t = localStorage.getItem(THEME_KEY); if (t === "light" || t === "dark") setTheme(t);
     const w = Number(localStorage.getItem(PANEL_KEY)); if (w) setPanelW(clampPanel(w));
     const n = localStorage.getItem(NAV_KEY); if (n) setNavMin(n === "min");
+    if (localStorage.getItem(LEGEND_KEY) === "closed") setLegendOpen(false);
   } catch {} }, []);
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem(THEME_KEY, theme); } catch {} }, [theme]);
   const savePanel = (w: number | null) => { setPanelW(w); try { if (w) localStorage.setItem(PANEL_KEY, String(w)); else localStorage.removeItem(PANEL_KEY); } catch {} };
+  const setLegend = (v: boolean) => { setLegendOpen(v); try { localStorage.setItem(LEGEND_KEY, v ? "open" : "closed"); } catch {} };
   const toggleNav = () => { const v = !navMin; setNavMin(v); try { localStorage.setItem(NAV_KEY, v ? "min" : "full"); } catch {} };
   const startResize = (e: React.PointerEvent) => {
     e.preventDefault(); setResizing(true);
@@ -101,26 +183,26 @@ function Inner() {
   };
 
   return (
-    <div ref={shell} className={`shell ${navMin ? "shellNavMin" : ""} ${resizing ? "shellResizing" : ""}`} style={panelW ? ({ "--panel": `${panelW}px` } as CSSProperties) : undefined}>
+    <div ref={shell} className={`shell ${navMin ? "shellNavMin" : ""} ${resizing ? "shellResizing" : ""}`} style={panelClosed || panelW ? ({ "--panel": panelClosed ? "56px" : `${panelW}px` } as CSSProperties) : undefined}>
       <header className="head">
         <div className="brand">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="brandLogo" src="/twincore_logo.png" alt="TwinCore" width={44} height={44} /><div className="brandSub"><b>Дахин төлөвлөлт</b><small>Баянзүрх дүүрэг · 2, 30, 31-р хороо</small></div></div>
-        <div className="workspaceBreadcrumb"><span>{groupOf(section)}</span><b>{cur.title}</b></div>
+        <div className="workspaceBreadcrumb"><span>{groupOf(active)}</span><b>{section === "current" && ["cat:hazard", "flood", "slope"].includes(metric) ? "Одоогийн байдал · Гамшиг / ИБАХ" : cur.title}</b></div>
         <div className="headerTools">
           <div className="headerToolGroup" role="group" aria-label="Тохиргоо">
-            <button type="button" className="headerToolButton" data-tip="Норм, жин, нэгж өртгийг анхны утга руу" aria-label="Анхны утга руу буцаах" onClick={reset}><Ico name="reset" /></button>
+            <button type="button" className="headerToolButton" data-tip="Норм, жин, нэгж өртгийг анхны утга руу" aria-label="Анхны утга руу буцаах" onClick={() => { reset(); setBuildingStyle("all"); }}><Ico name="reset" /></button>
             <button type="button" className="headerToolButton" data-tip={theme === "dark" ? "Гэрэл горим" : "Харанхуй горим"} aria-label={theme === "dark" ? "Гэрэл горим" : "Харанхуй горим"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Ico name={theme === "dark" ? "sun" : "moon"} /></button>
           </div>
         </div>
       </header>
 
       <nav className="nav" aria-label="Хэсгүүд">
-        <button className="dockBrand" onClick={() => setSection("overview")} aria-label="Төслийн тойм"><Ico name="scenario" size={26} /></button>
+        <button className="dockBrand" onClick={() => navigate("overview")} aria-label="Төслийн тойм"><Ico name="scenario" size={26} /></button>
         <button className="navToggle" onClick={toggleNav} aria-expanded={!navMin} aria-controls="workspace-navigation" aria-label={navMin ? "Цэсний бүтэн нэрийг харах" : "Цэсийг хураах"}><Ico name="menu" /><span>{navMin ? "Цэс" : "Хураах"}</span></button>
         <div id="workspace-navigation" className="navList">
           {NAV.map((m) => (
             <div key={m.k} className="navRow">
               {m.group && <div className="navGroupLabel">{m.group}</div>}
-              <button className={`navItem ${m.k === section ? "navOn" : ""}`} aria-current={m.k === section ? "page" : undefined} onClick={() => setSection(m.k)}>
+              <button className={`navItem ${m.k === active ? "navOn" : ""}`} aria-current={m.k === active ? "page" : undefined} onClick={() => navigate(m.k)}>
                 <Ico name={m.k} />
                 <span className="navNum">{m.n}</span>
                 <span className="navTitle">{m.title}</span>
@@ -132,21 +214,30 @@ function Inner() {
       </nav>
 
       <main className="map">
-        <MapCanvas />
-        <Legend />
+        <MapCanvas layers={layers} setLayers={setLayers} buildingStyle={activeStyle}>
+          {(bld, mode) => <Legend layers={layers} bld={bld} open={legendOpen} setOpen={setLegend} mode={mode} style={activeStyle} setStyle={highlightStructure} />}
+        </MapCanvas>
       </main>
 
-      <aside className="panel">
-        <div className={`panelResize ${resizing ? "on" : ""}`} role="separator" aria-orientation="vertical" aria-label="Самбарын өргөн" tabIndex={0}
+      <aside className="panel" data-design={design} data-section={section} aria-label={cur.title}>
+        <div hidden={panelClosed} className={`panelResize ${resizing ? "on" : ""}`} role="separator" aria-orientation="vertical" aria-label="Самбарын өргөн" tabIndex={0}
           onPointerDown={startResize} onDoubleClick={() => savePanel(null)}
           onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? 24 : e.key === "ArrowRight" ? -24 : 0; if (d) { e.preventDefault(); savePanel(clampPanel((panelW ?? e.currentTarget.parentElement!.getBoundingClientRect().width) + d)); } }} />
-        <div className="panelHead"><span className="panelTitle">{cur.title}</span></div>
-        <div className="panelBody">
+        <div className="panelHead">
+          {!panelClosed && <><span className="panelIcon"><Ico name={active} size={19} /></span><h2 className="panelTitle">{section === "current" ? cur.short : cur.title}</h2></>}
+          {!panelClosed && data && <PanelFilterToggle open={filtersOpen} onToggle={() => setFiltersOpen(!filtersOpen)} />}
+          <button className="panelToggle" aria-expanded={!panelClosed} aria-controls="panel-content"
+            aria-label={panelClosed ? "Баруун самбарыг нээх" : "Баруун самбарыг хураах"} onClick={() => setPanelClosed(!panelClosed)}>
+            <Ico name="panel" size={19} />
+          </button>
+        </div>
+        {!panelClosed && data && <PanelFilter open={filtersOpen} setOpen={setFiltersOpen} />}
+        <div key={active} className="panelBody" id="panel-content" hidden={panelClosed}>
           {err ? <p className="statusErr">Өгөгдөл уншигдсангүй: {err}</p> : !data ? <div className="ovSkeleton" role="status" aria-label="Ачаалж байна"><i /><i /><i /><i /></div>
-            : section === "overview" ? <Overview /> : section === "current" ? <Current /> : section === "suit" ? <Suit /> : section === "prep" ? <Prep /> : section === "scenario" ? <Scenario /> : <Assume />}
+            : section === "overview" ? <Overview style={activeStyle} onHighlight={highlightStructure} /> : section === "current" ? <Current /> : section === "suit" ? <Suit /> : section === "prep" ? <Prep /> : section === "scenario" ? <Scenario /> : <Assume />}
         </div>
       </aside>
-      <TipHost />
+      <TipHost key={section} />
     </div>
   );
 }

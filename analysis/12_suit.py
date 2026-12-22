@@ -95,7 +95,8 @@ bm = B.to_crs(3857).geometry.union_all(); bx0, by0, bx1, by1 = bm.bounds
 i0 = max(0, int((bx0 - x0) / C) - 2); j0 = max(0, int((y1 - by1) / C) - 2); i1 = min(dW, int((bx1 - x0) / C) + 3); j1 = min(dH, int((y1 - by0) / C) + 3)
 nx, ny = i1 - i0, j1 - j0; Ts = from_origin(x0 + i0 * C, y1 - j0 * C, C, C)
 mask = features.rasterize([(bm, 1)], out_shape=(ny, nx), transform=Ts, fill=0, dtype="uint8")
-units = rd("blocks").to_crs(3857)      # хэсгийн хил (blk) — 04_indicators-оос өмнө ажиллана; ur = features.rasterize([(g, int(b)) for g, b in zip(units.geometry, units.blk)], out_shape=(ny, nx), transform=Ts, fill=0, dtype="uint16")
+units = rd("blocks").to_crs(3857)      # хэсгийн хил (blk) — 04_indicators-оос өмнө ажиллана
+ur = features.rasterize([(g, int(b)) for g, b in zip(units.geometry, units.blk)], out_shape=(ny, nx), transform=Ts, fill=0, dtype="uint16")
 sx, sy = MX[j0:j1, i0:i1].ravel(), MY[j0:j1, i0:i1].ravel()
 raw = {"slope": slope, "earth": earth, "sun": sun, "shelter": shelter, "view": view, "elev": elev}
 stats = {}

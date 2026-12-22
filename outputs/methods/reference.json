@@ -1,0 +1,572 @@
+{
+  "status": "discussion_only",
+  "source_snapshot": "2026-12-21",
+  "note_mn": "Эх сурвалжийн жишиг ба туршилтын нэгтгэл. Төслийн идэвхтэй тохиргооноос тусдаа. Баянзүрхийн бодит нэгж үнэ болон олговрыг тогтоогоогүй.",
+  "sources": [
+    {
+      "path": "I:/Selbe/Selbe_cashflow_backup/Cashflow_0909-20260909-163326.json",
+      "sha256": "eeff1a00481b974b24faa249e14ad8e8a102fffb10143a02f04a7d051f75849c"
+    },
+    {
+      "path": "src/config/params.json",
+      "sha256": "48721c6cda503a53329169f1d05b61866aabea079c5c39c723dcabf4ca02ad31"
+    },
+    {
+      "path": "public/flood/design_rain.json",
+      "sha256": "8a154080e81ad6c7b49d1f6e138b8ddfa8786616e43606c222c85533f60f5f21"
+    },
+    {
+      "path": "public/data/meta.json",
+      "sha256": "16752b03350348fed4eb8a4191d34406bfd2d7c345cb9665c18df1776a570df0"
+    },
+    {
+      "path": "public/suit/flood_T100.u16",
+      "sha256": "b7618b001953a873145d88a535efc815dcfeba1ff7dd01a5c006124af0fee47c"
+    }
+  ],
+  "base_for_relative_paths": "I:/Dahin_tuluwlult/web",
+  "selbe": {
+    "budget_field": "ho_dun_geree",
+    "group_field": "bagts_tuvshin1",
+    "currency": "MNT",
+    "budget_is_payment": false,
+    "section6": [
+      {
+        "item": "Орон сууцны барилгын талбайн газар чөлөөлөлт",
+        "budget_mnt": 277901712837
+      },
+      {
+        "item": "Худалдаа, үйлчилгээний талбайн газар чөлөөлөлт",
+        "budget_mnt": 200429356044
+      },
+      {
+        "item": "Чөлөөлөгдсөн газрын цэвэрлэгээ, ариутгал, буулгалтын ажил",
+        "budget_mnt": 1055600000
+      },
+      {
+        "item": "Чөлөөлөгдсөн газрын цэвэрлэгээ, ариутгал, Том обьектын буулгалт ажил",
+        "budget_mnt": 2695276342
+      }
+    ],
+    "section6_total_mnt": 482081945223,
+    "section2_5_reference_only": {
+      "school": {
+        "rows": 3,
+        "seats": 3780,
+        "budget_mnt": 77063132660,
+        "mnt_per_seat": 20387072.13227513
+      },
+      "kindergarten": {
+        "rows": 5,
+        "seats": 1200,
+        "budget_mnt": 34500000000,
+        "mnt_per_seat": 28750000.0
+      },
+      "housing": {
+        "rows": 7,
+        "units": 8575,
+        "budget_mnt": 1857638907986,
+        "mnt_per_unit": 216634274.9837901
+      }
+    }
+  },
+  "local_land_compensation_mnt_per_m2": null,
+  "local_building_appraisal_mnt_per_m2": null,
+  "local_assumptions": {
+    "household_size": 3.5,
+    "apartment_net_ratio": 0.75,
+    "new_apartment_area_m2": 60,
+    "min_measured_weight": 0.5,
+    "service": {
+      "kinderPer1000": 60,
+      "schoolPer1000": 150,
+      "bedsPer1000": 6,
+      "kinderSeats": 150,
+      "kinderFp": 880,
+      "schoolLotM2": {
+        "soft": 3500,
+        "super": 5500
+      },
+      "schoolSeats": {
+        "soft": 640,
+        "super": 960
+      },
+      "schoolFp": {
+        "soft": 1500,
+        "super": 1900
+      },
+      "schoolFloors": {
+        "soft": 3,
+        "super": 4
+      }
+    },
+    "suitability": {
+      "_note": "Тохиромжийн үнэлгээ (DSM): шалгуурын жин, оноон муруй [утга, оноо 0–1]. Вэб (lib/suit.ts) ба талбай сонголт (04_indicators.py) хоёулаа эндээс уншина. ТААМАГЛАЛ.",
+      "weights": {
+        "slope": 20,
+        "earth": 15,
+        "flood": 25,
+        "sun": 15,
+        "shelter": 10,
+        "view": 5,
+        "elev": 10
+      },
+      "curves": {
+        "slope": [
+          [
+            0,
+            0.8
+          ],
+          [
+            0.5,
+            1
+          ],
+          [
+            3,
+            1
+          ],
+          [
+            8,
+            0.75
+          ],
+          [
+            15,
+            0.45
+          ],
+          [
+            25,
+            0.1
+          ],
+          [
+            35,
+            0
+          ]
+        ],
+        "earth": [
+          [
+            0,
+            1
+          ],
+          [
+            0.25,
+            0.95
+          ],
+          [
+            0.5,
+            0.8
+          ],
+          [
+            1,
+            0.55
+          ],
+          [
+            2,
+            0.25
+          ],
+          [
+            3,
+            0.05
+          ],
+          [
+            4,
+            0
+          ]
+        ],
+        "sun": [
+          [
+            50,
+            0
+          ],
+          [
+            80,
+            0.3
+          ],
+          [
+            100,
+            0.6
+          ],
+          [
+            125,
+            0.9
+          ],
+          [
+            150,
+            1
+          ]
+        ],
+        "shelter": [
+          [
+            -2,
+            0
+          ],
+          [
+            0,
+            0.3
+          ],
+          [
+            3,
+            0.65
+          ],
+          [
+            8,
+            1
+          ]
+        ],
+        "view": [
+          [
+            10,
+            0
+          ],
+          [
+            30,
+            0.4
+          ],
+          [
+            50,
+            0.75
+          ],
+          [
+            70,
+            1
+          ]
+        ],
+        "elev": [
+          [
+            0,
+            1
+          ],
+          [
+            30,
+            1
+          ],
+          [
+            60,
+            0.6
+          ],
+          [
+            90,
+            0.25
+          ],
+          [
+            115,
+            0
+          ]
+        ]
+      },
+      "floodClasses": [
+        [
+          1,
+          0
+        ],
+        [
+          0.5,
+          0.15
+        ],
+        [
+          0.3,
+          0.35
+        ],
+        [
+          0.1,
+          0.6
+        ],
+        [
+          -1,
+          1
+        ]
+      ],
+      "exclSlope": 25,
+      "exclFlood": 1,
+      "rainT": 100,
+      "okMin": 65
+    },
+    "rain_input": "Booroljuut / Maanit, scenario only",
+    "traffic": {
+      "_note": "Замын хөдөлгөөний микросимуляц (Сэлбэ төслийн хөдөлгүүр, lib/traffic). ТААМАГЛАЛ: өрхийн машин, оргил цагт гарах хувь Сэлбэ төслийнх (roadPopulation.ts); эгнээ, хурдны хязгаар замын ангиллаар. Тооллогын өгөгдөл байхгүй — гол замаар дамжин өнгөрөх урсгалыг орц бүрд throughPerEntryH машин/цаг гэж авсан.",
+      "carsPerHh": 1,
+      "peakShare": 0.35,
+      "throughPerEntryH": 250,
+      "bufferM": 220,
+      "warmS": 900,
+      "measureS": 900,
+      "cls": [
+        {
+          "k": "trunk",
+          "label": "Гол зам",
+          "lanes": 2,
+          "kmh": 60
+        },
+        {
+          "k": "primary",
+          "label": "Гол зам",
+          "lanes": 2,
+          "kmh": 60
+        },
+        {
+          "k": "secondary",
+          "label": "Туслах зам",
+          "lanes": 2,
+          "kmh": 50
+        },
+        {
+          "k": "tertiary",
+          "label": "Туслах зам",
+          "lanes": 1,
+          "kmh": 40
+        },
+        {
+          "k": "residential",
+          "label": "Гэр хорооллын гудамж",
+          "lanes": 1,
+          "kmh": 20
+        },
+        {
+          "k": "service",
+          "label": "Орц, зөрөг",
+          "lanes": 1,
+          "kmh": 12
+        },
+        {
+          "k": "s_perimeter",
+          "label": "Шинэ: хүрээний гудамж",
+          "lanes": 2,
+          "kmh": 50
+        },
+        {
+          "k": "s_collector",
+          "label": "Шинэ: цуглуулах гудамж",
+          "lanes": 1,
+          "kmh": 40
+        },
+        {
+          "k": "s_local",
+          "label": "Шинэ: орон нутгийн гудамж",
+          "lanes": 1,
+          "kmh": 30
+        },
+        {
+          "k": "s_inner",
+          "label": "Шинэ: хороолол доторх",
+          "lanes": 1,
+          "kmh": 20
+        }
+      ]
+    }
+  },
+  "suitability": {
+    "score_lower_inclusive": [
+      0,
+      25,
+      45,
+      65,
+      85
+    ],
+    "columns": [
+      "ha",
+      "ger_records",
+      "house_records",
+      "building_records_including_houses"
+    ],
+    "rows": [
+      [
+        7.635789,
+        25,
+        26,
+        59
+      ],
+      [
+        0.1955408,
+        0,
+        8,
+        22
+      ],
+      [
+        14.4393174,
+        72,
+        104,
+        249
+      ],
+      [
+        109.2701606,
+        287,
+        608,
+        1802
+      ],
+      [
+        26.5757778,
+        34,
+        67,
+        189
+      ]
+    ],
+    "method": "4.02 m cells, ger point, building footprint weighted mean",
+    "warning_mn": "96 барилга 65 ба түүнээс дээш оноотой ч хязгаарлалттай нүдтэй хэсэгчлэн давхцана."
+  },
+  "screening": {
+    "approval": false,
+    "states": [
+      "candidate",
+      "review",
+      "retain"
+    ],
+    "columns": [
+      "parcels",
+      "ger_records",
+      "house_records",
+      "building_records_including_houses"
+    ],
+    "area_columns": [
+      "candidate_ha",
+      "candidate_and_score65_ha",
+      "after_retention_buffer_ha"
+    ],
+    "tests": [
+      {
+        "floor_cap": 1,
+        "counts": [
+          [
+            248,
+            161,
+            140,
+            294
+          ],
+          [
+            1052,
+            257,
+            634,
+            1696
+          ],
+          [
+            70,
+            0,
+            39,
+            331
+          ]
+        ],
+        "ha": [
+          11.476380419479298,
+          7.893571684269135,
+          7.747891632738293
+        ]
+      },
+      {
+        "floor_cap": 2,
+        "counts": [
+          [
+            291,
+            173,
+            192,
+            377
+          ],
+          [
+            1009,
+            245,
+            582,
+            1613
+          ],
+          [
+            70,
+            0,
+            39,
+            331
+          ]
+        ],
+        "ha": [
+          13.579422832559516,
+          9.680812628667423,
+          9.442858847134223
+        ]
+      }
+    ],
+    "method_reference": "selbe-booroljuut.md"
+  },
+  "social_cost_comparison": {
+    "soft": {
+      "school_seats": 3200,
+      "kindergarten_seats": 1350,
+      "selbe_comparison_mnt": 104051130823,
+      "existing_reference_mnt": 155250000000
+    },
+    "superblock": {
+      "school_seats": 3840,
+      "kindergarten_seats": 1350,
+      "selbe_comparison_mnt": 117098856988,
+      "existing_reference_mnt": 175122000000
+    }
+  },
+  "observed_traffic": null,
+  "simulation": {
+    "options": "Third phase, no vacant reserve, floorDelta=0",
+    "seeds": [
+      7,
+      19,
+      31
+    ],
+    "columns": [
+      "case",
+      "households",
+      "km_per_h",
+      "stopped_pct",
+      "completed_exit_minutes",
+      "exits_per_h",
+      "generated_per_h"
+    ],
+    "rows": [
+      [
+        "now",
+        4325,
+        12.42057,
+        19.84205,
+        8.3258,
+        953.333,
+        1512
+      ],
+      [
+        "dense_soft",
+        9026.9,
+        11.35586,
+        27.2386,
+        8.57384,
+        1832,
+        3160
+      ],
+      [
+        "soft",
+        9026.9,
+        13.25178,
+        24.93564,
+        9.15212,
+        1610.667,
+        3160
+      ],
+      [
+        "dense_super",
+        9059.3,
+        11.50147,
+        26.84852,
+        8.65323,
+        1940,
+        3172
+      ],
+      [
+        "super",
+        9059.3,
+        10.8088,
+        32.91801,
+        9.39969,
+        1653.333,
+        3172
+      ]
+    ]
+  },
+  "local_evidence_needed": {
+    "verified_stove_count": null,
+    "verified_annual_fuel_t_per_household": null,
+    "actual_pm25_kg_per_t": null,
+    "verified_latrines": null,
+    "latrine_users": null,
+    "storm_design_bzd": null,
+    "defence_assets": null,
+    "return_household_target": null
+  }
+}

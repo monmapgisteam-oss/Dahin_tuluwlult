@@ -38,18 +38,19 @@ def web(g, name, cols=None, prec=6):
     g = g.to_crs(4326)
     if cols: g = g[cols + ["geometry"]]
     g = g[~g.geometry.is_empty & g.geometry.notna()].copy()
+    if name in {"scen","units","hazard"}: g.geometry = g.buffer(0)
     g["geometry"] = set_precision(g.geometry.values, 10 ** -prec)
     g = g[~g.geometry.is_empty]
     for c in g.columns:
         if c == "geometry": continue
-        if g[c].dtype == "float64": g[c] = g[c].round(3)
+        if g[c].dtype == "float64": g[c] = g[c].round(5 if c in ("area_ha","site_ha") else 3)
         elif g[c].dtype == bool: g[c] = g[c].astype(int)   # ArcGIS GeoJSONLayer-т 0/1
     (WEB / f"{name}.geojson").write_text(g.to_json(drop_id=True, na="null"), encoding="utf8")
     return len(g)
 
 n = {}
 n["boundary"] = web(B, "boundary")
-n["units"] = web(u, "units")
+n["units"] = web(u, "units", prec=7)
 n["parcels"] = web(parcels, "parcels", ["pid", "grp", "landuse", "right", "status", "owner_type", "area", "n_bld", "n_ger", "n_house", "hh", "bcr", "far", "blk", "redev"])
 n["buildings"] = web(bld, "buildings", ["bid", "ug", "name", "floors", "fl_known", "fp", "gfa", "hh", "blk", "keep", "redev"])
 n["gers"] = web(gers, "gers", ["gid", "blk", "redev"])
@@ -59,13 +60,13 @@ n["green"] = web(green, "green", ["kind", "name", "src"])
 n["hazard"] = web(hz, "hazard"); n["flow"] = web(flow, "flow")
 n["scen"] = web(F, "scen", ["scen", "zone", "zid", "kind", "role", "floors", "com", "lot", "blk", "phase", "slope", "area"])
 n["scen_streets"] = web(S, "scen_streets", ["scen", "zone", "cls", "blk", "phase", "len"])
-n["scen_zones"] = web(Z, "scen_zones")
+n["scen_zones"] = len(Z)  # 05 writes validated, simplified geometry
 
 # суурьшлын цэг — хүртээмжийг вэбэд радиусаар дахин тооцоход (нягт массив)
 d = dw.to_crs(4326)
-dj = {"cols": ["lon", "lat", "blk", "pop", "kind", "bus", "kinder", "school", "health", "schoolpub", "healthfam"],
+dj = {"cols": ["lon", "lat", "blk", "pop", "kind", "bus", "kinder", "school", "health", "schoolpub", "healthfam", "approx"],
       "rows": [[round(g.x, 6), round(g.y, 6), int(b) if b == b else 0, round(p, 1), k, *[int(v) if v == v else -1 for v in r]]
-               for g, b, p, k, r in zip(d.geometry, d.blk, d["pop"], d.kind, d[["d_bus", "d_kinder", "d_school", "d_health", "d_schoolpub", "d_healthfam"]].values)]}
+               for g, b, p, k, r in zip(d.geometry, d.blk, d["pop"], d.kind, d[["d_bus", "d_kinder", "d_school", "d_health", "d_schoolpub", "d_healthfam","approx"]].values)]}
 (WEB / "dwellings.json").write_text(json.dumps(dj, ensure_ascii=False), encoding="utf8")
 
 terrain = json.loads((ROOT / "data/terrain_meta.json").read_text(encoding="utf8"))

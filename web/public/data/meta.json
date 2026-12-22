@@ -1,7 +1,7 @@
 {
  "name": "Баянзүрх дүүргийн 2, 30, 31-р хорооны нутаг дэвсгэрийг хамрах орон сууцжуулах төсөл",
  "areaHa": 158.2,
- "unitAreaHa": 140.2,
+ "unitAreaHa": 140.0,
  "extent": [
   106.93448329506904,
   47.92349372082666,
@@ -13,7 +13,7 @@
   "parcelsRaw": 1488,
   "buildings": 2321,
   "gers": 418,
-  "units": 162
+  "units": 108
  },
  "pop": 15138,
  "hh": 4325,
@@ -23,8 +23,8 @@
   "house": 813,
   "mixedres": 940
  },
- "fp": 245135,
- "gfa": 566504,
+ "fp": 245128,
+ "gfa": 566505,
  "greenM2": 6675,
  "roadKm": {
   "arterial": 4.73,
@@ -113,7 +113,7 @@
  },
  "layers": {
   "boundary": 1,
-  "units": 162,
+  "units": 108,
   "parcels": 1370,
   "buildings": 2321,
   "gers": 418,
@@ -122,9 +122,9 @@
   "green": 33,
   "hazard": 2,
   "flow": 3,
-  "scen": 801,
-  "scen_streets": 113,
-  "scen_zones": 7
+  "scen": 2182,
+  "scen_streets": 753,
+  "scen_zones": 6
  },
- "generated": "2026-12-21 20:10"
+ "generated": "2026-12-22 20:29"
 }

@@ -1,7 +1,8 @@
 "use client";
-// Нийтлэг жижиг хэсгүүд: KPI, график (HBars, Stack, Donut-гүй — зурвас илүү уншигдана), хүснэгт, tooltip.
+// Нийтлэг жижиг хэсгүүд: KPI, график, хүснэгт, tooltip.
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { nf } from "@/lib/format";
+import chart from "./Breakdown.module.css";
 
 /* ── нэг дан tooltip ── */
 let setTip: ((t: { x: number; y: number; body: ReactNode } | null) => void) | null = null;
@@ -48,27 +49,14 @@ export function Kpi({ label, value, unit, sub, tone, icon }: { label: string; va
     </div>
   );
 }
-/** Гол тоон карт (ovHero): жижиг том үсгийн нэр, 17px гол тоо, баруун талд төлөвийн chip, доор нь бүрдлийн зурвас */
-export function Hero({ eyebrow, value, unit, chip, children }: { eyebrow: string; value: string; unit?: string; chip?: ReactNode; children?: ReactNode }) {
-  return (
-    <div className="ovHero">
-      <div className="ovHeroTop"><div><span className="ovEyebrow">{eyebrow}</span><div className="ovHeroNum"><b>{value}</b>{unit && <small>{unit}</small>}</div></div>{chip}</div>
-      {children}
-    </div>
-  );
-}
-/** Онооны chip: түвшний өнгөт цэг + оноо + нэр (бичвэр өгөгдлийн өнгө өмсөхгүй) */
-export const ScoreChip = ({ score, label, color }: { score: string; label: string; color: string }) => (
-  <span className="ovChip" style={{ "--c": color } as CSSProperties}><i />{score}<span>{label}</span></span>
-);
 export const Flag = ({ f }: { f?: string }) => (f ? <span className={`flag ${f === "ШАЛГАХ" ? "chk" : ""}`} {...tip(f === "ШАЛГАХ" ? "Нормын заалтыг баталгаажуулах шаардлагатай" : "Концепц шатны таамаглал — зах зээл, мэргэжилтнээр солино")}>{f}</span> : null);
 
 /** Хэсэг хоорондын холбоос — шинжилгээний алхмуудыг дараалан үзэхэд */
 export function Links({ items }: { items: { label: string; go: () => void }[] }) {
   return <nav className="xlinks" aria-label="Холбоотой хэсэг"><span>Холбоотой</span>{items.map((i) => <button key={i.label} className="xlink" onClick={i.go}>{i.label} →</button>)}</nav>;
 }
-export function Section({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
-  return <section className="sec"><header><h3>{title}</h3>{right}</header>{children}</section>;
+export function Section({ title, right, children }: { title?: string; right?: ReactNode; children: ReactNode }) {
+  return <section className="sec">{(title || right) && <header>{title && <h3>{title}</h3>}{right}</header>}{children}</section>;
 }
 
 export type Bar = { key: string; label: string; value: number | null; color: string; display?: string; mark?: number; tipBody?: ReactNode; active?: boolean };
@@ -78,8 +66,10 @@ export function HBars({ rows, max, onPick, unit = "" }: { rows: Bar[]; max?: num
   return (
     <div className="hbars">
       {rows.map((r) => (
-        <div key={r.key} className={`hbar ${onPick ? "pick" : ""} ${r.active ? "on" : ""}`} role={onPick ? "button" : undefined} tabIndex={onPick ? 0 : undefined}
-          onClick={() => onPick?.(r.key)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onPick?.(r.key); }}
+        <div key={r.key} className={`hbar ${onPick ? "pick" : ""} ${r.active ? "on" : ""}`} role={onPick ? "button" : undefined} aria-pressed={onPick ? r.active : undefined} tabIndex={onPick ? 0 : undefined}
+          onClick={() => onPick?.(r.key)} onKeyDown={(e) => {
+            if (onPick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onPick(r.key); }
+          }}
           {...tip(r.tipBody ?? <><b>{r.label}</b><br />{r.display ?? nf(r.value, 1)} {unit}</>)}>
           <span className="hbLabel">{r.label}</span>
           <span className="hbTrack">
@@ -94,17 +84,75 @@ export function HBars({ rows, max, onPick, unit = "" }: { rows: Bar[]; max?: num
 }
 
 export type Seg = { key: string; label: string; value: number; color: string };
+type Picks = { picked?: string[]; onPick?: (key: string) => void; pickHint?: string };
+
+function choose(onPick: (key: string) => void, key: string) {
+  setTip?.(null);
+  onPick(key);
+}
+
+function BreakdownLegend({ segs, total, fmt, wide, picked, onPick, pickHint }: Picks & { segs: Seg[]; total: number; fmt: (v: number) => string; wide: boolean }) {
+  // Шүүлтээр 0 болсон төрлийг ч нэмж сонгох боломжтой байлгана.
+  return <ul className={`ovLegend ${wide ? "wide" : ""}`}>{segs.map((s) => {
+    const active = picked?.includes(s.key) ?? false;
+    const content = <><i style={{ background: s.color }} /><span>{s.label}</span><b className="num">{fmt(s.value)}</b></>;
+    const details = <><b>{s.label}</b><br />{fmt(s.value)} · {nf(total ? s.value / total * 100 : 0, 1)}%</>;
+    return onPick ? (
+      <li key={s.key}>
+        <button type="button" className={chart.choice} aria-pressed={active} onClick={() => choose(onPick, s.key)}
+          {...tip(<>{details}<br />{active ? "Шүүлтээс хасах" : pickHint ?? "Газрын зурагт шүүх"}</>)}>{content}</button>
+      </li>
+    ) : <li key={s.key} {...tip(details)}>{content}</li>;
+  })}</ul>;
+}
+
+export function Donut({ segs, children, picked, onPick }: Picks & { segs: Seg[]; children: ReactNode }) {
+  const live = segs.filter((s) => s.value > 0);
+  const total = live.reduce((sum, s) => sum + s.value, 0);
+  const fmt = (v: number) => nf(v, 1);
+  return (
+    <div className="donutChart">
+      <div className="donut">
+        <svg viewBox="0 0 128 128" aria-hidden="true">
+          {!live.length && <circle cx="64" cy="64" r="54" fill="none" stroke="var(--line)" strokeWidth="13" />}
+          {live.map((s, i) => {
+            const share = s.value / total * 100;
+            const start = live.slice(0, i).reduce((sum, x) => sum + x.value, 0) / total * 100;
+            const gap = live.length === 1 ? 0 : Math.min(0.72, share / 2);
+            return <circle key={s.key} cx="64" cy="64" r="54" fill="none" pathLength="100" strokeWidth="13" stroke={s.color}
+              transform="rotate(-90 64 64)" strokeDasharray={`${share - gap} 100`} strokeDashoffset={-start - gap / 2}
+              className={onPick ? chart.slice : undefined} data-picked={picked?.includes(s.key)}
+              onClick={onPick && (() => choose(onPick, s.key))}
+              {...tip(<><b>{s.label}</b><br />{fmt(s.value)} га · {nf(share, 1)}%</>)} />;
+          })}
+        </svg>
+        <div>{children}</div>
+      </div>
+      <BreakdownLegend segs={onPick ? segs : live} total={total} fmt={fmt} wide picked={picked} onPick={onPick} />
+    </div>
+  );
+}
 /** Цайвар дэвсгэр дээр бараан, бараан дээр цагаан бичвэр (hex өнгөнд) */
 const onColor = (c: string) => { const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return undefined; const n = parseInt(m[1], 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 170 ? "dark" : undefined; };
 /** Нэг зурвасын бүрдэл + тайлбар — хэсгүүдийн хооронд 2px зай, том хэсэгт хувь; `wide` = тайлбар нэг баганаар (урт нэр) */
-export function Stack({ segs, fmt = (v: number) => nf(v, 0), legend = true, wide = false }: { segs: Seg[]; fmt?: (v: number) => string; legend?: boolean; wide?: boolean }) {
-  const tot = segs.reduce((s, x) => s + x.value, 0) || 1; const live = segs.filter((s) => s.value > 0);
+export function Stack({ segs, fmt = (v: number) => nf(v, 0), legend = true, wide = false, picked, onPick, pickHint }: Picks & { segs: Seg[]; fmt?: (v: number) => string; legend?: boolean; wide?: boolean }) {
+  const live = segs.filter((s) => s.value > 0);
+  const tot = live.reduce((n, s) => n + s.value, 0);
   return (
     <div className="stack">
-      <div className="ovSeg">
-        {live.map((s) => { const p = (s.value / tot) * 100; return <span key={s.key} className="ovSegPart" style={{ background: s.color, flexGrow: s.value } as CSSProperties} {...tip(<><b>{s.label}</b><br />{fmt(s.value)} · {nf(p, 0)}%</>)}>{p >= 11 && <span className={onColor(s.color)}>{nf(p, 0)}%</span>}</span>; })}
+      <div className={onPick ? `ovSeg ${chart.track}` : "ovSeg"}>
+        {live.map((s) => {
+          const p = (s.value / tot) * 100;
+          const content = p >= 11 && <span className={onColor(s.color)}>{nf(p, 0)}%</span>;
+          const props = { className: "ovSegPart", style: { background: s.color, flexGrow: s.value },
+            ...tip(<><b>{s.label}</b><br />{fmt(s.value)} · {nf(p, 0)}%{pickHint && <><br />{pickHint}</>}</>) };
+          return onPick ? (
+            <button key={s.key} {...props} type="button" tabIndex={legend ? -1 : 0} aria-label={s.label}
+              aria-pressed={picked?.includes(s.key) ?? false} onClick={() => choose(onPick, s.key)}>{content}</button>
+          ) : <span key={s.key} {...props}>{content}</span>;
+        })}
       </div>
-      {legend && <ul className={`ovLegend ${wide ? "wide" : ""}`}>{live.map((s) => <li key={s.key} {...tip(<><b>{s.label}</b><br />{fmt(s.value)} · {nf((s.value / tot) * 100, 0)}%</>)}><i style={{ background: s.color }} /><span>{s.label}</span><b className="num">{fmt(s.value)}</b></li>)}</ul>}
+      {legend && <BreakdownLegend segs={onPick ? segs : live} total={tot} fmt={fmt} wide={wide} picked={picked} onPick={onPick} pickHint={pickHint} />}
     </div>
   );
 }
@@ -120,4 +168,9 @@ export function Num({ label, value, set, unit, step = 1, min = 0, flag }: { labe
 export function Tabs<T extends string>({ value, set, items }: { value: T; set: (v: T) => void; items: { k: T; label: string }[] }) {
   return <div className="segTabs" role="tablist">{items.map((i) => <button key={i.k} role="tab" aria-selected={value === i.k} className={value === i.k ? "on" : ""} onClick={() => set(i.k)}>{i.label}</button>)}</div>;
 }
-export const Pass = ({ ok }: { ok: boolean | null }) => <span className={`pass ${ok == null ? "na" : ok ? "ok" : "no"}`}>{ok == null ? "—" : ok ? "Хангасан" : "Зөрчсөн"}</span>;
+export const Pass = ({ ok, icon }: { ok: boolean | null; icon?: boolean }) => {
+  const text = ok == null ? "—" : ok ? "Хангасан" : "Зөрчсөн";
+  // icon: нарийн хүснэгтэд зөвхөн тэмдэг (✓ / !), текст нь уншигч ба tooltip-д
+  return icon && ok != null ? <span className={`pass icon ${ok ? "ok" : "no"}`} role="img" aria-label={text} title={text} />
+    : <span className={`pass ${ok == null ? "na" : ok ? "ok" : "no"}`}>{text}</span>;
+};

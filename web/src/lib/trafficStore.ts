@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { CASES, measure, type CaseId, type Result, type Stats } from "./traffic/sim";
 
 export type TrafficState = {
-  scen: string | null;                       // "soft_3" гэх мэт — үр дүн аль хувилбар, ээлжийнх вэ
+  scen: string | null;                       // "soft_3" гэх мэт — үр дүн аль хувилбарынх вэ
   results: Partial<Record<CaseId, Result>>;
   busy: CaseId | null; prog: number; err: string;
   view: CaseId; playing: boolean; speed: number;
@@ -16,15 +16,17 @@ export const setTraffic = (p: Partial<TrafficState>) => { state = { ...state, ..
 export const useTraffic = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, getTraffic, getTraffic);
 
 let token = 0;
-/** Гурван тохиолдлыг дараалан хэмжинэ (хувилбар, ээлж солигдвол өмнөх тооцоог орхино). */
+let current: Result | undefined;
+/** Гурван тохиолдлыг дараалан хэмжинэ (хувилбар солигдвол өмнөх тооцоог орхино). */
 export async function runTraffic(scen: string) {
   const my = ++token;
   setTraffic({ scen, results: {}, err: "", live: null, playing: false });
   try {
     for (const c of CASES) {
       setTraffic({ busy: c.id, prog: 0 });
-      const r = await measure(c.id, scen, (p) => { if (my === token) setTraffic({ prog: p }); });
+      const r = c.id === "now" && current ? current : await measure(c.id, scen, (p) => { if (my === token) setTraffic({ prog: p }); }, () => my !== token);
       if (my !== token) return;
+      if (c.id === "now") current = r;
       setTraffic({ results: { ...state.results, [c.id]: r } });
     }
     setTraffic({ busy: null });

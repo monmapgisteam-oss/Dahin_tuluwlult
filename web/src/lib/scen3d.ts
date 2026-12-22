@@ -1,5 +1,5 @@
 // Хувилбарын шинэ барилгын 3D загвар: цонхтой фасад, 1-р давхрын үйлчилгээ, хавтгай дээвэр (analysis/10_scen3d.py → /scen3d/bld.json).
-// Давхрын тохируулга, ээлж, сул талбайн сонголт өөрчлөгдөх бүрд вэб дээр дахин угсарна (суурийн түвшин DTM-ээс).
+// Давхрын тохируулга, сул талбайн сонголт өөрчлөгдөх бүрд вэб дээр дахин угсарна (суурийн түвшин DTM-ээс).
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type SB = { s: string; z: string; p: number; role: string; fl: number; com: number; g0: number; gb: number; rings: { xy: number[]; len: number[] }[]; pts: number[]; tri: number[] };
 type Data = { origin: [number, number]; floorH: number; b: SB[] };
@@ -13,7 +13,7 @@ const TINT: Record<string, number[][]> = {
 const ROOF: Record<string, number[]> = { res: [170, 168, 162], school: [191, 148, 64], kinder: [199, 122, 154] };
 const BAY: Record<string, number> = { res: 6.8, shop: 5.2, civic: 3.6 };     // нэг зургийн өргөн, м (res: цонх + тагт)
 let dataP: Promise<Data | null> | null = null;
-const load = () => (dataP ??= fetch("/scen3d/bld.json").then((r) => (r.ok ? (r.json() as Promise<Data>) : null)).catch(() => null));
+const load = () => (dataP ??= fetch("/scen3d/plans.json").then((r) => (r.ok ? (r.json() as Promise<Data>) : null)).catch(() => null));
 let mods: Any[] | null = null, mats: Record<string, Any> | null = null;
 
 export async function buildScenMesh(o: ScenOpt3): Promise<Any | null> {

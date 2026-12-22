@@ -1,0 +1,42 @@
+.chart {
+  display: grid;
+  grid-template-columns: min(41%, 170px) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dial {
+  --arc: color-mix(in srgb, var(--score) 73%, var(--ink));
+  --grade: color-mix(in srgb, var(--score) 45%, var(--ink));
+  display: block;
+  width: 100%;
+}
+
+.chart :global(.hbars) { gap: 4px; }
+.chart :global(.hbar) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 6px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+.chart :global(.hbLabel) { white-space: normal; }
+.chart :global(.hbVal) { font: 600 13px var(--font-sans); }
+.chart :global(.hbTrack) { grid-area: 2 / 1 / 3 / -1; height: 5px; }
+.chart :global(.hbFill) {
+  min-width: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--c) 75%, var(--ink));
+  box-shadow: none;
+}
+
+.count { white-space: nowrap; color: var(--ink-2); font-size: 12px; }
+.count b { color: var(--ui-ink); font-size: 15px; }
+
+@container (max-width: 420px) {
+  .chart { gap: 10px; }
+  .chart :global(.hbars) { gap: 1px; }
+  .chart :global(.hbar) { font-size: 12px; }
+}

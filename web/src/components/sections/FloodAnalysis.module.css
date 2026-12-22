@@ -1,0 +1,28 @@
+.panel { display: grid; gap: 10px; min-width: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.panel :global(.kpis), .panel :global(.tbl) { margin: 0; }
+.rain, .player, .spots { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.rain select, .player, .dist {
+  min-width: 0; border-radius: 10px; border: 1px solid var(--glass-line-2);
+  background: var(--glass-sunken); color: var(--ink);
+}
+.rain select { flex: 1; padding: 6px 8px; font: inherit; }
+.player { padding: 5px; font-size: 11px; }
+.player button, .spots button { border: 1px solid var(--glass-line); border-radius: 7px; color: var(--ui-ink); background: var(--glass-2); font-size: 11px; font-weight: 600; padding: 6px 8px; }
+.timeline { position: relative; min-width: 0; flex: 1; height: 31px; color: #2eaae5; }
+.timeline svg, .timeline input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.timeline input { opacity: 0; cursor: ew-resize; }
+.timeline:focus-within { outline: 1px solid var(--ui); border-radius: 4px; }
+.player span { min-width: 46px; text-align: right; }
+.player button[aria-pressed="true"], .player button:hover, .spots button:hover { background: var(--glass-2-hover); border-color: var(--ui); }
+.spots { flex-wrap: wrap; gap: 5px; }
+.spots button { flex: 1; white-space: nowrap; }
+.dist { padding: 9px; }
+.dist > div { padding: 0 4px 5px; }
+.dist > div span { color: var(--ink-3); }
+.band { display: grid; grid-template-columns: 9px 82px 1fr 62px; align-items: center; gap: 7px; width: 100%; padding: 5px; text-align: left; border-radius: 6px; background: transparent; color: var(--ink-2); font-size: 11.5px; }
+.band > i { width: 9px; height: 9px; border: 1px solid #ffffff38; border-radius: 3px; }
+.band b { color: var(--ink); text-align: right; }
+.band:hover, .band[aria-pressed="true"] { background: var(--glass-2-hover); }
+.band[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ui); }
+.track { height: 6px; border-radius: 4px; background: var(--line); }
+.track i { display: block; height: 100%; border-radius: inherit; }

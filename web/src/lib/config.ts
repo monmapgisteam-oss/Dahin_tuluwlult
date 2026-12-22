@@ -16,7 +16,7 @@ export const INDICATORS = params.indicators as Indicator[];
 export const CATS: { key: Cat; label: string; short: string; color: string }[] = [
   { key: "urban", label: "Хот төлөвлөлтийн үзүүлэлт", short: "Хот төлөвлөлт", color: "var(--viz-1)" },
   { key: "logistic", label: "Логистик, хүртээмж", short: "Логистик", color: "var(--viz-2)" },
-  { key: "social", label: "Нийгмийн дэд бүтэц", short: "Нийгмийн", color: "var(--viz-3)" },
+  { key: "social", label: "Нийгмийн дэд бүтэц", short: "Нийгмийн дэд бүтэц", color: "var(--viz-3)" },
   { key: "hazard", label: "Гамшиг, инженерийн бэлтгэл (ИБАХ)", short: "Гамшиг / ИБАХ", color: "var(--viz-4)" },
 ];
 
@@ -44,23 +44,40 @@ export const SCORE_LEVELS = [
 ] as const;
 export const NO_DATA = "#64748b";
 
+export const HH: Record<string, readonly [string, string]> = {
+  ger: ["Гэр", "#c97d55"], house: ["Байшин", "#bf9440"],
+  apt: ["Орон сууц", "#5f93d6"], mixedres: ["Үйлчилгээтэй орон сууц", "#958ad6"],
+};
 export const UTYPE: Record<string, { label: string; color: string; norm: string }> = {
   ger: { label: "Гэр хороолол", color: "#c97d55", norm: "Хашаатай амины сууц" },
   apt: { label: "Орон сууц", color: "#5f93d6", norm: "Олон давхар орон сууц" },
   mixed: { label: "Үйлчилгээ, холимог", color: "#958ad6", norm: "Олон төрлийн барилгажилт" },
+  industrial: { label: "Үйлдвэр, агуулах", color: "#b49a55", norm: "Үйлдвэрлэл, агуулах зонхилсон" },
   public: { label: "Нийгэм, олон нийт", color: "#3aa588", norm: "Нийгэм, олон нийтийн" },
   vacant: { label: "Сул талбай", color: "#7d8886", norm: "—" },
 };
-export const BLD_USE: Record<string, { label: string; color: string }> = {
-  house: { label: "Амины / гэр хорооллын сууц", color: "#c97d55" }, aux: { label: "Туслах (гараж, амбаар)", color: "#8a8f96" },
-  apt: { label: "Орон сууц", color: "#5f93d6" }, mixedres: { label: "Үйлчилгээтэй орон сууц", color: "#6fb1e0" },
-  commercial: { label: "Үйлчилгээ, оффис", color: "#958ad6" }, public: { label: "Төр, олон нийт", color: "#3aa588" },
-  edu: { label: "Боловсрол", color: "#bf9440" }, health: { label: "Эрүүл мэнд", color: "#d07070" },
-  industrial: { label: "Үйлдвэр, агуулах", color: "#7a6a5a" }, other: { label: "Тодорхойгүй", color: "#6b7280" },
+// Газрын зураг дээр барилгын 10 зориулалтыг (ug) 5 бүлгээр тодруулна.
+export const BLD_GROUP = {
+  house: "Амины сууц", apt: "Орон сууц", service: "Үйлчилгээ, нийгэм",
+  industrial: "Үйлдвэр, агуулах", aux: "Туслах, бусад",
+} as const;
+export type BuildingGroup = keyof typeof BLD_GROUP;
+export type StructureGroup = BuildingGroup | "ger";
+export type BuildingStyle = StructureGroup | "all" | "outline";
+export const BUILDING_COLORS = {
+  "2d": { base: "#ffffff", dim: "#b7c3cb", active: "#22d8f5" },
+  "3d": { base: "#ffffff", dim: "#cfd4d8", active: "#14c6ea" },
 };
+const USE: Record<string, [string, BuildingGroup]> = {
+  house: ["Амины / гэр хорооллын сууц", "house"], aux: ["Туслах (гараж, амбаар)", "aux"],
+  apt: ["Орон сууц", "apt"], mixedres: ["Үйлчилгээтэй орон сууц", "apt"],
+  commercial: ["Үйлчилгээ, оффис", "service"], public: ["Төр, олон нийт", "service"],
+  edu: ["Боловсрол", "service"], health: ["Эрүүл мэнд", "service"],
+  industrial: ["Үйлдвэр, агуулах", "industrial"], other: ["Тодорхойгүй", "aux"],
+};
+export const BLD_USE: Record<string, { label: string; group: BuildingGroup }> = Object.fromEntries(
+  Object.entries(USE).map(([k, [label, group]]) => [k, { label, group }]));
 export const FAC: Record<string, { label: string; color: string }> = {
   bus: { label: "Автобусны буудал", color: "#f1c40f" }, kinder: { label: "Цэцэрлэг", color: "#e879b9" },
   school: { label: "Сургууль (ЕБС)", color: "#60a5fa" }, health: { label: "Эмнэлэг", color: "#f87171" },
 };
-export const PHASE = ["—", "I ээлж", "II ээлж", "III ээлж"];
-export const PHASE_COLOR = ["#475569", "#3cc2ab", "#bf9440", "#958ad6"];

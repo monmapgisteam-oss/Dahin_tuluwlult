@@ -1,5 +1,5 @@
 // Замын хөдөлгөөний симуляцийн жолоодлого — Сэлбэ төслийн микросимуляцийн хөдөлгүүр (./engine) дээр.
-// Сүлжээ: analysis/13_traffic.py → /traffic/*.json. Эрэлт (params.json → traffic, ТААМАГЛАЛ):
+// Сүлжээ: analysis/13_traffic.py → /traffic/plans/*.json. Эрэлт (params.json → traffic, ТААМАГЛАЛ):
 //   • оргил цагт өрх бүрээс carsPerHh × peakShare машин гарч, хамгийн ойрын гол замын гарц руу явна
 //   • гол замын орц бүрээс throughPerEntryH машин/цаг дамжин өнгөрнө (тооллогын өгөгдөл байхгүй)
 // Хэмжилт: тогтворжуулалтын дараах measureS секундэд дундаж хурд, зогссон хувь, гарах хугацаа, ирмэг бүрийн хурд.
@@ -17,7 +17,7 @@ export function loadNet(key: string): Promise<Net> {
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      const r = await fetch(`/traffic/${key}.json`); if (!r.ok) throw new Error(`/traffic/${key}.json ${r.status}`);
+      const r = await fetch(`/traffic/plans/${key}.json`); if (!r.ok) throw new Error(`/traffic/plans/${key}.json ${r.status}`);
       const file = (await r.json()) as NetFile;
       const attrs: EdgeAttrs[] = file.edges.map((e) => ({ lanes: CLS[e.c].lanes, vlim: CLS[e.c].kmh / 3.6 }));
       const net = buildNetwork(file.edges.map((e) => e.p), { unitsPerMeter: file.upm, attrs });
@@ -49,9 +49,10 @@ export class Sim {
   // хэмжилт
   private mT = 0; private sumV = 0; private nV = 0; private nStop = 0; private nSlow = 0; private trips = 0; private tripS = 0; private born = 0;
   edgeV: Float64Array; edgeN: Float64Array;
-  constructor(readonly n: Net, readonly hh: number, h: number[], seed = 7) {
+  constructor(readonly n: Net, readonly hh: number, h: number[], seed = 7, homeFactor = 1) {
     this.net = n.net; this.tbl = demandTable(n, h); this.rnd = rng(seed);
-    this.lamHome = (hh * T.carsPerHh * T.peakShare) / 3600; this.lamIn = T.throughPerEntryH / 3600;
+    if (!(homeFactor>0 && homeFactor<=1)) throw new Error("Гэрээс гарах эрэлтийн хувь буруу");
+    this.lamHome = (hh * T.carsPerHh * T.peakShare * homeFactor) / 3600; this.lamIn = T.throughPerEntryH / 3600;
     this.dueIn = n.entries.map(() => 0);
     this.edgeV = new Float64Array(n.net.edges.length); this.edgeN = new Float64Array(n.net.edges.length);
   }
@@ -111,20 +112,28 @@ export const CASES: { id: CaseId; label: string; note: string }[] = [
   { id: "dense", label: "Гудамжгүй нягтруулбал", note: "одоогийн зам · ирээдүйн өрх" },
   { id: "plan", label: "Төлөвлөсөн", note: "шинэ гудамж · ирээдүйн өрх" },
 ];
-/** Тохиолдлын симуляцийг үүсгэнэ. scen = "soft_3" гэх мэт (хувилбар_ээлж). */
-export async function makeSim(id: CaseId, scen: string, seed = 7): Promise<Sim> {
-  if (id === "plan") { const n = await loadNet(scen); return new Sim(n, n.file.hh, n.file.edges.map((e) => e.h), seed); }
-  const n = await loadNet("now"), alt = id === "dense" ? n.file.alt?.[scen] : undefined;
-  return alt ? new Sim(n, alt.hh, alt.h, seed) : new Sim(n, n.file.hh, n.file.edges.map((e) => e.h), seed);
+/** Хувилбар, ээлж, нөөц газар, давхрын өөрчлөлтөөс ижил эрэлттэй хоёр сүлжээ сонгоно. */
+export function trafficKey(o: import("../model").ScenOpt) {
+  return `${o.id}_${o.maxPhase}${o.useVacant ? "_v" : ""}${o.floorDelta ? ":" + o.floorDelta : ""}`;
+}
+export async function makeSim(id: CaseId, scen: string, seed = 7, homeFactor = 1): Promise<Sim> {
+  const n = await loadNet(id === "plan" ? scen.split(":")[0] : "now");
+  if (id === "dense" || (id === "plan" && scen.includes(":"))) {
+    const alt = n.file.alt?.[scen];
+    if (!alt) throw new Error(`Энэ тохиргооны эрэлт олдсонгүй (${scen})`);
+    return new Sim(n, alt.hh, alt.h, seed, homeFactor);
+  }
+  return new Sim(n, n.file.hh, n.file.edges.map((e) => e.h), seed, homeFactor);
 }
 export type Result = Stats & { id: CaseId; hh: number; km: number; served: number; kmhRange: [number, number]; runs: number; edge: { p: Pt[]; kmh: number | null; lim: number; c: number }[] };
 const SEEDS = [7, 19, 31];
 /** Тогтворжуулаад хэмжинэ (UI-г түгжихгүйгээр хэсэгчлэн). Санамсаргүй тооны гурван эхлэлээр давтаж дундажлана. */
-export async function measure(id: CaseId, scen: string, onProgress?: (share: number) => void): Promise<Result> {
+export async function measure(id: CaseId, scen: string, onProgress?: (share: number) => void, cancelled?: () => boolean, homeFactor = 1): Promise<Result> {
   const total = T.warmS + T.measureS, runs: Stats[] = []; let first: Sim | null = null;
   for (const [k, seed] of SEEDS.entries()) {
-    const sim = await makeSim(id, scen, seed); let warm = true;
+    const sim = await makeSim(id, scen, seed, homeFactor); let warm = true;
     while (sim.t < total) {
+      if (cancelled?.()) throw new Error("Тооцоог цуцалсан");
       const t0 = performance.now();
       while (sim.t < total && performance.now() - t0 < 30) { if (warm && sim.t >= T.warmS) { sim.resetStats(); warm = false; } sim.step(1); }
       onProgress?.((k + sim.t / total) / SEEDS.length); await new Promise((r) => setTimeout(r, 0));

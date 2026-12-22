@@ -1,116 +1,317 @@
 "use client";
-// Үр өгөөж — сонгосон хувилбар, ээлжийн хүрээнд хэсэг (unit) бүрээр «өмнө → дараа» өөрчлөлт.
-// Газрын зураг (MapCanvas), тайлбар (Shell), самбар (Prep) гурав нэг тооцоог хэрэглэнэ.
-import { useMemo } from "react";
+// Зураг, тайлбар, самбар гурвын суурь тооцоо. Үлдэх сууцыг нүүлгэлт, үр өгөөжид давхар тоолохгүй.
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { P } from "./config";
-import { floorsOf, inScope, type ScenOpt, type SFeat } from "./model";
+import { floorsOf, inScope, type ScenOpt } from "./model";
+import { nf } from "./format";
 import { useApp, type Data, type Row } from "./store";
 
-export type BenefitId = "homes" | "stove" | "green" | "kinder" | "school" | "traffic";
+export const SERVICES = ["kinder", "school", "health", "bus"] as const;
+export type Service = typeof SERVICES[number];
+export type BenefitId = Service | "homes" | "stove" | "latrine" | "green" | "traffic";
+export const isService = (id: BenefitId): id is Service => SERVICES.some(s => s === id);
+const difference = ["#b75058", "#d99083", "#85929f", "#62b2b1", "#248583"];
+const reduction = ["#f9dfc6", "#efb77d", "#e99452", "#ce6728", "#a64517"];
 export const BENEFITS: { id: BenefitId; label: string; title: string; ramp: string[] }[] = [
-  { id: "homes", label: "Орон сууц", title: "Цэвэр нэмэгдэх айл", ramp: ["#cfe1f7", "#9cc2ee", "#5f9be0", "#2f6fc4", "#184a94"] },
-  { id: "stove", label: "Утаа", title: "Унтрах зуух", ramp: ["#fde3c8", "#f9bf8a", "#f0934e", "#d9661f", "#a8430c"] },
-  { id: "green", label: "Ногоон", title: "Шинэ ногоон байгууламж", ramp: ["#d9f0d3", "#a6dba0", "#6cbf6b", "#35994a", "#14702f"] },
-  { id: "kinder", label: "Цэцэрлэг", title: "Цэцэрлэгийн хүртээмж нэмэгдэх", ramp: ["#f6d9ea", "#eeb0d3", "#e282b8", "#cc5199", "#9c2b73"] },
-  { id: "school", label: "Сургууль", title: "Сургуулийн хүртээмж нэмэгдэх", ramp: ["#d6e4fb", "#a9c6f5", "#78a3ea", "#4a7fd6", "#285aa8"] },
-  { id: "traffic", label: "Замын хөдөлгөөн", title: "Замын хөдөлгөөн", ramp: ["#94a3b8", "#ef4444", "#facc15", "#16b76a", "#16b76a"] },
+  { id: "homes", label: "Орон сууц", title: "Өрхийн тооны өөрчлөлт", ramp: difference },
+  { id: "stove", label: "Агаар · зуух", title: "Зуух хэрэглэхээ болих өрх", ramp: reduction },
+  { id: "latrine", label: "Нүхэн жорлон", title: "Нүхэн жорлонгоос шилжих өрх", ramp: reduction },
+  { id: "green", label: "Ногоон", title: "Ногоон талбайн өөрчлөлт", ramp: difference },
+  { id: "kinder", label: "Цэцэрлэг", title: "Цэцэрлэгийн хүртээмж", ramp: difference },
+  { id: "school", label: "Сургууль", title: "Сургуулийн хүртээмж", ramp: difference },
+  { id: "health", label: "Эмнэлэг", title: "Эмнэлгийн хүртээмж", ramp: difference },
+  { id: "bus", label: "Буудал", title: "Автобусны буудлын хүртээмж", ramp: difference },
+  { id: "traffic", label: "Хөдөлгөөн", title: "Замын хөдөлгөөн", ramp: ["#94a3b8", "#ef4444", "#facc15", "#16b76a", "#16b76a"] },
 ];
-/** ТААМАГЛАЛ: шинэ байгууламж хүртэлх явган зай = шулуун зай × тойрох коэффициент (одоо байгаа нь замын сүлжээгээр хэмжсэн) */
+// Тойрог дүрслэлд л хэрэглэнэ. Хүртээмжийн тооцоо 16_benefits.py-ийн замын сүлжээгээр.
 export const DETOUR = 1.3;
-export type UnitBenefit = { blk: number; scope: boolean; newHh: number; removedHh: number; homes: number; stove: number; green: number;
-  popB: number; popA: number; kinderB: number | null; kinderA: number | null; schoolB: number | null; schoolA: number | null };
-export type NewFac = { type: "kinder" | "school"; c: [number, number] };
-export type Benefit = {
-  units: Map<number, UnitBenefit>; fac: NewFac[]; radius: { kinder: number; school: number };
-  total: { newHh: number; removedHh: number; homes: number; stove: number; green: number; popB: number; popA: number; kinderB: number; kinderA: number; schoolB: number; schoolA: number; kinderN: number; schoolN: number };
-};
-const LOW = new Set(["house", "ger"]);
-const metres = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * 110540);
 
-export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: { kinder: number; school: number }): Benefit {
-  const scope = (r: Row) => (r.redev && r.phase <= scen.maxPhase) || (scen.useVacant && r.utype === "vacant");
-  const units = new Map<number, UnitBenefit>(), byBlk = new Map(rows.map((r) => [r.blk, r]));
-  for (const r of rows) units.set(r.blk, { blk: r.blk, scope: scope(r), newHh: 0, removedHh: 0, homes: 0, stove: 0, green: 0, popB: 0, popA: 0, kinderB: null, kinderA: null, schoolB: null, schoolA: null });
-  const feats = data.feats.filter((f) => f.scen === scen.id && inScope(f, scen));
-  const fac: NewFac[] = feats.filter((f): f is SFeat & { c: [number, number] } => f.kind === "bld" && (f.role === "kinder" || f.role === "school") && !!f.c).map((f) => ({ type: f.role as "kinder" | "school", c: f.c }));
-  const near = (c: [number, number], type: "kinder" | "school") => { let d = Infinity; for (const f of fac) if (f.type === type) d = Math.min(d, metres(c, f.c) * DETOUR); return d; };
-  // хүртээмж: [хэсэг, хүн ам, цэцэрлэг хүртэл м, сургууль хүртэл м] — өмнө (одоогийн сууц) ба дараа (үлдэх сууц + шинэ орон сууц)
-  const acc = new Map<number, { b: number[]; a: number[] }>();
-  const add = (blk: number, pop: number, dk: number, ds: number, after: boolean) => {
-    let m = acc.get(blk); if (!m) acc.set(blk, (m = { b: [0, 0, 0], a: [0, 0, 0] }));
-    const t = after ? m.a : m.b; t[0] += pop; if (dk <= radius.kinder) t[1] += pop; if (ds <= radius.school) t[2] += pop;
-  };
-  const dist = (v: number) => (v >= 0 ? v : Infinity);
-  for (const w of data.dw) {
-    const u = units.get(w.blk); if (!u) continue;
-    const dk = dist(w.d.kinder), ds = dist(w.d.school), c: [number, number] = [w.lon, w.lat];
-    add(w.blk, w.pop, dk, ds, false);
-    if (!(u.scope && LOW.has(w.kind))) add(w.blk, w.pop, Math.min(dk, near(c, "kinder")), Math.min(ds, near(c, "school")), true);
-  }
-  for (const f of feats) {
-    const u = units.get(f.blk); if (!u) continue;
-    if (f.kind === "green") u.green += f.area;
-    else if (f.kind === "bld" && f.role === "res") {
-      const hh = (f.area * (floorsOf(f, scen.floorDelta) - f.com) * P.pop.aptNetRatio) / P.scenario.unitM2; u.newHh += hh;
-      const r = byBlk.get(f.blk);
-      if (f.c && r) add(f.blk, hh * P.pop.hhSize, Math.min(dist(r.d_kinder), near(f.c, "kinder")), Math.min(dist(r.d_school), near(f.c, "school")), true);
-    }
-  }
-  const total = { newHh: 0, removedHh: 0, homes: 0, stove: 0, green: 0, popB: 0, popA: 0, kinderB: 0, kinderA: 0, schoolB: 0, schoolA: 0, kinderN: fac.filter((f) => f.type === "kinder").length, schoolN: fac.filter((f) => f.type === "school").length };
-  const sum = { b: [0, 0, 0], a: [0, 0, 0] };
-  for (const [blk, u] of units) {
-    const r = byBlk.get(blk)!;
-    if (u.scope && r.redev) { u.removedHh = r.hh_low; u.stove = r.hh_low; }
-    u.homes = u.newHh - u.removedHh;
-    const m = acc.get(blk);
-    if (m) {
-      u.popB = m.b[0]; u.popA = m.a[0];
-      if (m.b[0] > 0) { u.kinderB = (m.b[1] / m.b[0]) * 100; u.schoolB = (m.b[2] / m.b[0]) * 100; }
-      if (m.a[0] > 0) { u.kinderA = (m.a[1] / m.a[0]) * 100; u.schoolA = (m.a[2] / m.a[0]) * 100; }
-      for (let i = 0; i < 3; i++) { sum.b[i] += m.b[i]; sum.a[i] += m.a[i]; }
-    }
-    total.newHh += u.newHh; total.removedHh += u.removedHh; total.homes += u.homes; total.stove += u.stove; total.green += u.green;
-  }
-  total.popB = sum.b[0]; total.popA = sum.a[0];
-  total.kinderB = (sum.b[1] / (sum.b[0] || 1)) * 100; total.kinderA = (sum.a[1] / (sum.a[0] || 1)) * 100;
-  total.schoolB = (sum.b[2] / (sum.b[0] || 1)) * 100; total.schoolA = (sum.a[2] / (sum.a[0] || 1)) * 100;
-  return { units, fac, radius, total };
+// Сэлбэ төслийн lib/bohirdol.ts-ийн ачааллын аргыг хэрэглэв. Хувь, коэффициент нь хувилбарын оролт.
+export type Rates = {
+  stoveShare: number; heatShare: number; homesPerFlue: number; emission: number | null; replacement: number | null;
+  pitShare: number | null; homesPerPit: number | null; sewerShare: number; cleanupShare: number | null;
+  sludge: number; nitrogen: number;
+};
+export const DEFAULT_RATES: Rates = {
+  stoveShare: 100, heatShare: 100, homesPerFlue: 1, emission: null, replacement: null,
+  pitShare: null, homesPerPit: null, sewerShare: 100, cleanupShare: null, sludge: 0.05, nitrogen: 4.5,
+};
+// Сэлбэ төслийн уламжлалт зуух, түүхий нүүрсний жишиг. Сонгосон үед л хэрэглэнэ.
+export const SELBE_EMISSION = 650 * 16 / 1000; // мг/МЖ × МЖ/кг ÷ 1000 → кг/т
+let rates = DEFAULT_RATES;
+const watchers = new Set<() => void>();
+const subscribe = (fn: () => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; };
+export function setRates(change: Partial<Rates>) {
+  rates = { ...rates, ...change };
+  watchers.forEach(fn => fn());
+}
+export const useRates = () => useSyncExternalStore(subscribe, () => rates, () => DEFAULT_RATES);
+
+type Access = { people: number; reached: number; metrePeople: number; estimated: number };
+type SameHome = { hh: number; gained: number; lost: number; estimated: number; gainedEst: number; lostEst: number };
+export type Timepoint = { pop: number; access: Record<Service, Access>; green: number | null };
+export type Impact = {
+  before: Timepoint; after: Timepoint;
+  sameHome: Record<Service, SameHome>;
+  newHh: number; removedHh: number; homes: number; lowHh: number; gerHh: number; movingGers: number;
+  stove: number; latrine: number | null; green: number | null;
+};
+export type UnitBenefit = Impact & { blk: number; scope: boolean };
+type NewFac = { type: "school" | "kinder"; c: [number, number] };
+type Radius = Record<Service, number>;
+type Survey = {
+  cols: string[]; dwellings: number; order: number; walks: number[][]; green: Record<string, [number, number]>;
+  greenB: number; greenA: number;
+};
+export type Benefit = {
+  units: Map<number, UnitBenefit>; total: Impact; radius: Radius; fac: NewFac[];
+  status: "loading" | "ready" | "error";
+};
+
+function timepoint(green: number | null): Timepoint {
+  const empty = () => ({ people: 0, reached: 0, metrePeople: 0, estimated: 0 });
+  return { green, pop: 0, access: { bus: empty(), kinder: empty(), school: empty(), health: empty() } };
+}
+const gap = (before: number | null, after: number | null) => before == null || after == null ? null : after - before;
+export function coverage(t: Timepoint, key: Service) {
+  const a = t.access[key];
+  return a.people > 0 ? 100 * a.reached / a.people : null;
+}
+export function meanDistance(t: Timepoint, key: Service) {
+  const a = t.access[key];
+  return a.people > 0 ? a.metrePeople / a.people : null;
+}
+export function greenPerPerson(t: Timepoint) {
+  return t.green == null || t.pop === 0 ? null : t.green / t.pop;
 }
 
-/** Хэсгийн утга (газрын зурагт будах, эрэмбэлэх). Хүртээмж: дараах − өмнөх, хувийн нэгж (шинэ хэсэгт өмнөх = 0). */
-export function benefitValue(u: UnitBenefit, id: BenefitId): number | null {
-  if (id === "homes") return u.scope && u.newHh > 0 ? u.homes : null;
-  if (id === "stove") return u.stove > 0 ? u.stove : null;
-  if (id === "green") return u.green > 0 ? u.green : null;
-  if (id === "kinder" || id === "school") { const a = id === "kinder" ? u.kinderA : u.schoolA, b = id === "kinder" ? u.kinderB : u.schoolB; if (a == null) return null; const g = a - (b ?? 0); return g > 0.5 ? g : null; }
+/** Нэг бүлэг өрхийн жилийн ачаалал. Зөвхөн нүүх өрхөөс холболтын тоог авна. */
+export function environmentalLoad(households: number, fuel: number, r: Rates, movingHh = households) {
+  const eligible = Math.min(households, Math.max(0, movingHh));
+  const stove = households * r.stoveShare / 100;
+  const heat = eligible * r.stoveShare / 100 * (r.heatShare / 100);
+  const pit = r.pitShare == null ? null : households * r.pitShare / 100;
+  const sewer = r.pitShare == null ? null : eligible * r.pitShare / 100 * (r.sewerShare / 100);
+  function quantities(stoves: number, heating: number, pitHomes: number | null) {
+    const coal = stoves * fuel;
+    const users = pitHomes == null ? null : pitHomes * P.pop.hhSize;
+    const pits = pitHomes == null || r.homesPerPit == null || r.homesPerPit < 1 ? null : pitHomes / r.homesPerPit;
+    const stovePm = coal === 0 ? 0 : r.emission == null ? null : coal * r.emission;
+    const newPm = heating === 0 ? 0 : r.replacement == null ? null : heating * r.replacement;
+    return {
+      stoves, flues: stoves / r.homesPerFlue, coal, stovePm, newPm,
+      pmKg: stovePm == null || newPm == null ? null : stovePm + newPm,
+      pitHomes, pits, users, sludge: users == null ? null : users * r.sludge,
+      nitrogen: users == null ? null : users * r.nitrogen / 1000,
+    };
+  }
+  const before = quantities(stove, 0, pit);
+  const after = quantities(stove - heat, heat, pit == null || sewer == null ? null : pit - sewer);
+  // Assume households sharing a pit switch together. Stopping use alone does not remediate a pit.
+  const retired = before.pits == null || after.pits == null ? null : before.pits - after.pits;
+  const cleaned = retired == null || r.cleanupShare == null ? null : retired * r.cleanupShare / 100;
+  const pending = retired == null || cleaned == null ? null : retired - cleaned;
+  return { heat, sewer, before, after, retired, cleaned, pending };
+}
+
+function emptyImpact(before: number | null, after: number | null): Impact {
+  const pair = () => ({ hh: 0, gained: 0, lost: 0, estimated: 0, gainedEst: 0, lostEst: 0 });
+  return {
+    before: timepoint(before), after: timepoint(after),
+    sameHome: { bus: pair(), kinder: pair(), school: pair(), health: pair() },
+    newHh: 0, removedHh: 0, homes: 0, lowHh: 0, gerHh: 0, movingGers: 0,
+    stove: 0, latrine: null, green: gap(before, after),
+  };
+}
+
+// A filtered total uses net unit areas. Only the full project includes green space outside the units.
+export function sumImpacts(units: Iterable<UnitBenefit>, projectGreen?: [number, number | null]) {
+  const total = emptyImpact(0, 0);
+  total.latrine = 0;
+  for (const u of units) {
+    for (const k of ["newHh", "removedHh", "homes", "lowHh", "gerHh", "movingGers", "stove"] as const) total[k] += u[k];
+    total.latrine = total.latrine == null || u.latrine == null ? null : total.latrine + u.latrine;
+    for (const key of SERVICES) {
+      const pair = total.sameHome[key], row = u.sameHome[key];
+      pair.hh += row.hh; pair.gained += row.gained; pair.lost += row.lost; pair.estimated += row.estimated;
+      pair.gainedEst += row.gainedEst; pair.lostEst += row.lostEst;
+    }
+    for (const when of ["before", "after"] as const) {
+      const dest = total[when], src = u[when];
+      dest.pop += src.pop;
+      dest.green = dest.green == null || src.green == null ? null : dest.green + src.green;
+      for (const key of SERVICES) {
+        const a = dest.access[key], b = src.access[key];
+        a.people += b.people; a.reached += b.reached;
+        a.metrePeople += b.metrePeople; a.estimated += b.estimated;
+      }
+    }
+  }
+  if (projectGreen) [total.before.green, total.after.green] = projectGreen;
+  total.green = gap(total.before.green, total.after.green);
+  return total;
+}
+
+export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: Radius,
+  pubOnly: boolean, inputs: Rates, survey: Survey | null | undefined): Benefit {
+  const feats = data.feats.filter(f => f.scen === scen.id && inScope(f, scen));
+  const planned = feats.filter(f => f.kind === "bld" && f.role === "res");
+  const fac: NewFac[] = [];
+  for (const f of feats) {
+    if (f.kind === "bld" && f.c && (f.role === "school" || f.role === "kinder")) fac.push({ type: f.role, c: f.c });
+  }
+  // 16_benefits.py-ийн мөрийн дараалал, урт өөрчилсөн үед өөр сууцны зайг оноохгүй.
+  let order = 0;
+  const append = (x: number) => { order = (31 * order + x) >>> 0; };
+  for (const w of data.dw) { append(Math.round(w.lon * 1e6)); append(Math.round(w.lat * 1e6)); }
+  for (const f of feats) { append(f.blk); append(Math.trunc(f.area)); }
+  const valid = survey && survey.order === order && survey.dwellings === data.dw.length &&
+    survey.walks.length === data.dw.length + planned.length ? survey : null;
+  // 04_indicators.py writes flags in this order. Projected routes carry their own column names.
+  const sourceCols = ["bus", "kinder", "school", "health", "schoolpub", "healthfam"];
+  const serviceColumns = SERVICES.map(key => {
+    const name = pubOnly && key === "school" ? "schoolpub" : pubOnly && key === "health" ? "healthfam" : key;
+    return { key, name, bit: sourceCols.indexOf(name), col: valid?.cols.indexOf(name) ?? -1 };
+  });
+  const units = new Map<number, UnitBenefit>();
+  for (const row of rows) {
+    const scope = (row.redev && row.phase <= scen.maxPhase) || (row.utype === "vacant" && scen.useVacant);
+    const g = valid?.green[row.blk];
+    const unit = emptyImpact(g?.[0] ?? row.green_m2, g?.[1] ?? null);
+    if (scope && row.redev) {
+      unit.removedHh = row.hh_low;
+      unit.movingGers = row.n_ger;
+    }
+    units.set(row.blk, { ...unit, scope: !!scope, blk: row.blk });
+  }
+  function add(u: Impact, when: "before" | "after", pop: number, index: number, existing?: Data["dw"][number]) {
+    const walk = valid?.walks[index];
+    const t = u[when];
+    t.pop += pop;
+    for (const { key, col, name, bit } of serviceColumns) {
+      const distance = when === "before" ? existing?.d[name] : walk?.[col];
+      if (distance == null || !Number.isFinite(distance) || distance < 0) continue;
+      const a = t.access[key];
+      a.people += pop;
+      a.metrePeople += pop * distance;
+      if (distance <= radius[key]) a.reached += pop;
+      const oldEstimate = !!((existing?.approx ?? 0) & (1 << bit));
+      const newEstimate = !!(walk && valid && (walk[valid.cols.length] & (1 << col)));
+      if (when === "before" ? oldEstimate : newEstimate) a.estimated += pop;
+      if (when === "before" || !existing) continue;
+      const previous = existing.d[name];
+      if (!Number.isFinite(previous) || previous < 0) continue;
+      const hh = pop / P.pop.hhSize;
+      const p = u.sameHome[key];
+      p.hh += hh;
+      const estimated = oldEstimate || newEstimate ? hh : 0;
+      p.estimated += estimated;
+      if (previous > radius[key] && distance <= radius[key]) { p.gained += hh; p.gainedEst += estimated; }
+      if (previous <= radius[key] && distance > radius[key]) { p.lost += hh; p.lostEst += estimated; }
+    }
+  }
+  data.dw.forEach((w, i) => {
+    const u = units.get(w.blk);
+    if (!u) return;
+    const low = w.kind === "house" || w.kind === "ger";
+    if (low) u.lowHh += w.pop / P.pop.hhSize;
+    if (w.kind === "ger") u.gerHh += w.pop / P.pop.hhSize;
+    add(u, "before", w.pop, i, w);
+    if (!u.removedHh || w.keep || !low) add(u, "after", w.pop, i, w);
+  });
+  planned.forEach((f, i) => {
+    const u = units.get(f.blk);
+    if (!u) return;
+    const hh = f.area * (floorsOf(f, scen.floorDelta) - f.com) * P.pop.aptNetRatio / P.scenario.unitM2;
+    u.newHh += hh;
+    add(u, "after", hh * P.pop.hhSize, data.dw.length + i);
+  });
+  for (const u of units.values()) {
+    u.homes = u.newHh - u.removedHh;
+    const model = environmentalLoad(u.removedHh, 0, inputs);
+    u.stove = model.heat;
+    u.latrine = model.sewer;
+  }
+  const total = sumImpacts(units.values(), [valid?.greenB ?? data.meta.greenM2, valid?.greenA ?? null]);
+  return { units, total, radius, fac, status: valid ? "ready" : survey === undefined ? "loading" : "error" };
+}
+
+export function benefitValue(u: Impact, id: BenefitId): number | null {
+  if (isService(id)) return gap(coverage(u.before, id), coverage(u.after, id));
+  if (id === "homes") return u.newHh || u.removedHh ? u.homes : null;
+  if (id === "stove" || id === "latrine") return u.removedHh ? u[id] : null;
+  if (id === "green") return u.before.green || u.after.green ? u.green : null;
   return null;
 }
-export function benefitText(v: number, id: BenefitId): string {
-  const n = (x: number) => Math.round(x).toLocaleString("en-US");
-  if (id === "homes") return (v >= 0 ? "+" : "−") + n(Math.abs(v));
-  if (id === "stove") return "−" + n(v);
-  if (id === "green") return v >= 1e4 ? (v / 1e4).toFixed(1) + " га" : n(v) + " м²";
-  return "+" + n(v) + "%";
+
+export function signed(n: number | null, digits = 0) {
+  if (n == null) return "—";
+  const magnitude = Math.abs(n);
+  const sign = magnitude < 0.5 * 10 ** -digits ? "" : n < 0 ? "−" : "+";
+  return sign + nf(magnitude, digits);
 }
-/** 5 ангийн заагууд: хүртээмж — тогтмол; бусад — тэгээс их утгуудын квантил */
-export function benefitBreaks(b: Benefit, id: BenefitId): number[] {
-  if (id === "kinder" || id === "school") return [20, 40, 60, 80];
-  const v = [...b.units.values()].map((u) => benefitValue(u, id)).filter((x): x is number => x != null && x > 0).sort((p, q) => p - q);
-  if (v.length < 5) return [1, 2, 3, 4].map((i) => (v[v.length - 1] ?? 1) * (i / 5));
-  const nice = (x: number) => { const m = Math.pow(10, Math.max(0, Math.floor(Math.log10(x)) - 1)); return Math.round(x / m) * m; };
-  return [0.2, 0.4, 0.6, 0.8].map((q) => nice(v[Math.floor(q * (v.length - 1))]));
+export function benefitText(v: number, id: BenefitId) {
+  if (id === "green") return Math.abs(v) >= 10000 ? signed(v / 1e4, 1) + " га" : signed(v) + " м²";
+  if (isService(id)) return signed(v, 1) + " п.н.";
+  if (id === "stove" || id === "latrine") return signed(-v);
+  return signed(v);
+}
+
+const reductionOnly = (id: BenefitId) => id === "stove" || id === "latrine";
+export function benefitBreaks(b: Benefit, id: BenefitId) {
+  if (isService(id)) return [-20, -0.05, 0.05, 20];
+  const v = Array.from(b.units.values(), u => Math.abs(benefitValue(u, id) ?? 0)).filter(v => v > 0).sort((a, b) => a - b);
+  if (reductionOnly(id)) {
+    const step = Math.max(1, Math.ceil((v.at(-1) ?? 1) / 5));
+    return [step, 2 * step, 3 * step, 4 * step];
+  }
+  const cut = Math.max(1, Math.round(v[Math.floor(v.length * 0.6)] ?? 1));
+  return [-cut, -0.5, 0.5, cut];
 }
 export const benefitClass = (v: number, breaks: number[]) => { let i = 0; while (i < breaks.length && v >= breaks[i]) i++; return i; };
 
-/** Тайлбарын мөрүүд (ангийн өнгө + хүрээ) */
 export function benefitLegend(b: Benefit, id: BenefitId): { c: string; l: string }[] {
-  const ramp = BENEFITS.find((x) => x.id === id)!.ramp, br = benefitBreaks(b, id);
-  const f = (v: number) => (id === "green" ? (v >= 1e4 ? `${(v / 1e4).toFixed(1)} га` : `${Math.round(v).toLocaleString("en-US")} м²`) : id === "kinder" || id === "school" ? `${v}%` : Math.round(v).toLocaleString("en-US"));
-  return ramp.map((c, i) => ({ c, l: i === 0 ? `< ${f(br[0])}` : i === ramp.length - 1 ? `≥ ${f(br[i - 1])}` : `${f(br[i - 1])} – ${f(br[i])}` }));
+  const ramp = BENEFITS.find(x => x.id === id)!.ramp;
+  const br = benefitBreaks(b, id);
+  if (id === "latrine" && b.total.latrine == null) return [{ c: "#85929f", l: "Өрхийн эзлэх хувийг оруулна уу" }];
+  if (reductionOnly(id)) return ramp.map((c, i) => ({
+    c, l: (i === 0 ? "< " + br[0] : i === 4 ? "≥ " + br[3] : br[i - 1] + " – <" + br[i]) + " өрх",
+  }));
+  const unit = id === "green" ? " м²" : id === "homes" ? " өрх" : " пункт";
+  const cut = nf(br[3]);
+  const labels = ["< −" + cut + unit, "−" + cut + " … 0" + unit, "Өөрчлөлтгүй", "0 … +" + cut + unit, "≥ +" + cut + unit];
+  return ramp.map((c, i) => ({ c, l: labels[i] }));
 }
-/** Сонгосон хувилбар, ээлжийн үр өгөөж (context-оос) */
+
+// Самбар, тайлбар болон зураг ижил түлхүүртэй файлыг нэг удаа уншина.
+const cache = new Map<string, Promise<Survey>>();
+export function loadSurvey(key: string): Promise<Survey> {
+  let task = cache.get(key);
+  if (!task) {
+    task = fetch("/benefits/" + key + ".json").then(response => {
+      if (!response.ok) throw Error(String(response.status));
+      return response.json() as Promise<Survey>;
+    }).catch(e => { cache.delete(key); throw e; });
+    cache.set(key, task);
+  }
+  return task;
+}
 export function useBenefit(): Benefit | null {
-  const { data, rows, scen, inds } = useApp();
-  const rk = inds.find((i) => i.id === "kinder")?.radius ?? 500, rs = inds.find((i) => i.id === "school")?.radius ?? 500;
-  return useMemo(() => (data && rows.length ? computeBenefit(data, rows, scen, { kinder: rk, school: rs }) : null), [data, rows, scen, rk, rs]);
+  const { data, rows, scen, inds, pubOnly, section, prepView } = useApp();
+  const inputs = useRates();
+  const key = section === "prep" && prepView === "benefit" ?
+    [scen.id, scen.maxPhase, Number(scen.useVacant)].join(".") : null;
+  const [loaded, setLoaded] = useState<{ key: string; value: Survey | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let active = true;
+    const finish = (value: Survey | null) => { if (active) setLoaded({ key, value }); };
+    loadSurvey(key).then(finish, () => finish(null));
+    return () => { active = false; };
+  }, [key]);
+  return useMemo(() => {
+    if (!data || !rows.length || !key) return null;
+    const radius = Object.fromEntries(SERVICES.map(k => [k, inds.find(i => i.id === k)?.radius ?? 500])) as Radius;
+    return computeBenefit(data, rows, scen, radius, pubOnly, inputs, loaded?.key === key ? loaded.value : undefined);
+  }, [data, rows, scen, key, inputs, loaded, inds, pubOnly]);
 }

@@ -1,6 +1,8 @@
 // Тоо хэмжээ → зардал, орлого. Нүүлгэн шилжүүлэлт (хэсгийн өгөгдлөөс) ба хувилбар (схем геометрээс).
 import { P } from "./config";
 import { ITEM, type CostParams, type Group } from "./cost";
+import retainedByBlock from "@/config/planRetained.json";
+import gradingByLot from "@/config/planGrading.json";
 
 export type Unit = {
   blk: number; name: string; utype: string; area_ha: number; n_bld: number; n_ger: number; fp: number; gfa: number; hh: number; pop: number;
@@ -8,7 +10,7 @@ export type Unit = {
   bus: number; kinder: number; school: number; health: number; d_bus: number; d_kinder: number; d_school: number; d_health: number;
   arterial: number; streetDensity: number; slope: number; flood: number; steep_pct: number; elev: number;
   redev: boolean; n_parcel: number; land_m2: number; land_own: number; land_poss: number; n_valid: number; n_cancel: number;
-  keep_hh: number; keep_fp: number; keep_gfa: number; n_house: number; house_m2: number; aux_m2: number; other_gfa: number; hh_low: number; untitled_hh: number;
+  keep_hh: number; keep_fp: number; keep_gfa: number; n_house: number; house_m2: number; aux_m2: number; land_2f: number; n_house2: number; other_gfa: number; hh_low: number; untitled_hh: number;
   /** Талбай сонголт: DSM тохиромжийн дундаж оноо (0–100), «тохиромжтой» нүдний хувь ба талбай (га) — 04_indicators.py */
   site: number | null; site_ok: number | null; site_ha: number | null; site_rank: number | null; phase: number;
 };
@@ -17,22 +19,23 @@ export type SFeat = { scen: string; zone: string; kind: "bld" | "lot" | "green";
 export type SStreet = { scen: string; zone: string; cls: string; phase: number; len: number };
 export type Line = { k: string; qty: number; usd: number };
 
-export type Reloc = { ha: number; units: number; parcels: number; hh: number; pop: number; gers: number; houses: number; untitled: number; valid: number; cancel: number; landOwn: number; landPoss: number; houseM2: number; auxM2: number };
+export type Reloc = { ha: number; units: number; parcels: number; hh: number; pop: number; gers: number; houses: number; untitled: number; valid: number; cancel: number; landOwn: number; landPoss: number; houseM2: number; auxM2: number; land2F: number; houses2: number };
 export function relocQty(units: Unit[], maxPhase: number): Reloc {
-  const r: Reloc = { ha: 0, units: 0, parcels: 0, hh: 0, pop: 0, gers: 0, houses: 0, untitled: 0, valid: 0, cancel: 0, landOwn: 0, landPoss: 0, houseM2: 0, auxM2: 0 };
+  const r: Reloc = { ha: 0, units: 0, parcels: 0, hh: 0, pop: 0, gers: 0, houses: 0, untitled: 0, valid: 0, cancel: 0, landOwn: 0, landPoss: 0, houseM2: 0, auxM2: 0, land2F: 0, houses2: 0 };
   for (const u of units) {
     if (!u.redev || u.phase > maxPhase) continue;
     r.ha += u.area_ha; r.units++; r.parcels += u.n_parcel; r.hh += u.hh_low; r.gers += u.n_ger; r.houses += u.n_house; r.untitled += u.untitled_hh;
-    r.valid += u.n_valid; r.cancel += u.n_cancel; r.landOwn += u.land_own; r.landPoss += u.land_poss; r.houseM2 += u.house_m2; r.auxM2 += u.aux_m2;
+    r.valid += u.n_valid; r.cancel += u.n_cancel; r.landOwn += u.land_own; r.landPoss += u.land_poss; r.houseM2 += u.house_m2; r.auxM2 += u.aux_m2; r.land2F += u.land_2f ?? 0; r.houses2 += u.n_house2 ?? 0;
   }
   r.pop = r.hh * P.pop.hhSize;
   return r;
 }
 /** Нөхөх олговрыг мөнгөөр авах өрхийн хувьд газар, байшин; орон сууцаар солих өрхөд түр түрээс. */
 export function relocCost(q: Reloc, c: CostParams): { lines: Line[]; base: number; admin: number; total: number; inKindHh: number; inKindM2: number } {
-  const cash = 1 - c.inKindShare / 100, inKindHh = q.hh * (c.inKindShare / 100);
+  const fraction = Math.max(0,Math.min(100,c.inKindShare)) / 100;
+  const cash = 1 - fraction, inKindHh = q.hh * fraction;
   const qty: Record<string, number> = {
-    landOwn: q.landOwn * cash, landPoss: q.landPoss * cash, house: q.houseM2 * cash, aux: q.auxM2, ger: q.gers, yard: q.parcels,
+    landOwn: q.landOwn * cash, landPoss: q.landPoss * cash, land2F: q.land2F * cash, house: q.houseM2 * cash, aux: q.auxM2, ger: q.gers, yard: q.parcels,
     rent: inKindHh * c.rentMonths, demo: q.houseM2 + q.auxM2,
   };
   const lines = Object.entries(qty).map(([k, v]) => ({ k, qty: v, usd: v * (c.usd[k] ?? ITEM[k].usd) }));
@@ -40,8 +43,11 @@ export function relocCost(q: Reloc, c: CostParams): { lines: Line[]; base: numbe
   return { lines, base, admin, total: base + admin, inKindHh, inKindM2: inKindHh * c.inKindM2 };
 }
 
-export type ScenOpt = { id: "soft" | "super"; floorDelta: number; useVacant: boolean; maxPhase: number };
+export type ScenOpt = { id: import("./plans").PlanId; floorDelta: number; useVacant: boolean; maxPhase: number };
+const retained: Record<number, { hh: number; fp: number; gfa: number }> = retainedByBlock;
+const grading: Record<number, { cut: number; fill: number; level: number } | null> = gradingByLot;
 export type ScenQty = {
+  cutM3: number; fillM3: number; gradedLots: number; lots: number;
   zoneHa: number; keepHh: number; keepPop: number; keepFp: number; keepGfa: number; bld: number; fp: number; gfa: number; gfaRes: number; gfaCom: number; gfaPub: number; hh: number; pop: number;
   green: Record<string, number>; greenM2: number; street: Record<string, number>; streetKm: number;
   kinderN: number; schoolN: number; kinderSeats: number; schoolSeats: number; stalls: number; stallsUnder: number; earthM3: number; lotM2: number;
@@ -52,10 +58,19 @@ export const inScope = (f: { zone: string; phase: number }, o: ScenOpt) => (f.zo
 
 export function scenQty(feats: SFeat[], streets: SStreet[], units: Unit[], o: ScenOpt, c: CostParams): ScenQty {
   const sv = P.service, q: ScenQty = {
+    cutM3: 0, fillM3: 0, gradedLots: 0, lots: 0,
     zoneHa: 0, keepHh: 0, keepPop: 0, keepFp: 0, keepGfa: 0, bld: 0, fp: 0, gfa: 0, gfaRes: 0, gfaCom: 0, gfaPub: 0, hh: 0, pop: 0, green: {}, greenM2: 0, street: {}, streetKm: 0,
     kinderN: 0, schoolN: 0, kinderSeats: 0, schoolSeats: 0, stalls: 0, stallsUnder: 0, earthM3: 0, lotM2: 0, far: 0, bcr: 0, density: 0, greenPp: 0, kinderNeed: 0, schoolNeed: 0, maxFloors: 0,
   };
-  for (const u of units) if ((u.redev && u.phase <= o.maxPhase) || (o.useVacant && u.utype === "vacant")) { q.zoneHa += u.area_ha; q.keepHh += u.keep_hh ?? 0; q.keepFp += u.keep_fp ?? 0; q.keepGfa += u.keep_gfa ?? 0; }
+  for (const u of units) {
+    const reserve = o.useVacant && u.utype === "vacant";
+    if (!reserve && !(u.redev && u.phase <= o.maxPhase)) continue;
+    q.zoneHa += u.area_ha;
+    const kept = retained[u.blk];
+    q.keepHh += reserve ? u.hh : (kept?.hh ?? u.keep_hh ?? 0);
+    q.keepFp += reserve ? u.fp : (kept?.fp ?? u.keep_fp ?? 0);
+    q.keepGfa += reserve ? u.gfa : (kept?.gfa ?? u.keep_gfa ?? 0);
+  }
   for (const f of feats) {
     if (f.scen !== o.id || !inScope(f, o)) continue;
     if (f.kind === "bld") {
@@ -63,17 +78,25 @@ export function scenQty(feats: SFeat[], streets: SStreet[], units: Unit[], o: Sc
       if (f.role === "res") { q.gfaRes += f.area * (fl - f.com); q.gfaCom += f.area * f.com; }
       else { q.gfaPub += f.area * fl; if (f.role === "kinder") q.kinderN++; else q.schoolN++; }
     } else if (f.kind === "green") { q.green[f.role] = (q.green[f.role] ?? 0) + f.area; q.greenM2 += f.area; }
-    else { q.lotM2 += f.area; q.earthM3 += f.area * (Math.min(f.slope, P.scenario.slopeNoBuild) / 100) * c.terraceM; }
+    else {
+      q.lotM2 += f.area; q.earthM3 += f.area * (Math.min(f.slope, P.scenario.slopeNoBuild) / 100) * c.terraceM;
+      q.lots++;
+      const pad = grading[f.lot];
+      if (pad) { q.cutM3 += pad.cut; q.fillM3 += pad.fill; q.gradedLots++; }
+    }
   }
   for (const s of streets) if (s.scen === o.id && inScope(s, o)) { q.street[s.cls] = (q.street[s.cls] ?? 0) + s.len / 1000; q.streetKm += s.len / 1000; }
   q.hh = (q.gfaRes * P.pop.aptNetRatio) / P.scenario.unitM2; q.pop = q.hh * P.pop.hhSize;
   q.kinderSeats = q.kinderN * sv.kinderSeats; q.schoolSeats = q.schoolN * sv.schoolSeats[o.id];
-  q.kinderNeed = (q.pop / 1000) * sv.kinderPer1000; q.schoolNeed = (q.pop / 1000) * sv.schoolPer1000;
-  q.stalls = q.hh * c.stallPerHh; q.stallsUnder = q.stalls * ((o.id === "soft" ? c.underSoft : c.underSuper) / 100);
+  q.keepPop = q.keepHh * P.pop.hhSize;
+  const residents = q.pop + q.keepPop;
+  q.kinderNeed = Math.ceil((residents / 1000) * sv.kinderPer1000);
+  q.schoolNeed = Math.ceil((residents / 1000) * sv.schoolPer1000);
+  const undergroundShare = o.id === "super" ? c.underSuper : o.id === "hybrid" ? (c.underSoft + c.underSuper) / 2 : c.underSoft;
+  q.stalls = Math.ceil(q.hh * c.stallPerHh); q.stallsUnder = Math.round(q.stalls * undergroundShare / 100);
   const m2 = q.zoneHa * 1e4 || 1;
   // нягтшил, FAR, BCR: шинэ барилга + тухайн хэсэгт үлдэх (хадгалах) барилга, оршин суугч
-  q.keepPop = q.keepHh * P.pop.hhSize;
-  q.far = (q.gfa + q.keepGfa) / m2; q.bcr = ((q.fp + q.keepFp) / m2) * 100; q.density = (q.pop + q.keepPop) / (q.zoneHa || 1); q.greenPp = q.greenM2 / (q.pop || 1);
+  q.far = (q.gfa + q.keepGfa) / m2; q.bcr = ((q.fp + q.keepFp) / m2) * 100; q.density = residents / (q.zoneHa || 1); q.greenPp = q.greenM2 / (residents || 1);
   return q;
 }
 

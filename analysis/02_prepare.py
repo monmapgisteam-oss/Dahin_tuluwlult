@@ -173,74 +173,11 @@ greens = greens[greens.intersects(BG.buffer(600))].reset_index(drop=True)
 wr(greens, "green")
 
 # ───────── Хэсэг (блок): хил − гудамжны зурвас ─────────
-rw = P["roadWidth"]
-drv = roads[roads.hw.isin(rw.keys())]
-strip = unary_union([r.geometry.buffer(rw[r.hw] / 2, cap_style="flat") for r in drv.itertuples()] +
-                    [r.geometry.buffer(rw[r.hw] / 2) for r in drv.itertuples() if r.hw in ("trunk", "primary", "secondary", "tertiary")])
-raw = BG.difference(strip)
-polys = [q for q in (raw.geoms if raw.geom_type == "MultiPolygon" else [raw]) if q.area > 50]
-polys = [q.buffer(-1.5).buffer(1.5) for q in polys]
-polys = [x for q in polys for x in (q.geoms if q.geom_type == "MultiPolygon" else [q]) if x.area > 50]
-big = [q for q in polys if q.area >= P["blockMinM2"]]; small = [q for q in polys if q.area < P["blockMinM2"]]
-for q in sorted(small, key=lambda x: -x.area):  # жижиг хэлтэрхийг хамгийн урт хил залгаа блокт нийлүүлнэ
-    best, bl = None, 0
-    for i, t in enumerate(big):
-        if t.distance(q) < rw["residential"] + 2:
-            L = q.buffer(rw["residential"] + 2).intersection(t.boundary).length
-            if L > bl: best, bl = i, L
-    if best is not None and q.area > 300:
-        m = unary_union([big[best], q]).buffer(rw["residential"] / 2 + 1.5).buffer(-(rw["residential"] / 2 + 1.5))
-        big[best] = max(m.geoms, key=lambda x: x.area) if m.geom_type == "MultiPolygon" else m
-# том блокыг ~cell м тороор дотор нь хувааж нэгэн төрлийн «хэсэг» болгоно
-from shapely.geometry import box
-CELL, PIECE_MIN = P["cellM"], P["pieceMinM2"]
-units = []
-for qi, q in enumerate(big):
-    if q.area <= P["blockSplitM2"]:
-        units.append((qi, q)); continue
-    x0, y0, x1, y1 = q.bounds
-    nx, ny = max(1, round((x1 - x0) / CELL)), max(1, round((y1 - y0) / CELL))
-    sx, sy = (x1 - x0) / nx, (y1 - y0) / ny
-    pcs = []
-    for i in range(nx):
-        for k in range(ny):
-            c = q.intersection(box(x0 + i * sx, y0 + k * sy, x0 + (i + 1) * sx, y0 + (k + 1) * sy))
-            pcs += [x for x in (c.geoms if c.geom_type in ("MultiPolygon", "GeometryCollection") else [c]) if x.geom_type == "Polygon" and x.area > 20]
-    pcs.sort(key=lambda x: x.area)
-    while pcs and pcs[0].area < PIECE_MIN and len(pcs) > 1:  # жижиг хэсгийг хамгийн урт хил залгаа хөршид
-        sm = pcs.pop(0)
-        L = [sm.buffer(0.5).intersection(o).area for o in pcs]
-        i = int(np.argmax(L))
-        if L[i] > 0:
-            m = unary_union([pcs[i], sm.buffer(0.3)]).buffer(0)
-            pcs[i] = max(m.geoms, key=lambda x: x.area) if m.geom_type == "MultiPolygon" else m
-        pcs.sort(key=lambda x: x.area)
-    units += [(qi, x) for x in pcs]
-blocks = gpd.GeoDataFrame({"parent": [u[0] for u in units]}, geometry=[u[1] for u in units], crs=CRS)
-blocks["geometry"] = blocks.geometry.buffer(0)
-blocks["ccx"] = blocks.centroid.x; blocks["ccy"] = blocks.centroid.y
-# нэр: баруунаас зүүн тийш 300 м-ийн багана (A, B, …) + хойноос урагш дугаар
-bx0 = BG.bounds[0]
-blocks["col"] = ((blocks.ccx - bx0) // 300).astype(int)
-blocks = blocks.sort_values(["col", "ccy"], ascending=[True, False]).reset_index(drop=True)
-blocks["name"] = [f"{chr(65 + c)}-{n + 1:02d}" for c, n in zip(blocks.col, blocks.groupby("col").cumcount())]
-blocks["blk"] = np.arange(1, len(blocks) + 1)
-blocks["area"] = blocks.area
-blocks = blocks[["blk", "name", "area", "geometry"]]
-
-def to_block(gdf, pts):
-    jj = gpd.sjoin(gpd.GeoDataFrame(geometry=pts, crs=CRS), blocks[["blk", "geometry"]], how="left", predicate="within")
-    jj = jj[~jj.index.duplicated()]
-    out = jj.blk.values.astype(float)
-    miss = np.isnan(out)
-    if miss.any():  # гудамжны зурвас дээр унасныг хамгийн ойрын блокт
-        nn = gpd.sjoin_nearest(gpd.GeoDataFrame(geometry=pts[miss], crs=CRS), blocks[["blk", "geometry"]], max_distance=40)
-        nn = nn[~nn.index.duplicated()]
-        out[np.where(miss)[0][[list(pts[miss].index).index(i) for i in nn.index]]] = nn.blk.values
-    return out
-parcels["blk"] = to_block(parcels, parcels.representative_point())
-buildings["blk"] = to_block(buildings, buildings.representative_point())
-gers["blk"] = to_block(gers, gers.geometry)
+from street_units import make_blocks, assign
+blocks = make_blocks(BG, roads, parcels, buildings, gers)
+parcels["blk"] = assign(parcels, blocks)
+buildings["blk"] = assign(buildings, blocks)
+gers["blk"] = assign(gers, blocks, point=True)
 
 # ───────── Нэгж талбарын нэгтгэл ─────────
 bs = buildings.groupby("pid").agg(n_bld=("bid", "size"), fp=("fp", "sum"), gfa=("gfa", "sum"), n_house=("ug", lambda s: (s == "house").sum()),

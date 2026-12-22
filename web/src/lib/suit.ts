@@ -3,6 +3,7 @@
 // Түүхий тор: analysis/12_suit.py → /suit (EPSG:3857, үерийн шийдэгчийн нүдтэй давхцана). Үерийн гүн: lib/flood (WebGL2 гүехэн усны шийдэгч).
 // Цэвэр функц — DOM/SDK-гүй (зураг будах, шийдэгч ажиллуулахаас бусад).
 import { P, SCORE_LEVELS } from "./config";
+import type { FloodSolver } from "./flood/solver";
 
 export type Curve = [number, number][];
 export function curveScore(c: Curve, v: number) {
@@ -131,8 +132,25 @@ async function baked(p: RainPreset, s: SuitData): Promise<FloodResult | null> {
   for (let k = 0; k < u.length; k++) { depth[k] = u[k] / 100; if (s.mask[k] && depth[k] > hmax) hmax = depth[k]; }
   return { depth, info: { T: p.T, name: p.name, totalMm: p.total_mm, hmax, wetHa: wetHa(depth, s), cellM: s.m.cellGround, baked: true } };
 }
+/** Read a north-up solver texture on the same grid as the suitability and exposure data. */
+export function floodLayer(sv: FloodSolver, m: SuitMeta, layer: "h" | "max", channel: number) {
+  if (sv.cellMerc !== m.cell || sv.x0 + m.i0 * m.cell !== m.x0 || sv.y1 - m.j0 * m.cell !== m.y1 ||
+      m.i0 < 0 || m.j0 < 0 || m.i0 + m.nx > sv.W || m.j0 + m.ny > sv.H) {
+    throw new Error("Үерийн загвар ба үнэлгээний тор зөрүүтэй байна.");
+  }
+  const out = new Float32Array(m.nx * m.ny);
+  sv.readLayer(layer, channel, (y, n, rows) => {
+    for (let j = Math.max(y, m.j0); j < Math.min(y + n, m.j0 + m.ny); j++) {
+      const offset = (j - y) * sv.W + m.i0;
+      out.set(rows.subarray(offset, offset + m.nx), (j - m.j0) * m.nx);
+    }
+  });
+  return out;
+}
+
+type FloodRecorder = { step: (sv: FloodSolver) => void; finish: (sv: FloodSolver) => void };
 /** Бөөрөлжүүт lib/buildingSuitData runFlood-ийн адил: бороо дуусаад 1 цаг урсгана; хөрс «хуурай», Manning ×1, ус зайлуулалт 10 мм/ц */
-export async function runFlood(p: RainPreset, s: SuitData, onProgress?: (share: number) => void): Promise<FloodResult> {
+export async function runFlood(p: RainPreset, s: SuitData, onProgress?: (share: number) => void, recorder?: FloodRecorder): Promise<FloodResult> {
   const [{ loadFloodData, createSolverGL }, { FloodSolver }] = await Promise.all([import("./flood/data.js"), import("./flood/solver.js")]);
   const data = await loadFloodData();
   const gl = createSolverGL(), sv = new FloodSolver(gl, data, { factor: (data.meta.factor as number) ?? 2, buildings: true, window: null });
@@ -140,20 +158,20 @@ export async function runFlood(p: RainPreset, s: SuitData, onProgress?: (share: 
     const tEnd = (p.d + 60) * 60, rainArea = sv.W * sv.H * sv.dx * sv.dx;
     const forcing = (t: number) => ({ rain: rainRate(p, t), rainArea, circle: [0, 0, 0, 0], inflows: [] as number[][], infMul: 1, hortonK: 2 / 3600, tr: t, wet: cumRain(p, t), manning: 1, theta: 0.8, drain: 10, wallE: [1, 0] });
     sv.reduce();
+    recorder?.step(sv);
     while (sv.t < tEnd - 1e-3) {
       const t0 = performance.now();
       while (sv.t < tEnd - 1e-3 && performance.now() - t0 < 40) {
         sv.step(Math.min(sv.suggestDt(), tEnd - sv.t + 1e-3), forcing(sv.t));
         if (sv.steps - sv.stepsAtStats >= 25) sv.reduce();
+        recorder?.step(sv);
       }
       onProgress?.(sv.t / tEnd);
       await new Promise((r) => setTimeout(r, 0));
     }
     sv.reduce();
-    const m = s.m, depth = new Float32Array(m.nx * m.ny); let hmax = 0;
-    sv.readLayer("max", 0, (y, n, rows) => {
-      for (let r = 0; r < n; r++) { const j = y + r - m.j0; if (j < 0 || j >= m.ny) continue; for (let i = 0; i < m.nx; i++) { const d = rows[r * sv.W + i + m.i0]; depth[j * m.nx + i] = d > 0 ? d : 0; } }
-    });
+    recorder?.finish(sv);
+    const depth = floodLayer(sv, s.m, "max", 0); let hmax = 0;
     for (let k = 0; k < depth.length; k++) if (s.mask[k] && depth[k] > hmax) hmax = depth[k];
     return { depth, info: { T: p.T, name: p.name, totalMm: p.total_mm, hmax, wetHa: wetHa(depth, s), cellM: Math.round(sv.dx * 10) / 10, baked: false } };
   } finally { sv.dispose(); gl.getExtension("WEBGL_lose_context")?.loseContext(); }
@@ -161,6 +179,13 @@ export async function runFlood(p: RainPreset, s: SuitData, onProgress?: (share: 
 
 // Хөгжүүлэлтийн туслах: үерийг шийдэгчээр тооцож /suit/flood_T{T}.u16 (см) болгон хадгалахад (web/scripts/bake-flood.mjs)
 if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
+  (window as unknown as Record<string, unknown>).__bakeHistory = async (T: number) => {
+    const { bakeHistory } = await import("./flood/history");
+    const [s, ps] = await Promise.all([loadSuit(), loadPresets()]);
+    const p = ps.find(x => x.T === T);
+    if (!p) throw new Error("preset");
+    return bakeHistory(p, s, v => { (window as unknown as Record<string, unknown>).__bakeProg = v; });
+  };
   (window as unknown as Record<string, unknown>).__bakeFlood = async (T: number) => {
     const [s, ps] = await Promise.all([loadSuit(), loadPresets()]); const p = ps.find((x) => x.T === T); if (!p) throw new Error("preset");
     const t0 = performance.now(), f = await runFlood(p, s, (v) => { (window as unknown as Record<string, unknown>).__bakeProg = v; });

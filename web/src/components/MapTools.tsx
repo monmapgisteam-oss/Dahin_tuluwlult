@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type Mode = "2d" | "3d";
-export type LayerDef = { k: string; label: string; color: string; shape?: "line" | "dot"; noOpacity?: boolean };
+export type LayerDef = { k: string; label: string; detail?: string; color: string; shape?: "line" | "dot"; noOpacity?: boolean };
 type PanelKey = "base" | "layers" | "opacity" | "measure" | null;
 export type MapMods = { BasemapGallery?: Any; LocalBasemapsSource?: Any; Measurement?: Any; watch?: Any; basemaps?: Any[]; scene?: Any; media?: Any; Graphic?: Any };
 
@@ -28,9 +28,9 @@ export function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => v
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`tg ${on ? "on" : ""}`} onClick={() => set(!on)} />;
 }
 
-export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode, setMode, defs, layers, setLayers, opacity, setOpacity, labels, setLabels, onHome, measuring }: {
+export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode, setMode, filtering, defs, layers, setLayers, opacity, setOpacity, labels, setLabels, onHome, measuring }: {
   getView: () => Any; wrap: RefObject<HTMLDivElement | null>; mods: RefObject<MapMods>; ready: boolean; busy: boolean; tick: number;
-  mode: Mode; setMode: (m: Mode) => void; defs: LayerDef[];
+  mode: Mode; setMode: (m: Mode) => void; filtering: boolean; defs: LayerDef[];
   layers: Record<string, boolean>; setLayers: (l: Record<string, boolean>) => void;
   opacity: Record<string, number>; setOpacity: (o: Record<string, number>) => void;
   labels: boolean; setLabels: (v: boolean) => void; onHome: () => void; measuring: RefObject<boolean>;
@@ -118,10 +118,13 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
         <div className="floatPanel layerCat" role="dialog" aria-label="Давхарга">
           <div className="catHead"><div><b>Давхарга</b><span>Асаалттай · {onCount} / {defs.length}</span></div><button className="iconBtn" onClick={() => setPanel(null)} aria-label="Хаах">{I.close}</button></div>
           <div className="catBody">
+            {filtering && mode === "3d" && (layers.imesh || layers.bmesh) && (
+              <p className="muted" role="status">Хэсгийн шүүлтүүрийг цэвэрлэхэд 3D загвар харагдана.</p>
+            )}
             {defs.map((d) => (
               <div key={d.k} className={`row ${layers[d.k] ? "rowOn" : ""}`} onClick={() => setLayers({ ...layers, [d.k]: !layers[d.k] })}>
                 <i className={`swatch ${d.shape ?? "area"}`} style={{ "--c": d.color } as CSSProperties} />
-                <span className="rowName">{d.label}</span>
+                <span className="rowName">{d.label}{d.detail && <small>{d.detail}</small>}</span>
                 <span onClick={(e) => e.stopPropagation()}><Switch on={!!layers[d.k]} set={(v) => setLayers({ ...layers, [d.k]: v })} label={d.label} /></span>
               </div>
             ))}

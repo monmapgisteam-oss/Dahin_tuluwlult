@@ -15,6 +15,8 @@ export type Item = { k: string; label: string; unit: string; group: Group; usd: 
 export const ITEMS: Item[] = [
   { k: "landOwn", label: "Өмчилсөн газрын нөхөх олговор", unit: "м²", group: "reloc", usd: 150 },
   { k: "landPoss", label: "Эзэмшиж буй газрын нөхөх олговор", unit: "м²", group: "reloc", usd: 100 },
+  // 2 давхар барилгатай (шар) талбарыг нураана — газрын үнэ өндөр тул нэмэгдэл олговор (ТААМАГЛАЛ ≈ газрын үнийн 30%)
+  { k: "land2F", label: "2 давхар барилгатай талбарын газрын нэмэгдэл", unit: "м²", group: "reloc", usd: 45 },
   { k: "house", label: "Сууцны байшингийн нөхөх олговор", unit: "м²", group: "reloc", usd: 250 },
   { k: "aux", label: "Туслах барилга (гараж, амбаар)", unit: "м²", group: "reloc", usd: 60 },
   { k: "ger", label: "Гэр нүүлгэх", unit: "ш", group: "reloc", usd: 1500 },

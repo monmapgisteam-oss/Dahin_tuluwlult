@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шинжилгээний хэсгийн хил · Баянзүрх дүүрэг</title>
+<style>
+:root{color-scheme:dark;--bg:#080f1e;--panel:#111d31;--line:#293952;--ink:#eff5ff;--secondary:#afc0d7;--mint:#76e4d2;--tint:#113638;--muted:#8da1bd}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:14px/1.42 "Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;background:var(--bg)}
+main{max-width:1700px;margin:auto;padding:22px clamp(14px,2.4vw,42px)}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(20px,1.8vw,28px);line-height:1.22;letter-spacing:-.035em}
+h2{font-size:16px;font-weight:640;letter-spacing:-.02em}
+button,select,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--mint)}
+button,select{padding:7px 12px;background:#14223a;border:1px solid #334765;border-radius:9px;line-height:20px}
+button:hover,select:hover{background:#203755}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,.table:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+[hidden]{display:none!important}
+header,.title,.trial,.numbers,.bar,.group,.seg,.picker,figcaption,.legend,.legend span,.selected,.section,.sample,.delta,button{display:flex;align-items:center;gap:9px}
+header,.bar,figcaption,.section{justify-content:space-between}
+header{margin-bottom:18px;gap:18px}
+.title{gap:14px}
+.logo{width:45px;height:45px;border-radius:14px;display:grid;place-items:center;background:#143237;color:var(--mint);border:1px solid #2c575b;flex:none}
+.title p,header small{color:var(--secondary);font-size:13px;margin-top:4px}
+.status{text-align:right}
+.trial{color:var(--mint);justify-content:flex-end;font-weight:600}
+.trial::before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+.stats,.maps{display:grid;gap:14px}
+.stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.stats article,figure,.summary{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:15px}
+.stats article{padding:13px 18px}
+.stats h2{font-size:14px;font-weight:500;color:var(--secondary);letter-spacing:0}
+.numbers{margin-top:4px;line-height:1.2;gap:14px;color:#bbc9dc;font-size:clamp(20px,1.74vw,28px);letter-spacing:-.03em}
+.numbers small{font-size:.63em;letter-spacing:0}
+.numbers strong{font-weight:650;color:var(--ink)}
+.numbers svg{width:25px;color:#6d85a5}
+.delta{margin-left:auto;font-size:13px;border-radius:7px;background:var(--tint);padding:5px 9px;color:var(--mint);font-weight:600;letter-spacing:0}
+.delta.up{color:#ffd290;background:#4a3427}
+.bar{margin:18px 0 12px;flex-wrap:wrap;gap:10px}
+.group{flex-wrap:wrap}
+.picker{gap:0;border:1px solid #34465e;background:#132239;border-radius:9px}
+.picker button,.picker select{background:transparent;border:0;border-radius:7px}
+.picker button:hover,.picker select:hover{background:#233857}
+.picker button{padding:7px 9px}
+.picker select{padding:7px 6px;min-width:83px;font-weight:600;letter-spacing:.02em;background:#172941}
+#zoom{font-size:13px;font-weight:500}
+#zoom[aria-pressed=true]{border-color:#397b77;color:var(--mint);background:var(--tint)}
+label{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;color:#c5d3e8}
+input{margin:0;width:15px;height:15px}
+.checks{gap:16px}
+.seg{gap:2px;background:#101b2e;border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{background:none;border:1px solid transparent;border-radius:7px;color:var(--secondary);font-size:13px;padding:4px 11px}
+.seg button[aria-pressed=true]{background:#203852;border-color:#3b5d80;color:var(--ink)}
+.seg button:hover{color:white}
+.maps{grid-template-columns:repeat(2,minmax(0,1fr))}
+figure{overflow:hidden}
+figcaption{padding:12px 16px;border-bottom:1px solid var(--line);min-height:47px;flex-wrap:wrap;gap:4px 9px}
+figcaption h2{display:flex;align-items:center;gap:9px}
+figcaption h2::before{content:"";width:3px;height:16px;border-radius:3px;background:#8498b4}
+#after h2::before{background:var(--mint)}
+.selected{font-size:13px;color:#c9d6e8;gap:7px}
+.selected span{display:flex;align-items:center;gap:6px}
+.selected strong{color:var(--ink);font-weight:600}
+.selected i,.legend i{display:block;width:11px;height:11px;border-radius:3px;background:var(--c);box-shadow:inset 0 0 0 1px #ffffff30}
+svg.chart{display:block;width:100%;height:auto;aspect-ratio:1220/574;background-color:#0c1728;background-image:linear-gradient(#35476126 1px,transparent 1px),linear-gradient(90deg,#35476126 1px,transparent 1px);background-size:36px 36px;touch-action:manipulation}
+.chart path{vector-effect:non-scaling-stroke;stroke-linejoin:round;pointer-events:none}
+.chart .boundary{stroke:#91accd;stroke-width:1.25;fill:#192736}
+.chart .unit{cursor:pointer;pointer-events:visiblePainted;stroke:#111e32;stroke-width:.8;fill-opacity:.89}
+.chart .hover{fill-opacity:1;filter:brightness(1.2)}
+.chart .land{stroke:#f6e5c1;stroke-opacity:.8;stroke-width:.74;fill:none}
+.chart .foot{fill:#edf3f8;fill-opacity:.73}
+.chart .splitParcel{fill:#fabc3438;stroke:#ffda56;stroke-width:1.3}
+.chart .splitBuilding{fill:#ff445c;stroke:#ffe1df;stroke-width:.9}
+#crossKey{font-size:13px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px}
+#crossKey em{display:inline-block;width:14px;height:12px;margin-left:8px;background:#ffc8374a;border:2px solid #ffda56}
+#crossKey em:last-of-type{background:#ff445c;border:1px solid #ffe1df}
+#components{border-top:1px solid var(--line);padding:13px 16px;color:var(--secondary);font-size:13px}
+#components div{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
+#components span{padding:10px;background:#0e192b;border-radius:9px}
+#components strong{display:block;font-size:17px;color:var(--ink);margin-bottom:3px}
+.chart .halo,.chart .mark{fill:none;stroke:#102236;stroke-width:4}
+.chart .mark{stroke:white;stroke-width:2}
+.chart .oldHalo,.chart .oldMark{fill:none;stroke:#0b172a;stroke-width:4;stroke-dasharray:7 5}
+.chart .oldMark{stroke:#ffe398;stroke-width:2}
+.mapKey{display:grid;gap:8px;margin:12px 0 16px}
+.legend{justify-content:center;gap:8px 18px;flex-wrap:wrap;color:#c0cee2;font-size:13px}
+.legend span{gap:7px}
+.legend b{color:#e1eaf7;font-weight:600}
+.legend .ramp{width:140px;height:10px;border-radius:4px;background:linear-gradient(90deg,#214664,#4696a3,#ffda83,#ee775a)}
+.summary{overflow:hidden}
+.section{padding:12px 16px;gap:6px 22px;flex-wrap:wrap}
+.section p{font-size:13px;color:var(--secondary)}
+.table{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:8px 15px;text-align:right;border-top:1px solid var(--line);font-size:14px}
+th{font-weight:500}
+thead th{color:var(--secondary);font-size:13px;background:#0e192b}
+th:first-child{text-align:left}
+tbody tr+tr{background:#11333354}
+tbody tr+tr th{color:var(--mint)}
+td.warn{color:#ffc596;font-weight:600}
+#review{color:#ffd08d}
+#tip.detail{display:flex;align-items:center;gap:7px;color:#ffe398}
+#tip.detail::before{content:"";width:26px;border-top:2px dashed currentColor}
+.explain{padding:10px 16px;font-size:13px;border-top:1px solid var(--line);color:var(--secondary)}
+.explain p+p{margin-top:6px}
+#note{color:#cbd8e8}
+footer{font-size:13px;color:var(--muted);padding:11px 1px;line-height:1.55}
+footer p+p{margin-top:5px}
+@media(max-width:1100px){
+  .stats article{padding:11px 13px}.numbers{gap:8px}.delta{padding:5px;font-size:12px}
+  .seg button{padding-inline:8px}.bar{font-size:13px}.checks{gap:10px}
+  .stats h2{font-size:13px}.numbers svg{width:18px}
+}
+@media(max-width:880px){
+  .stats,.maps{gap:8px}.seg{order:3;width:100%}.seg button{justify-content:center;flex:auto}
+  .stats h2{min-height:36px}.numbers{flex-wrap:wrap}.numbers .delta{font-size:11px;padding:3px 6px}
+  figcaption{padding:9px 12px;min-height:68px}.section{padding:10px 12px}
+  th,td{padding:6px 10px}.title{gap:8px}.logo{display:none}
+}
+@media(max-width:680px){
+  .maps{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column;gap:8px;margin-bottom:12px}
+  .status{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header small,.trial{font-size:12px;margin:0}.title p{font-size:12px}
+  .stats{gap:5px}.stats article{padding:8px;border-radius:10px}
+  .stats h2{font-size:12px;min-height:36px;line-height:1.3}
+  .numbers{display:grid;grid-template-columns:auto 13px auto;justify-content:start;gap:6px 3px;font-size:16px}
+  .numbers svg{width:13px}.numbers .delta{grid-column:1/-1;margin:0;justify-self:start}
+  .bar{margin:12px 0 9px}.seg button{padding:4px 5px;font-size:12px}
+  .checks{gap:17px}.legend{gap:6px 12px;justify-content:flex-start;font-size:12px}
+  .legend b{width:100%}.section p{font-size:12px}
+  figcaption{min-height:40px}figcaption h2{font-size:14px}.selected{font-size:12px}
+  .table th:first-child{position:sticky;left:0;background:#111d31}
+  .section h2{font-size:15px}.mapKey{margin:10px 1px}
+}
+@media(max-width:415px){
+  main{padding-inline:10px}.stats h2{min-height:46px}.numbers{font-size:14px}
+  .numbers small{font-size:10px}.stats article{padding:8px 6px}.seg button{line-height:16px;white-space:normal}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="title"><div class="logo"><svg width="28" height="28" viewBox="0 0 28 28" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-width="1.6" aria-hidden="true"><path d="m3 7 7-3 8 3 7-3v17l-7 3-8-3-7 3zM10 4v17m8-14v17M3 14l7 2 8-4 7 3"/></svg></div>
+    <div><h1>Шинжилгээний хэсгийн хил</h1><p>Баянзүрх дүүрэг · 2, 30, 31-р хороо · <span id="count"></span> хэсэг</p></div>
+  </div>
+  <div class="status"><div class="trial">Туршилтын хувилбар</div><small>Төслийн үндсэн өгөгдөл хэвээр</small></div>
+</header>
+<div class="stats">
+  <article><h2>Хил дамнасан нэгж талбар</h2><div class="numbers" id="p"></div></article>
+  <article><h2>Хил дамнасан барилга</h2><div class="numbers" id="b"></div></article>
+  <article><h2>Давхардсан талбай, м²</h2><div class="numbers" id="overlap"></div></article>
+</div>
+<div class="bar">
+  <div class="group">
+    <div class="picker">
+      <button id="prev" aria-label="Өмнөх хэсэг"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m10 3-5 5 5 5"/></svg></button>
+      <select id="unit" aria-label="Хэсэг сонгох"></select>
+      <button id="next" aria-label="Дараах хэсэг"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m6 3 5 5-5 5"/></svg></button>
+    </div>
+    <button type="button" id="zoom" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="6.6" cy="6.6" r="5.2"/><path d="m10.5 10.5 4 4M4.5 6.6h4.2M6.6 4.5v4.2"/></svg><span>Ойртуулах</span></button>
+  </div>
+  <div class="group checks">
+    <label><input type="checkbox" id="parcels">Нэгж талбар</label>
+    <label><input type="checkbox" id="buildings" checked>Барилга</label>
+    <label><input type="checkbox" id="cross">Хил дамнасан</label>
+  </div>
+  <div class="seg" role="group" aria-label="Шинэ хувилбарын зураглал">
+    <button data-mode="utype" aria-pressed="true">5 төрөл</button>
+    <button data-mode="utype8" aria-pressed="false">8 төрөл</button>
+    <button data-mode="need" aria-pressed="false">Дахин төлөвлөх хэрэгцээ</button>
+  </div>
+</div>
+<div class="maps">
+  <figure id="before"><figcaption><h2>Одоогийн хуваалт</h2><div class="selected"></div></figcaption></figure>
+  <figure id="after"><figcaption><h2>Шинэ хуваалт</h2><div class="selected"></div></figcaption></figure>
+</div>
+<div class="mapKey" id="key"></div>
+<div id="crossKey" hidden style="margin-bottom:14px"><em></em>Хил дамнасан талбар<em></em>Хил дамнасан барилга</div>
+<section class="summary">
+  <div class="section"><h2 id="selection" aria-live="polite"></h2><p id="tip"></p></div>
+  <div class="table" tabindex="0" role="region" aria-label="Сонгосон хэсгийн харьцуулалт">
+    <table>
+      <thead><tr><th>Хуваалт</th><th>Талбай, га</th><th>Гэр, амины сууцны газар</th><th>Нэгж талбар</th><th>Барилга</th><th>Гэр</th><th>Өрх</th><th>BCR</th><th>FAR</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <div class="explain">
+    <p id="method">Гэр, амины сууцны газрын хувийг одоогийн хуваалтад бүтэн талбараар, шинэ хуваалтад хэсгийн хил дотор багтсан талбайгаар тооцов.</p>
+    <p id="review" hidden></p><p id="eight" hidden></p><p id="note"></p>
+  </div>
+  <div id="components" hidden>
+    <h2>Хэрэгцээний оноо ба жин</h2>
+    <div id="parts"></div>
+    <p>Хэмжсэн үзүүлэлт бүрийн оноог жингээр нь үржүүлж нэмээд, ашигласан жингийн нийлбэрт хуваав. Сургууль, цэцэрлэг, эмнэлгийн хүртээмжийг 500 м явган замаар, ногоон байгууламжийг 300 м орчмоор үнэлэв. Эрсдэл нь эгц налуу болон усны урсацын зурваст багтсан талбайн хувь.</p>
+  </div>
+</section>
+<footer>
+  <p>Талбар эсвэл барилгын нийт талбайн 10%-иас доошгүй хувь хоёр буюу түүнээс олон хэсэгт тус бүр багтвал хил дамнасан гэж тооцов. Давхардсан талбай нь хэсгүүдийн талбайн нийлбэр болон тэдгээрийн нэгтгэсэн талбайн зөрүү юм.</p>
+  <p id="totals"></p>
+</footer>
+</main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+const fmt=(v,n=0)=>v==null||!Number.isFinite(+v)?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:n,maximumFractionDigits:n});
+const pct=(v,n=1)=>v==null?"—":fmt(v,n)+"%";
+const types={
+  ger:["Гэр хороолол","#c97d55"],apt:["Орон сууц","#5f93d6"],
+  mixed:["Үйлчилгээ, холимог","#958ad6"],public:["Нийгэм, олон нийт","#3aa588"],
+  vacant:["Сул талбай","#7d8886"],house:["Амины сууц","#e4ba73"],
+  commercial:["Үйлчилгээ","#d37095"],industrial:["Үйлдвэр, агуулах","#7b7190"]
+};
+const typeLabel=(key,eight)=>eight&&key==="mixed"?"Холимог":types[key]?.[0]??"Тодорхойгүй";
+const shades=[[33,70,100],[70,150,163],[255,218,131],[238,119,90]];
+function scoreColor(v){
+  if(v==null)return "#687284";
+  const x=Math.max(0,Math.min(100,v))*.03,i=Math.min(2,Math.floor(x));
+  return "rgb("+shades[i].map((c,k)=>Math.round(c+(shades[i+1][k]-c)*(x-i))).join(",")+")";
+}
+const color=(r,k)=>k==="need"?scoreColor(r.need):types[r[k]]?.[1]??"#687284";
+function text(tag,str,cls=""){
+  const e=document.createElement(tag);e.textContent=str;e.className=cls;return e;
+}
+function keyEntry(label,c){
+  const e=text("span",label);e.style.setProperty("--c",c);e.prepend(document.createElement("i"));return e;
+}
+function path(svg,d,cls){
+  const el=document.createElementNS(svg.namespaceURI,"path");
+  el.setAttribute("d",d||"");el.setAttribute("class",cls);el.setAttribute("fill-rule","evenodd");svg.append(el);return el;
+}
+const units=data.before.map(old=>[old,data.after.find(u=>u.blk===old.blk)||data.after.find(u=>u.name===old.name)]);
+$("count").textContent=fmt(units.length);
+units.forEach(([u],i)=>$("unit").add(new Option(u.name,String(i))));
+let selected=Math.max(0,units.findIndex(([u])=>u.name==="G-06")), zoomed=false, mode="utype";
+for(const k of ["p","b","overlap"]){
+  const old=data.stats.before[k], v=data.stats.after[k],digits=k==="overlap"?1:0;
+  const diff=old?(v-old)*100/old:0;
+  const el=$(k);
+  el.innerHTML='<svg height="20" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-label="шинэ утга"><path d="M1 10h21M15 3l7 7-7 7"/></svg>';
+  el.prepend(text("span",fmt(old,digits)));
+  el.append(text("strong",fmt(v,digits)));
+  if(old)el.append(text("span",(diff<0?"−":diff>0?"+":"")+pct(Math.abs(diff),1),"delta"+(diff>0?" up":"")));
+}
+function buildMap(key,j){
+  const root=$(key),svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.classList.add("chart");svg.setAttribute("viewBox","0 0 1220 574");
+  svg.setAttribute("aria-label",root.querySelector("h2").textContent);
+  root.append(svg);
+  path(svg,data.boundary,"boundary");
+  const shapes=units.map((pair,i)=>{
+    const row=pair[j], el=path(svg,row.d,"unit");
+    el.dataset.blk=row.blk;
+    const title=document.createElementNS(svg.namespaceURI,"title");el.append(title);
+    el.addEventListener("click",()=>{selected=i;zoomed=true;display()});
+    el.addEventListener("pointerenter",()=>maps.forEach(m=>m.shapes[i].classList.add("hover")));
+    el.addEventListener("pointerleave",()=>maps.forEach(m=>m.shapes[i].classList.remove("hover")));
+    return el;
+  });
+  const land=path(svg,data.parcels,"land"),foot=path(svg,data.buildings,"foot"),
+        splitParcel=path(svg,data.split[key].p,"splitParcel"),splitBuilding=path(svg,data.split[key].b,"splitBuilding"),
+        halo=path(svg,"","halo"),mark=path(svg,"","mark");
+  return {svg,root,shapes,land,foot,splitParcel,splitBuilding,halo,mark};
+}
+const maps=[buildMap("before",0),buildMap("after",1)];
+const oldLines=["oldHalo","oldMark"].map(cls=>path(maps[1].svg,"",cls));
+function toggleLayers(){
+  $("crossKey").hidden=!$("cross").checked;
+  for(const m of maps){
+    m.land.style.display=$("parcels").checked?"":"none";
+    m.foot.style.display=$("buildings").checked?"":"none";
+    m.splitParcel.style.display=m.splitBuilding.style.display=$("cross").checked?"":"none";
+  }
+}
+function labels(k){
+  const legend=text("div","","legend");
+  if(k==="need"){
+    legend.append(text("b","Шинэ · Хэрэгцээ"),text("span","0  Бага"),text("span","","ramp"),text("span","Их  100"),keyEntry("Мэдээлэл дутуу","#687284"));
+  }else{
+    const eight=k==="utype8";
+    if(mode!=="utype")legend.append(text("b",eight?"Шинэ":"Одоогийн"));
+    for(const t of Object.keys(types).slice(0,eight?8:5))legend.append(keyEntry(typeLabel(t,eight),types[t][1]));
+  }
+  return legend;
+}
+function paint(){
+  maps.forEach((m,j)=>{
+    const k=j===0?"utype":mode;
+    m.shapes.forEach((path,i)=>{
+      const r=units[i][j];
+      path.setAttribute("fill",color(r,k));
+      path.firstChild.textContent=r.name+" · "+(k==="need"?fmt(r.need,1)+" / 100":typeLabel(r[k],k==="utype8"));
+    });
+  });
+  $("key").replaceChildren(labels("utype"));
+  if(mode!=="utype")$("key").append(labels(mode));
+  $("eight").hidden=mode!=="utype8";
+  $("eight").textContent=data.eightNote||"Шинэ хувилбарт амины сууц, үйлчилгээ, үйлдвэр ба агуулахыг тусад нь харуулав.";
+  document.querySelectorAll("[data-mode]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.mode===mode)));
+}
+function viewport(){
+  if(!zoomed)return "0 0 1220 574";
+  const bounds=maps.map(m=>m.shapes[selected].getBBox());
+  const x0=Math.min(...bounds.map(r=>r.x)),x1=Math.max(...bounds.map(r=>r.x+r.width));
+  const y0=Math.min(...bounds.map(r=>r.y)),y1=Math.max(...bounds.map(r=>r.y+r.height));
+  const ratio=1220/574,w=Math.max(175,(x1-x0)*2.3,(y1-y0)*2.3*ratio),h=w/ratio;
+  const x=Math.min(1220-w,Math.max(0,(x0+x1-w)/2)),y=Math.min(574-h,Math.max(0,(y0+y1-h)/2));
+  return [x,y,w,h].join(" ");
+}
+function display(){
+  const pair=units[selected],box=viewport();
+  oldLines.forEach(el=>el.setAttribute("d",zoomed?pair[0].d:""));
+  $("tip").classList.toggle("detail",zoomed);
+  $("tip").textContent=zoomed?"Шинэ зураг дээрх тасархай шугам нь сонгосон хэсгийн хуучин хил.":"Зураг дээр хэсэг дарж хоёр хувилбарыг зэрэг ойртуулна.";
+  $("unit").value=selected;$("selection").textContent=pair[0].name+" хэсгийн үзүүлэлт";
+  $("zoom").setAttribute("aria-pressed",String(zoomed));
+  $("zoom").querySelector("span").textContent=zoomed?"Бүтнээр харах":"Ойртуулах";
+  $("zoom").querySelector("path").setAttribute("d","m10.5 10.5 4 4M4.5 6.6h4.2"+(zoomed?"":"M6.6 4.5v4.2"));
+  document.querySelector("tbody").replaceChildren();
+  maps.forEach((m,j)=>{
+    const r=pair[j],k=j===0?"utype":mode;
+    m.svg.setAttribute("viewBox",box);
+    m.mark.setAttribute("d",r.d);m.halo.setAttribute("d",r.d);
+    const name=k==="need"?(r.need==null?"Мэдээлэл дутуу":fmt(r.need,1)+" / 100"):typeLabel(r[k],k==="utype8");
+    m.root.querySelector(".selected").replaceChildren(text("strong",r.name),keyEntry(name,color(r,k)));
+    const tr=document.createElement("tr");
+    tr.append(text("th",j===0?"Одоогийн":"Шинэ"));
+    [fmt(r.area_m2/10000,3),pct(r.land_pct),fmt(r.n_parcel),fmt(r.n_bld),fmt(r.n_ger),fmt(r.hh),pct(r.bcr),fmt(r.far,3)]
+       .forEach((s,i)=>tr.append(text("td",s,i===1&&r.land_pct>100?"warn":"")));
+    document.querySelector("tbody").append(tr);
+  });
+  const next=pair[1];
+  $("review").hidden=!(data.reviewVacant&&next.utype==="vacant"&&next.hh>0);
+  $("review").textContent=data.reviewVacant||"";
+  $("note").textContent="Шинэ хуваалтын хэрэгцээний оноо "+(next.need==null?"тооцогдоогүй":fmt(next.need,1)+" / 100")+" · Жингийн хамралт "+pct(next.coverage,0)+". "+(data.note||"");
+  $("components").hidden=mode!=="need";
+  const parts={need_built:"FAR, BCR хэтрэлт",need_utilities:"Шугам сүлжээ",need_hazard:"Эрсдэл",need_social:"Үйлчилгээний дутагдал",need_road:"Гол замын зай",need_green:"Ногоон талбайн дутагдал",need_density:"Нягтралын зөрүү"};
+  $("parts").replaceChildren(...Object.entries(parts).map(([k,label])=>{
+    const item=document.createElement("span");
+    item.append(text("strong",next[k]==null?"—":fmt(next[k],1)),label+" · "+data.stats.weights[k]+"%");
+    return item;
+  }));
+}
+function step(delta){selected=(selected+delta+units.length)%units.length;display()}
+$("unit").onchange=()=>{selected=+$("unit").value;display()};
+$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("zoom").onclick=()=>{zoomed=!zoomed;display()};
+$("parcels").onchange=$("buildings").onchange=$("cross").onchange=toggleLayers;
+document.querySelectorAll("[data-mode]").forEach(el=>el.onclick=()=>{mode=el.dataset.mode;paint();display()});
+const sums=key=>[data.before,data.after].map(rows=>rows.reduce((s,r)=>s+r[key],0));
+$("totals").textContent="Хэсгүүдийн нийлбэр · "+[["n_parcel","Нэгж талбар"],["n_bld","Барилга"],["n_ger","Гэр"],["hh","Өрх"]].map(([k,v])=>v+" "+sums(k).map(n=>fmt(n)).join(" → ")).join("   ·   ");
+function openLink(){
+  const name=location.hash.slice(1).toUpperCase();
+  const i=units.findIndex(([row])=>row.name.toUpperCase()===name);
+  if(i>=0)selected=i;
+  zoomed=i>=0;
+  display();
+}
+window.addEventListener("hashchange",openLink);
+toggleLayers();paint();openLink();
+</script>
+</body>
+</html>

@@ -1,48 +1,25 @@
 """04 · Үзүүлэлт, оноо, дахин төлөвлөлтийн бүс.
 Хүртээмж: OSM замын сүлжээгээр явган зай (олон эх үүсвэрийн Дейкстра). Оноо: common.score_ind (Сэлбэ порталын логик)."""
 import numpy as np, pandas as pd, geopandas as gpd
-from scipy.sparse import csr_matrix
-from scipy.sparse.csgraph import dijkstra
-from scipy.spatial import cKDTree
-from shapely.ops import unary_union
+import runpy
 from common import *
 
 B = rd("boundary").union_all(); blocks = rd("blocks"); parcels = rd("parcels"); bld = rd("buildings"); gers = rd("gers")
 dw = rd("dwellings"); fac = rd("facilities"); roads = rd("roads"); green = rd("green")
 pp = P["pop"]
 
-# ───────── Замын сүлжээний граф (≤8 м-ээр нягтруулсан орой) ─────────
-idx, edges = {}, []
-def nid(c):
-    k = (round(c[0], 1), round(c[1], 1))
-    if k not in idx: idx[k] = len(idx)
-    return idx[k]
-for g in roads.geometry.segmentize(8):
-    cs = list(g.coords)
-    for a, b in zip(cs[:-1], cs[1:]):
-        i, j = nid(a), nid(b)
-        if i != j: edges.append((i, j, float(np.hypot(a[0] - b[0], a[1] - b[1]))))
-xy = np.array(list(idx.keys())); N = len(xy); tree = cKDTree(xy)
-ei, ej, ew = map(np.array, zip(*edges))
-
-def net_dist(src_pts, dst_pts):
-    """Эх үүсвэр (байгууламж) → очих цэг бүр хүртэлх хамгийн богино явган зай, м."""
-    if len(src_pts) == 0: return np.full(len(dst_pts), np.nan)
-    sd, sn = tree.query(src_pts); dd, dn = tree.query(dst_pts)
-    # супер-эх үүсвэр N: байгууламж бүрийн залгах зайгаар холбоно
-    G = csr_matrix((np.r_[ew, ew, sd + 0.1], (np.r_[ei, ej, np.full(len(sn), N)], np.r_[ej, ei, sn])), shape=(N + 1, N + 1))
-    d = dijkstra(G, directed=True, indices=N)[dn] + dd
-    eu = cKDTree(src_pts).query(dst_pts)[0]
-    d = np.where(np.isfinite(d), d, eu * 1.4)
-    return np.maximum(np.minimum(d, eu * 3 + 50), eu)   # сүлжээ тасархай газар шулуун зайн 3×-ээс хэтрүүлэхгүй
-
+# Identical graph, access links and fallback flags for the before/after comparison.
+walk = runpy.run_path(str(ROOT/"analysis/16_benefits.py"))
+graph = walk["network"](roads)
 def pts(g): return np.c_[g.geometry.x, g.geometry.y]
 SRC = {"bus": fac[fac.ftype == "bus"], "kinder": fac[fac.ftype == "kinder"], "school": fac[fac.ftype == "school"], "health": fac[fac.ftype == "health"],
        "schoolpub": fac[(fac.ftype == "school") & (fac["sub"] == "төрийн")], "healthfam": fac[(fac.ftype == "health") & (fac["sub"] == "өрхийн")]}
 bc = gpd.GeoDataFrame(blocks[["blk"]], geometry=blocks.representative_point(), crs=CRS)
-for k, s in SRC.items():
-    dw["d_" + k] = net_dist(pts(s), pts(dw)).round(0)
-    bc["d_" + k] = net_dist(pts(s), pts(bc)).round(0)
+routes = np.asarray(walk["distances"](graph, [pts(s) for s in SRC.values()], np.vstack([pts(dw),pts(bc)])))
+for i,k in enumerate(SRC):
+    dist = np.where(routes[:,i] < 0, np.nan, routes[:,i])
+    dw["d_"+k], bc["d_"+k] = dist[:len(dw)], dist[len(dw):]
+dw["approx"]=routes[:len(dw),-1]
 art = roads[roads.cls == "arterial"].union_all()
 dw["d_arterial"] = dw.distance(art).round(0); bc["d_arterial"] = bc.distance(art).round(0)
 wr(dw, "dwellings")
@@ -58,24 +35,34 @@ dwb = dw.groupby("blk").agg(hh=("hh", "sum"), pop=("pop", "sum")).reindex(blocks
 pa = parcels.pivot_table(index="blk", columns="grp", values="area", aggfunc="sum").reindex(blocks.blk).fillna(0)
 for c in ["ger", "amin", "apt", "commercial", "public", "industrial", "infra"]:
     if c not in pa: pa[c] = 0
-u = blocks[["blk", "name", "geometry"]].copy()
-u["area_ha"] = ha.round(3).values
+u = blocks[["blk", "name", "street_id", "land_hint", "geometry"]].copy()
+u["area_ha"] = ha.round(5).values
 u["n_bld"] = b.n_bld.values.astype(int); u["n_ger"] = gc.values.astype(int)
-u["fp"] = (b.fp.values + gc.values * pp["gerFootM2"]).round(0); u["gfa"] = (b.gfa.values + gc.values * pp["gerFootM2"]).round(0)
-u["hh"] = dwb.hh.values.round(0); u["pop"] = dwb["pop"].values.round(0)
+u["fp"] = (b.fp.values + gc.values * pp["gerFootM2"]).round(1); u["gfa"] = (b.gfa.values + gc.values * pp["gerFootM2"]).round(1)
+u["hh"] = dwb.hh.values.round(0); u["pop"] = dwb["pop"].values.round(1)
 u["far"] = (u.gfa / blocks.area.values).round(3); u["bcr"] = (u.fp / blocks.area.values * 100).round(1)
-u["density"] = (u["pop"] / u.area_ha).round(0)
+u["density"] = (dwb["pop"].values / ha.values).round(0)
 
 # төрөл: талбайн бүрдлээр
 lowrise = ug.house.values + ug.aux.values + gc.values * pp["gerFootM2"]
 aptg = ug.apt.values + ug.mixedres.values
-nonres = ug.commercial.values + ug.industrial.values + ug.other.values
+industrial = ug.industrial.values
+nonres = ug.commercial.values + industrial + ug.other.values
 pubg = ug.public.values + ug.edu.values + ug.health.values
 gershare = (pa.ger.values + pa.amin.values) / blocks.area.values
+homes = gc.values + bld[bld.ug == "house"].groupby("blk").size().reindex(blocks.blk, fill_value=0).values
+home_lots_only = (parcels.grp.isin(["ger", "amin"]).groupby(parcels.blk)
+                  .all().reindex(blocks.blk, fill_value=False).values)
 def btype(i):
     tot = lowrise[i] + aptg[i] + nonres[i] + pubg[i]
-    if u.bcr.iloc[i] < 4 and gershare[i] < 0.15: return "vacant"
-    if (gershare[i] >= 0.3 or lowrise[i] >= 0.5 * tot) and aptg[i] < 0.5 * tot and (u.n_ger.iloc[i] + (bld[bld.blk == u.blk.iloc[i]].ug == "house").sum()) >= 4: return "ger"
+    if u.land_hint.iloc[i] == "reserve" and not u.n_bld.iloc[i] and not u.hh.iloc[i]: return "vacant"
+    # Classify the existing polygon by actual floor use, including the ger allowance in tot.
+    if tot > 0 and industrial[i] > P["industrialGfaShare"] * tot: return "industrial"
+    if u.land_hint.iloc[i] == "public" and u.bcr.iloc[i] < 4: return "public"
+    if tot <= 0: return "mixed"
+    # Дан гэр, амины сууцны зориулалттай жижиг хэсэгт дөрвөн сууцны босго тавихгүй.
+    if homes[i] > 0 and home_lots_only[i] and aptg[i] + nonres[i] + pubg[i] == 0: return "ger"
+    if homes[i] >= 4 and (gershare[i] >= 0.3 or lowrise[i] >= 0.5 * tot) and aptg[i] < 0.5 * tot: return "ger"
     if aptg[i] >= 0.4 * tot: return "apt"
     if pubg[i] >= 0.5 * tot: return "public"
     return "mixed"
@@ -85,24 +72,28 @@ u.loc[~resid, "density"] = np.nan
 
 # ногоон: хэсгийн 300 м орчмын ногоон талбай ÷ мөн орчмын хүн ам (м²/хүн)
 gu = green.union_all() if len(green) else None
-dwt = cKDTree(pts(dw)); cen = np.c_[bc.geometry.x, bc.geometry.y]
+dw_idx = dw.sindex
 gpp, gm2 = [], []
 for i, g in enumerate(blocks.geometry):
     nb = g.buffer(300)
     ga = nb.intersection(gu).area if gu is not None else 0.0
-    popn = dw["pop"].values[dwt.query_ball_point(cen[i], 300 + np.sqrt(g.area / np.pi))].sum()
+    popn = dw["pop"].values[dw_idx.query(nb, predicate="intersects")].sum()
     gm2.append(g.intersection(gu).area if gu is not None else 0.0)
     gpp.append(ga / popn if popn > 0 else np.nan)
-u["green_m2"] = np.round(gm2, 0); u["green"] = np.round(gpp, 2)
+u["green_m2"] = np.round(gm2, 1); u["green"] = np.round(gpp, 2)
 u.loc[~resid, "green"] = np.nan
 
 # хүртээмж: радиус доторх хүн амын хувь (суурьшилгүй хэсэгт төв цэгийн зайгаар 0/100)
 for ind in [i for i in P["indicators"] if "radius" in i]:
     k, R = ind["id"], ind["radius"]
-    cov = dw.assign(inr=(dw["d_" + k] <= R) * dw["pop"]).groupby("blk").inr.sum().reindex(blocks.blk).fillna(0).values / np.maximum(dwb["pop"].values, 1e-9)
-    cen_cov = (bc["d_" + k].values <= R) * 100.0
+    pop = dw["pop"].where(dw["d_" + k].notna(), 0)
+    def grouped(values):
+        return values.groupby(dw.blk).sum().reindex(blocks.blk).fillna(0).values
+    denominator = grouped(pop)
+    cov = grouped((dw["d_" + k] <= R)*pop)/np.where(denominator>0,denominator,np.nan)
+    cen_cov = np.where(bc["d_"+k].isna(),np.nan,(bc["d_"+k].values <= R) * 100.0)
     u[k] = np.where(dwb["pop"].values > 0, cov * 100, cen_cov).round(0)
-    md = dw.assign(w=dw["d_" + k] * dw["pop"]).groupby("blk").w.sum().reindex(blocks.blk).fillna(0).values / np.maximum(dwb["pop"].values, 1e-9)
+    md = grouped(dw["d_"+k]*pop)/np.where(denominator>0,denominator,np.nan)
     u["d_" + k] = np.where(dwb["pop"].values > 0, md, bc["d_" + k].values).round(0)
 u["arterial"] = bc.d_arterial.values
 drv = roads[roads.cls.isin(["arterial", "local"])]
@@ -165,15 +156,16 @@ def suit_by_unit():
     fin[~mask] = np.nan
     T = rt.from_origin(m["x0"], m["y1"], m["cell"], m["cell"])
     ur = features.rasterize([(g, int(b)) for g, b in zip(blocks.to_crs(3857).geometry, blocks.blk)], out_shape=(ny, nx), transform=T, fill=0, dtype="uint16").ravel()
+    ur.astype("<u2").tofile(S/"units.u16")
     d = pd.DataFrame({"blk": ur, "s": fin * 100}).dropna(); d = d[d.blk > 0]
     d["ok"] = d.s >= cfg["okMin"]
     g = d.groupby("blk").agg(site=("s", "mean"), n=("s", "size"), ok=("ok", "sum"))
-    g["site_ok"] = g.ok / g.n * 100; g["site_ha"] = g.ok * m["cellGround"] ** 2 / 1e4
+    g["site_ok"] = g.ok / g.n * 100; g["site_ha"] = g.ok / g.n * (blocks.set_index("blk").area / 1e4)
     return g
 
 su = suit_by_unit()
 if su is not None:
-    u["site"] = u.blk.map(su.site).round(1); u["site_ok"] = u.blk.map(su.site_ok).round(0); u["site_ha"] = u.blk.map(su.site_ha).round(2)
+    u["site"] = u.blk.map(su.site).round(1); u["site_ok"] = u.blk.map(su.site_ok).round(3); u["site_ha"] = u.blk.map(su.site_ha).round(5)
 else:      # тохиромжийн тор үүсээгүй үед: налуу + урсацын зурваст суурилсан ойролцоо оноо
     print("  ! web/public/suit алга — талбай сонголтыг налуу, урсацын зурвасаар ойролцоолов (12_suit.py-г ажиллуулаад дахин тооцно)")
     def nz(s, lo, hi): return ((s - lo) / (hi - lo)).clip(0, 1)
