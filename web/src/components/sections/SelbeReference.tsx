@@ -24,19 +24,19 @@ export default function SelbeReference({ q,rc }: {q: ScenQty;rc:ReturnType<typeo
     setCost({...cost, usd:{ ...cost.usd, schoolSeat: useReference ? school/cost.rate : schoolSeat,
       kinderSeat: useReference ? kinder/cost.rate : kinderSeat }});
   }
-  return <Section title="Сэлбэ · төсвийн жишиг" right={<Flag f="ШАЛГАХ" />}>
+  return <Section title="Төсвийн жишиг" right={<Flag f="ШАЛГАХ" />}>
     <table className="tbl"><thead><tr><th title={`${source.snapshot} · 74–77`}>6-р багц · тэрбум ₮</th><th className="r">Төсөв</th><th className="r">Гэрээ</th></tr></thead>
       <tbody>{budget.map((r,i)=><tr key={r.id}><td title={r.label}>{lines[i]}</td><td className="r num">{nf(r.budget/1e9,3)}</td><td className="r num">{r.contract===null?"—":nf(r.contract/1e9,3)}</td></tr>)}
-        <tr className="tot"><td>Сэлбийн нийт төсөв</td><td className="r num">{nf((land+cleanup)/1e9,3)}</td><td className="r num">—</td></tr>
+        <tr className="tot"><td>Жишиг нийт төсөв</td><td className="r num">{nf((land+cleanup)/1e9,3)}</td><td className="r num">—</td></tr>
       </tbody></table>
     <div className="suitSrc">
-      <div className="row"><span>Буулгалт · Сэлбэ</span><span>{nf(cleanup/1e9,3)} тэрбум ₮ · {nf(cleanup/(land+cleanup)*100,2)}%</span></div>
+      <div className="row"><span>Буулгалт · жишиг</span><span>{nf(cleanup/1e9,3)} тэрбум ₮ · {nf(cleanup/(land+cleanup)*100,2)}%</span></div>
       <div className="row"><span>Буулгалт · Сонголт</span><span>{mnt(demo)}{rc.total>0 && cost.rate>0 && ` · ${nf(demo/(rc.total*cost.rate)*100,2)}%`}</span></div>
     </div>
     <details><summary>Солих байрны өртөг</summary>
       <table className="tbl"><tbody>
-        <tr><td>Сэлбэ · {nf(source.housing.homes)} айлын дундаж</td><td className="r num">{nf(perHome/1e6,2)} сая ₮</td></tr>
-        <tr><td>Солих {nf(rc.inKindHh)} байр · Сэлбийн жишиг</td><td className="r num">{mnt(perHome*rc.inKindHh)}</td></tr>
+        <tr><td>Жишиг · {nf(source.housing.homes)} айлын дундаж</td><td className="r num">{nf(perHome/1e6,2)} сая ₮</td></tr>
+        <tr><td>Солих {nf(rc.inKindHh)} байр · жишгээр</td><td className="r num">{mnt(perHome*rc.inKindHh)}</td></tr>
         <tr><td>Манай загвар · {nf(cost.inKindM2)} м²/өрх</td><td className="r num">{mnt(exchangeHousingMnt(rc.inKindM2, cost))}</td></tr>
       </tbody></table>
     </details>
@@ -47,7 +47,7 @@ export default function SelbeReference({ q,rc }: {q: ScenQty;rc:ReturnType<typeo
       </tbody></table>
       <div className="suitSrc">
         <div className="row"><span>Суудал · Сургууль / Цэцэрлэг</span><span>{nf(q.schoolSeats)} / {nf(q.kinderSeats)}</span></div>
-        <div className="row"><span>Сэлбийн жишиг</span><span>{mnt(reference)}</span></div>
+        <div className="row"><span>Жишиг</span><span>{mnt(reference)}</span></div>
         <div className="row"><span>Одоогийн үнэ · {nf(cost.rate)} ₮/USD</span><span>{mnt(applied)}</span></div>
       </div>
       <div className="row"><button className="btn" title="Бүх хувилбар · Суудлын үнэ" disabled={!(cost.rate>0)} onClick={()=>setSeats(true)}>Жишиг хэрэглэх</button>

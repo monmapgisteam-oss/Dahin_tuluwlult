@@ -159,7 +159,7 @@ export default function CostPanel({ q, selectedName, land }: { q: Reloc; selecte
           { key: "free", label: "Талбаргүй газар", value: land.free, color: "#c9d0d6" }]} /></div>
       </details>
       <details onToggle={e => setReference(e.currentTarget.open)}>
-        <summary>Сэлбийн төсөвтэй харьцуулах<span>6-р багц</span></summary>
+        <summary>Жишиг төсөвтэй харьцуулах<span>6-р багц</span></summary>
         {reference && <BudgetReference rc={rc} />}
       </details>
     </div>

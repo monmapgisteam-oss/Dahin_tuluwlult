@@ -49,7 +49,8 @@ export function Kpi({ label, value, unit, sub, tone, icon }: { label: string; va
     </div>
   );
 }
-export const Flag = ({ f }: { f?: string }) => (f ? <span className={`flag ${f === "ШАЛГАХ" ? "chk" : ""}`} {...tip(f === "ШАЛГАХ" ? "Нормын заалтыг баталгаажуулах шаардлагатай" : "Концепц шатны таамаглал — зах зээл, мэргэжилтнээр солино")}>{f}</span> : null);
+// «ТААМАГЛАЛ» шошгыг UI-д харуулахгүй (хэрэглэгч 2026-12-23); зөвхөн «ШАЛГАХ» үлдэнэ
+export const Flag = ({ f }: { f?: string }) => (f && f !== "ТААМАГЛАЛ" ? <span className={`flag ${f === "ШАЛГАХ" ? "chk" : ""}`} {...tip(f === "ШАЛГАХ" ? "Нормын заалтыг баталгаажуулах шаардлагатай" : "Концепц шатны таамаглал — зах зээл, мэргэжилтнээр солино")}>{f}</span> : null);
 
 /** Хэсэг хоорондын холбоос — шинжилгээний алхмуудыг дараалан үзэхэд */
 export function Links({ items }: { items: { label: string; go: () => void }[] }) {
@@ -169,7 +170,7 @@ export function Tabs<T extends string>({ value, set, items }: { value: T; set: (
   return <div className="segTabs" role="tablist">{items.map((i) => <button key={i.k} role="tab" aria-selected={value === i.k} className={value === i.k ? "on" : ""} onClick={() => set(i.k)}>{i.label}</button>)}</div>;
 }
 export const Pass = ({ ok, icon }: { ok: boolean | null; icon?: boolean }) => {
-  const text = ok == null ? "—" : ok ? "Хангасан" : "Зөрчсөн";
+  const text = ok == null ? "—" : ok ? "Хангасан" : "Хангаагүй";
   // icon: нарийн хүснэгтэд зөвхөн тэмдэг (✓ / !), текст нь уншигч ба tooltip-д
   return icon && ok != null ? <span className={`pass icon ${ok ? "ok" : "no"}`} role="img" aria-label={text} title={text} />
     : <span className={`pass ${ok == null ? "na" : ok ? "ok" : "no"}`}>{text}</span>;

@@ -17,6 +17,7 @@ export type Meta = {
 export type Dw = { keep?: boolean; approx?: number; blk: number; pop: number; kind: string; lon: number; lat: number; d: Record<string, number> };
 export type Data = { inventory: Inventory; meta: Meta; units: Unit[]; dw: Dw[]; feats: SFeat[]; streets: SStreet[] };
 export type PrepView = "reloc" | "cost" | "site" | "benefit";
+export type BenefitPage = "overview" | "detail" | "traffic" | "air" | "soil" | "finance";
 export type DN = Record<string, { far: number; bcr: number }>;
 export type Row = Unit & { raw: Record<string, number | null>; sc: Scored };
 export type MapFilters = Record<"types" | "homes" | "levels", string[]>;
@@ -45,7 +46,9 @@ type Ctx = {
   cost: CostParams; setCost: (c: CostParams) => void;
   scen: ScenOpt; setScen: (s: ScenOpt) => void;
   prepView: PrepView; setPrepView: (v: PrepView) => void;
-  benefit: BenefitId; setBenefit: (b: BenefitId) => void;   // «Үр өгөөж» табд газрын зурагт харуулах үзүүлэлт
+  benefit: BenefitId; benefitPage: BenefitPage;
+  openBenefit: (page: BenefitPage, metric?: BenefitId) => void;
+  benefitCompare: boolean; setBenefitCompare: (enabled: boolean) => void;
   pubOnly: boolean; setPubOnly: (v: boolean) => void;      // сургууль → зөвхөн төрийн, эмнэлэг → зөвхөн өрхийн эрүүл мэндийн төв
   /** Хэсэг хооронд шилжих (холбоос): хэсэг + «Бэлтгэл»-ийн таб + үр өгөөжийн үзүүлэлт */
   go: (s: Section, v?: PrepView, b?: BenefitId) => void;
@@ -98,7 +101,16 @@ export function Provider({ children }: { children: ReactNode }) {
   const [cost, setCost] = useState<CostParams>(DEFAULT_COST);
   const [scen, setScen] = useState<ScenOpt>({ id: "soft", floorDelta: 0, useVacant: false, maxPhase: 3, site: "A" });
   const [prepView, setPrepView] = useState<PrepView>("reloc");
-  const [benefit, setBenefit] = useState<BenefitId>("homes");
+  const [benefitPage, setBenefitPage] = useState<BenefitPage>("overview");
+  const [detailMetric, setDetailMetric] = useState<BenefitId>("homes");
+  const [benefitCompare, setBenefitCompare] = useState(false);
+  const benefit = benefitPage === "traffic" ? "traffic" : benefitPage === "air" ? "stove" : benefitPage === "soil" ? "latrine"
+    : benefitPage === "overview" ? "homes" : detailMetric;
+  function openBenefit(page: BenefitPage, metric?: BenefitId) {
+    if (metric && metric !== "traffic") setDetailMetric(metric);
+    if (page !== benefitPage || page === "overview") setBenefitCompare(page === "overview");
+    setBenefitPage(page);
+  }
   const [pubOnly, setPubOnly] = useState(false);
 
   useEffect(() => {
@@ -208,11 +220,18 @@ export function Provider({ children }: { children: ReactNode }) {
     if (s !== section) { setFilters(EMPTY_FILTERS); setFocus(null); setSuitFilter(null); setScreen({ ...screen, status: null, lot: null }); }
     changeSection(s);
   };
-  const go = (s: Section, v?: PrepView, b?: BenefitId) => { if (v) setPrepView(v); if (b) setBenefit(b); setSection(s); };
+  const go = (s: Section, v?: PrepView, b?: BenefitId) => {
+    if (v) setPrepView(v);
+    if (s === "prep" && v === "benefit") {
+      openBenefit(b === "traffic" ? "traffic" : b === "stove" ? "air" : b === "latrine" ? "soil" : b && b !== "homes" ? "detail" : "overview", b ?? "homes");
+    }
+    setSection(s);
+  };
   const reset = () => { clearFilters(); setInds(INDICATORS); setDn(P.densityNorm); setCost(DEFAULT_COST); };
   return <C.Provider value={{ screen, setScreen, focus, setFocus, suitFilter, setSuitFilter, cleared, setCleared, scenView, setScenView, scenExisting, setScenExisting, scenMask, setScenMask, data, err, section, setSection, metric, setMetric, selected, setSelected, selectOnMap, focusRequest,
     filters, toggleFilter, clearFilters, visibleRows, vacantMap, households, parcelCounts, setParcelCounts,
-    inds, setInds, dn, setDn, cost, setCost, scen, setScen, prepView, setPrepView, benefit, setBenefit, go, pubOnly, setPubOnly, rows, overall, reset }}>{children}</C.Provider>;
+    inds, setInds, dn, setDn, cost, setCost, scen, setScen, prepView, setPrepView, benefit, benefitPage, openBenefit,
+    benefitCompare, setBenefitCompare, go, pubOnly, setPubOnly, rows, overall, reset }}>{children}</C.Provider>;
 }
 
 /** Сонгосон хэмжүүрийн утга (оноо эсвэл түүхий) */

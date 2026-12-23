@@ -898,3 +898,22 @@ label.row.chk { cursor: pointer; }
 .zoneTbl td, .zoneTbl th { padding-top: 4px; padding-bottom: 4px; }
 .zoneTbl tr.grp th { padding-top: 9px; color: var(--ink); font-weight: 600; }
 .zoneHead b { margin-right: 4px; }
+/* Ерөнхий · Стандартын нийцэл: бүлгийн задаргаа */
+.catBreak { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.catBreak .tbl td, .catBreak .tbl th { padding-block: 5px; }
+/* Утааны тархалтын симуляц (AirSim) */
+.airBands { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 10px; color: var(--ink-3); }
+.airBands span { display: inline-flex; align-items: center; gap: 4px; }
+.airBands i { width: 12px; height: 8px; border-radius: 2px; display: inline-block; }
+.airBands em { font-style: normal; margin-left: auto; }
+.airWind { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; align-items: end; }
+.airWind label { display: grid; gap: 3px; font-size: 10.5px; color: var(--ink-3); }
+.airWind select, .airWind input { width: 100%; min-width: 0; }
+.airWind .btn { grid-column: 1 / -1; }
+.airScale { display: grid; gap: 3px; font-size: 10px; color: var(--ink-3); }
+.airScale > i { display: block; height: 10px; border-radius: 3px; }
+.airScale > div { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.airScale em { font-style: normal; }
+.airWindDl { margin: 0; display: grid; gap: 7px; }
+.airWindDl dt { font-size: 11px; color: var(--ink-2); }
+.airWindDl dd { margin: 1px 0 0; font-size: 13.5px; font-weight: 600; }

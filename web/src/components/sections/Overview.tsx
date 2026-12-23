@@ -1,7 +1,7 @@
 "use client";
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useApp, weightedScore, type Row } from "@/lib/store";
-import { BLD_GROUP, CATS, HH, IND, UTYPE, P, type BuildingStyle, type StructureGroup } from "@/lib/config";
+import { BLD_GROUP, CATS, HH, IND, UTYPE, P, type BuildingStyle, type Cat, type StructureGroup } from "@/lib/config";
 import { countStructures } from "@/lib/screening";
 import { normFor, normText, passes, scoreColor, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
@@ -27,6 +27,7 @@ type StructureControl = { style: BuildingStyle; onHighlight: (style: StructureGr
 
 export default function Overview({ style, onHighlight }: StructureControl) {
   const { data, visibleRows, selected, households, parcelCounts, filters, toggleFilter, overall, inds, dn, setSection, setMetric } = useApp();
+  const [openCat, setOpenCat] = useState<Cat | null>(null);
   if (!data) return null;
   const m = data.meta;
   const selectedRow = visibleRows.find((r) => r.blk === selected);
@@ -48,7 +49,7 @@ export default function Overview({ style, onHighlight }: StructureControl) {
   const score = scoped ? weightedScore(rows, (r) => r.sc.score) : overall.score;
   const categories = CATS.map((c) => {
     const value = scoped ? weightedScore(rows, (r) => r.sc.cats[c.key]) : overall.cats[c.key];
-    return { key: c.key, label: c.short, value, color: scoreColor(value), display: nf(value, 0) };
+    return { key: c.key, label: c.short, value, color: scoreColor(value), display: nf(value, 0), active: openCat === c.key };
   });
   const head = ["far", "bcr", "density", "green", "bus", "kinder", "school", "health"];
   const openScore = () => { setMetric("score"); setSection("current"); };
@@ -93,8 +94,25 @@ export default function Overview({ style, onHighlight }: StructureControl) {
       </Section>
       <div className="overviewFolds">
         <Fold icon="chart" title="Стандартын нийцэл" hint={`${CATS.length} бүлэг`}>
-          <HBars max={100} onPick={(k) => { setMetric("cat:" + k); setSection("current"); }} rows={categories} />
-          <button className="link" onClick={openScore}>{scoped ? "Төслийн үнэлгээ" : "Дэлгэрэнгүй"} →</button>
+          <HBars max={100} onPick={(k) => setOpenCat(openCat === k ? null : k as Cat)} rows={categories} />
+          {openCat && (() => {
+            // Бүлгийн оноо = доторх үзүүлэлтийн онооны жинтэй дундаж (талбайгаар жигнэсэн)
+            const list = inds.filter((i) => i.cat === openCat && !i.ref && i.weight > 0);
+            return <div className="catBreak">
+              <table className="tbl">
+                <thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">Норм</th><th className="r">Оноо</th><th className="r">Жин</th></tr></thead>
+                <tbody>{list.map((ind) => {
+                  const eff = normFor(ind, unit?.utype ?? "apt", dn), v = (unit ?? overall).raw[ind.id];
+                  const sc = weightedScore(rows, (r) => r.sc.parts[ind.id] ?? null);
+                  return <tr key={ind.id}><td>{IND[ind.id].short}</td>
+                    <td className="r num">{nf(v, ind.decimals)} {IND[ind.id].unit}</td>
+                    <td className="r num dim">{["far", "bcr"].includes(ind.id) && !unit ? "төрлөөр" : normText(eff, IND[ind.id].unit)}</td>
+                    <td className="r num"><b style={{ color: scoreColor(sc) }}>{nf(sc, 0)}</b></td>
+                    <td className="r num dim">{ind.weight}</td></tr>;
+                })}</tbody>
+              </table>
+            </div>;
+          })()}
         </Fold>
         <Fold icon="table" title={scoped && !unit ? "Төслийн үзүүлэлт ба норм" : "Гол үзүүлэлт ба норм"} hint={`${head.length} үзүүлэлт`}>
           <table className="tbl">
@@ -104,14 +122,6 @@ export default function Overview({ style, onHighlight }: StructureControl) {
               return <tr key={id}><td>{IND[id].short}</td><td className="r num">{nf(v, ind.decimals)} {IND[id].unit}</td><td className="r num">{normText(eff, IND[id].unit)}{ind.radius ? ` · ${ind.radius} м` : ""}</td><td className="r"><Pass ok={passes(v, eff)} /></td></tr>;
             })}</tbody>
           </table>
-        </Fold>
-        <Fold icon="doc" title="Өгөгдөл">
-          <ul className="notes">
-            <li>Давхар бүртгэлтэй · <b>{m.floorsKnown}%</b></li>
-            {m.heightDsm > 0 && <li>DSM өндөртэй · <b>{nf(m.heightDsm)} барилга</b></li>}
-            {m.floorsDsm > 0 && <li>Давхрыг өндрөөс тооцсон · <b>{nf(m.floorsDsm)} барилга</b></li>}
-            {m.buildingsGone > 0 && <li>Хассан суурь · <b>{nf(m.buildingsGone)}</b></li>}
-          </ul>
         </Fold>
       </div>
     </>

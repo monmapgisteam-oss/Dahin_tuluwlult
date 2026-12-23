@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useApp } from "@/lib/store";
+import { useApp, type BenefitPage } from "@/lib/store";
 import { P } from "@/lib/config";
 import {
   BENEFITS, DEFAULT_RATES, SELBE_EMISSION, benefitBreaks, benefitClass, benefitText, benefitValue, coverage, environmentalLoad,
@@ -9,11 +9,11 @@ import {
   type Benefit, type BenefitId, type Impact, type Rates, type Service,
 } from "@/lib/benefit";
 import { relocCost, relocQty, scenFin, scenQty, type ScenQty } from "@/lib/model";
-import { PLAN_OPTIONS } from "@/lib/plans";
 import { mnt, nf, usdM } from "@/lib/format";
 import { Flag, HBars, Kpi, Num, Section, Tabs } from "../ui";
 import CitizenOverview from "./CitizenOverview";
 import Traffic from "./Traffic";
+import { AirPanel } from "../AirSim";
 
 type Comparison = [string, number | null, number | null, number?];
 function Compare({ rows }: { rows: Comparison[] }) {
@@ -83,7 +83,7 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
     {!air && field("pitShare", "Нүхэн жорлон ашигладаг өрх", "%")}
     <div className="row">
       {air ? <button className="xlink" onClick={() => setRates({ emission: SELBE_EMISSION, replacement: 0 })}>
-        Сэлбийн жишиг · Төвлөрсөн дулаан
+        Төвлөрсөн дулаан
       </button> : <button className="xlink" onClick={() => setRates({ pitShare: 100, homesPerPit: 1 })}>
         1 жорлон / өрх
       </button>}
@@ -124,7 +124,7 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
         </div>
       </>}
       <details>
-        <summary>Холболт, Сэлбийн жишиг коэффициент</summary>
+        <summary>Холболт, коэффициент</summary>
         <div>
           {field("sewerShare", "Шугамд холбогдох хувь", "%")}
           {field("sludge", "Нэг хүний лаг", "м³/жил", 0.01)}
@@ -189,7 +189,7 @@ function Detail({ metric, summary: u, ben, q }: { metric: BenefitId; summary: Im
     ["Ногоон, га", b.green == null ? null : b.green / 10000, a.green == null ? null : a.green / 10000, 2],
     ["Нэг хүнд, м²", greenPerPerson(b), greenPerPerson(a), 2],
   ]} />;
-  if (metric === "stove" || metric === "latrine") return <Environmental impact={u} air={metric === "stove"} />;
+  if (metric === "stove" || metric === "latrine") return <><Environmental impact={u} air={metric === "stove"} /></>;
   if (isService(metric)) return <Access metric={metric} summary={u} ben={ben} q={q} />;
   return null;
 }
@@ -207,20 +207,12 @@ function ranks(ben: Benefit, selectedRows: ReturnType<typeof useApp>["visibleRow
   return { rows, max };
 }
 
-type Page = "overview" | "detail" | "traffic" | "finance";
 export default function Benefits() {
-  const { data, rows, visibleRows, cost, scen, setScen, selected, setSelected, benefit, setBenefit, go } = useApp();
-  const [tab, setTab] = useState<Exclude<Page, "traffic">>("overview");
-  const [lastMetric, setLastMetric] = useState<BenefitId>("homes");
-  const page: Page = benefit === "traffic" ? "traffic" : tab;
-  function navigate(next: Page, metric = benefit) {
-    if (next === "traffic") {
-      if (benefit !== "traffic") setLastMetric(benefit);
-      setBenefit("traffic");
-    } else {
-      setTab(next);
-      setBenefit(metric === "traffic" ? lastMetric : metric);
-    }
+  const { data, rows, visibleRows, cost, scen, selected, setSelected, benefit, benefitPage: page, openBenefit, go } = useApp();
+  function navigate(next: BenefitPage, metric?: BenefitId) {
+    if (next === "detail" && metric === "stove") next = "air";
+    if (next === "detail" && metric === "latrine") next = "soil";
+    openBenefit(next, metric);
     document.getElementById("panel-content")?.scrollTo({ top: 0 });
   }
   const ben = useBenefit();
@@ -232,33 +224,28 @@ export default function Benefits() {
   }, [data, rows, cost, scen]);
   if (!ben || !model) return null;
   const { q, fin } = model;
-  const { active, filtered, scope, summary } = benefitScope(ben, rows, visibleRows, selected);
+  const { summary } = benefitScope(ben, rows, visibleRows, selected);
   const def = BENEFITS.find(b => b.id === benefit)!;
   const title = benefit === "stove" ? "Яндан ба PM2.5 ялгарал" : benefit === "latrine" ? "Нүхэн жорлон ба хөрс" : def.title;
-  const rank = page === "detail" ? ranks(ben, visibleRows, benefit) : null;
+  const rank = page === "detail" || page === "soil" ? ranks(ben, visibleRows, benefit) : null;
   const needsSurvey = isService(benefit) || benefit === "green";
   const status = needsSurvey && ben.status !== "ready";
   return <>
-    <Tabs<Page> value={page} set={navigate} items={[
-      { k: "overview", label: "Тойм" }, { k: "detail", label: "Үзүүлэлт" },
-      { k: "traffic", label: "Хөдөлгөөн" }, { k: "finance", label: "Санхүү" },
+    <Tabs<BenefitPage> value={page} set={navigate} items={[
+      { k: "overview", label: "Тойм" }, { k: "traffic", label: "Түгжрэл" },
+      { k: "air", label: "Агаарын бохирдол" }, { k: "soil", label: "Хөрсний бохирдол" },
     ]} />
-    <div className="row">
-      {page === "traffic" || page === "finance" ? <span className="kpiLabel">Нийт төсөл</span> :
-        active ? <button className="xlink" onClick={() => setSelected(null)}>{active.name} · {scope} ×</button> :
-        <span className="kpiLabel">{scope}{!filtered && <> · {nf(visibleRows.length)} хэсэг</>}</span>}
-      <select aria-label="Төлөвлөлтийн хувилбар" value={scen.id} onChange={e => setScen({ ...scen, id: e.target.value as typeof scen.id })}>
-        {PLAN_OPTIONS.map(s => <option key={s.k} value={s.k}>{s.label}</option>)}
-      </select>
-    </div>
     {page === "overview" && (visibleRows.length ?
       <CitizenOverview summary={summary} ben={ben} q={q} open={id => navigate("detail", id)} /> :
       <p className="muted">Шүүлтэд тохирох хэсэг олдсонгүй.</p>)}
     {page === "traffic" && <Traffic />}
-    {page === "detail" && <>
-      <select aria-label="Газрын зурагт харуулах үр өгөөж" value={benefit} onChange={e => setBenefit(e.target.value as BenefitId)}>
-        {BENEFITS.filter(b => b.id !== "traffic").map(b => <option value={b.id} key={b.id}>{b.label}</option>)}
-      </select>
+    {page === "air" && <><AirPanel />
+      <details><summary>Зуух, түлшний тохиргоо</summary><Environmental impact={summary} air /></details>
+    </>}
+    {(page === "detail" || page === "soil") && <>
+      {page === "detail" && <select aria-label="Газрын зурагт харуулах үр өгөөж" value={benefit} onChange={e => openBenefit("detail", e.target.value as BenefitId)}>
+        {BENEFITS.filter(b => b.id !== "traffic" && b.id !== "stove" && b.id !== "latrine").map(b => <option value={b.id} key={b.id}>{b.label}</option>)}
+      </select>}
       <Section title={title}>
       {!visibleRows.length ? <span className="muted">Шүүлтэд тохирох хэсэг олдсонгүй.</span> :
         status ? <div className="muted" role="status">{ben.status === "loading" ? "Тооцоог ачаалж байна…" : "Энэ хувилбарын зам, ногоон талбайн тооцоо дутуу байна."}</div> :

@@ -4,13 +4,13 @@ import { useApp } from "@/lib/store";
 import { GROUP, ITEM, type Group } from "@/lib/cost";
 import { relocCost, relocQty, scenFin, scenQty, type ScenOpt } from "@/lib/model";
 import { mnt, nf, usdM } from "@/lib/format";
-import { Flag, Kpi, Pass, Section, Stack, Links } from "../ui";
+import { Flag, Kpi, Pass, Section, Stack } from "../ui";
 import { PLAN_IDS, PLAN_OPTIONS, PLAN_NAMES, type PlanId } from "@/lib/plans";
 import PlanCompare from "./PlanCompare";
 import ScenarioControls from "./ScenarioControls";
 
 export default function Scenario() {
-  const { data, rows, visibleRows, selected, cost, scen, dn, go } = useApp();
+  const { data, rows, visibleRows, selected, cost, scen, dn } = useApp();
   const [comparison, setComparison] = useState<PlanId>("super");
   const other = comparison !== scen.id ? comparison : scen.id === "soft" ? "super" : "soft";
   const cases = useMemo(() => {
@@ -89,7 +89,6 @@ export default function Scenario() {
         <table className="tbl"><thead><tr><th /><th className="r hl">{PLAN_NAMES[scen.id]}</th><th className="r">{PLAN_NAMES[other]}</th></tr></thead>
           <tbody>{cmp.map(([l, fn]) => <tr key={l}><td>{l}</td><td className="r num">{fn(cases[scen.id])}</td><td className="r num">{fn(cases[other])}</td></tr>)}</tbody></table>
       </Section>
-      <Links items={[{ label: "Үр өгөөж газрын зурагт", go: () => go("prep", "benefit", "homes") }, { label: "Замын хөдөлгөөн", go: () => go("prep", "benefit", "traffic") }, { label: "Тохиромжтой байршил", go: () => go("prep", "site") }]} />
     </>
   );
 }

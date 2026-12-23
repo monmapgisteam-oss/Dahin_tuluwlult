@@ -1,6 +1,6 @@
 // Сэлбэ · suit/trafficMonitor. Хөдөлгүүр доторх зам тавих тоолуураас
 // тусад нь зураг дээрх машин бүрийн хүлээлтийг симуляцийн секундээр хэмжинэ.
-import type { Car, Network } from "./engine";
+import { isBus, type Car, type Network } from "./engine";
 import { makeJunctionMonitor } from "./junctionStats";
 import { speedBin, trafficSnapshot } from "./trafficSnapshot";
 
@@ -27,6 +27,7 @@ export function makeTrafficMonitor(net: Network) {
       const total = cars.reduce((sum, car) => sum + (waits.get(car)?.total ?? 0), 0);
       return {
         ...trafficSnapshot(cars),
+        buses: cars.reduce((n, car) => n + Number(isBus(car)), 0),
         meanWait: cars.length ? total / cars.length : 0,
         junctions: junctions.sample(cars, c => waits.get(c)?.current ?? 0),
       };

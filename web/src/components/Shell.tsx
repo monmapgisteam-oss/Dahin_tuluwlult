@@ -3,17 +3,18 @@
 import { useCurrentBy } from "@/lib/zoneStore";
 import dynamic from "next/dynamic";
 import { FAC_ICON, GER_ICON } from "@/lib/symbols";
-import { BENEFIT_PERIODS, DEFAULT_RATES, benefitScope, isService, mapPair, setBenefitCompare, setBenefitPeriod, setRates, useBenefit, useBenefitCompare, useBenefitMap, useRates, type BenefitPeriod } from "@/lib/benefit";
+import { BENEFIT_PERIODS, DEFAULT_RATES, benefitScope, isService, mapPair, setBenefitPeriod, setRates, useBenefit, useBenefitMap, useRates, type BenefitPeriod } from "@/lib/benefit";
 import { PLAN_NAMES } from "@/lib/plans";
 import periodStyle from "./BenefitPeriod.module.css";
 import { CAR_LEG, SPEED_LEG } from "./sections/Traffic";
+import { useTraffic } from "@/lib/trafficStore";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Provider, useApp, type Section } from "@/lib/store";
 import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, CURRENT_LEVELS, CURRENT_UNSCORED, UTYPE, type BuildingGroup, type BuildingStyle } from "@/lib/config";
 import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
 import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
-import { DEFAULT_LAYERS, FLOOR_BREAKS, GREEN_COLORS, GREEN_ROLE, ROAD_COLORS, SCEN_ROLE, isSansarView, osmDisplay } from "./MapCanvas";
+import { COMPARISON, DEFAULT_LAYERS, FLOOR_BREAKS, GREEN_COLORS, GREEN_ROLE, ROAD_COLORS, SCEN_ROLE, isSansarView, osmDisplay } from "./MapCanvas";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
 import Suit from "./sections/Suit";
@@ -25,6 +26,7 @@ import { useFloodView, useSuitImage } from "@/lib/suitStore";
 import Prep from "./sections/Prep";
 import Scenario from "./sections/Scenario";
 import Assume from "./sections/Assume";
+import { AIR_BANDS, useAir } from "@/lib/air/airStore";
 
 const MapCanvas = dynamic(() => import("./MapCanvas"), { ssr: false });
 
@@ -89,12 +91,16 @@ const LegIco = ({ open }: { open: boolean }) => <svg width="14" height="14" view
 
 function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void; compareSide?: "before" | "after" } & BuildingControl) {
   const app = useApp();
-  const { section, metric, prepView, benefit } = app;
+  const { section, metric, prepView, benefit, setBenefitCompare } = app;
+  const airOn = useAir().on;
+  const overviewPair = !!compareSide && app.benefitPage === "overview";
+  const planned = compareSide === "after";
+  const trafficView = useTraffic().view;
   const suitImg = useSuitImage(), ben = useBenefit(), flood = useFloodMap();
   const benefitLayer = useBenefitMap(ben, benefit, compareSide);
   const rates = useRates();
   const { green, roads, facOnly } = osmDisplay(layers.osm, app, benefitLayer?.period === "before");
-  const icons = layers.osm ? FACILITY_KEYS.filter((key) => !facOnly || key === facOnly) : [];
+  const icons = layers.osm ? FACILITY_KEYS.filter(key => overviewPair ? key === "school" || key === "kinder" : !facOnly || key === facOnly) : [];
   const floodView = useFloodView(section);
   const [currentBy] = useCurrentBy();
   const scoreKey = section === "current" && !floodView && (layers.parcels || layers.units);
@@ -125,9 +131,23 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
       items.push({ c: "#ffffff", l: `Хассан талбай · ${nf(CLEARANCE.total - area, 1)} га` });
     }
     else if (prepView === "site") { title = suitImg?.label ?? "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${L.max > 100 ? 100 : L.max - 1}` })), { c: "#f8fafc", l: "Нэр дэвшигч хэсэг (хүрээ)", ring: true }]; }
+    else if (overviewPair) {
+      title = planned ? "Төлөвлөлт" : "Одоогийн байдал";
+      if (layers.buildings) items.push({ c: COMPARISON.building, l: planned ? "Үлдэх барилга" : "Барилга" });
+      if (planned) {
+        if (layers.buildings) items.push({ c: COMPARISON.home, l: "Шинэ орон сууц" });
+        if (layers.scenGreen) items.push({ c: COMPARISON.green, l: "Төлөвлөсөн ногоон талбай" });
+        if (layers.osm) items.push({ c: COMPARISON.street, l: "Төлөвлөсөн зам" });
+      }
+    }
+    else if (prepView === "benefit" && benefit === "stove" && airOn) {
+      title = "PM2.5, мкг/м³";
+      items = [...AIR_BANDS.map(([v, c], i) => ({ c, l: i ? `${AIR_BANDS[i - 1][0]}–${v}` : `< ${v}` })), { c: "#3b2f2a", l: "Яндан (гэр, байшин)" }];
+    }
     else if (prepView === "benefit" && benefit === "traffic") {
-      title = compareSide ? "Машины хурд" : "Гудамжны дундаж хурд · оргил цаг";
-      items = compareSide ? CAR_LEG : SPEED_LEG;
+      const carSpeed = compareSide || trafficView === "now";
+      title = carSpeed ? "Машины хурд" : "Гудамжны дундаж хурд · оргил цаг";
+      items = carSpeed ? CAR_LEG : SPEED_LEG;
     }
     else if (prepView === "benefit" && benefitLayer) {
       title = benefitLayer.title;
@@ -142,14 +162,16 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
   if (!title && !bld && !layers.osm && !layers.gers) return null;
   let sideValue = "";
   if (compareSide && ben && benefit !== "traffic" && app.visibleRows.length) {
-    const { summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
+    const { active, summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
     const v = mapPair(summary, benefit, rates)[compareSide === "before" ? 0 : 1];
     if (v != null) sideValue = isService(benefit) ? IND[benefit].short + " · " + nf(v, 1) + "%" :
       benefit === "green" ? "Ногоон · " + nf(v / 1e4, 2) + " га" :
       (benefit === "stove" ? "Зуухтай · " : benefit === "latrine" ? "Нүхэн жорлонтой · " : "") + nf(v) + " өрх";
+    if (overviewPair && active && sideValue) sideValue = active.name + " · " + sideValue;
   }
+  const beforeLabel = overviewPair ? "Одоогийн байдал" : benefit === "traffic" ? "Одоо · UBHub" : "Одоо";
   const periods = compareSide ? <div className="sideLabel" data-side={compareSide}>
-    {compareSide === "before" ? benefit === "traffic" ? "Бодит зам" : "Одоо" : PLAN_NAMES[app.scen.id]}
+    {planned ? (overviewPair ? "Дараа · " : "") + PLAN_NAMES[app.scen.id] : beforeLabel}
     {sideValue && <b>{sideValue}</b>}
   </div> : section === "prep" && prepView === "benefit" &&
     <div className={periodStyle.bar} role="group" aria-label="Үр өгөөжийн зураг">
@@ -162,6 +184,18 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
         Харьцуулах
       </button>
     </div>;
+  if (!open && overviewPair && (layers.buildings || layers.osm)) return <>
+    {periods}
+    <button type="button" className={`mapLegendToggle ${periodStyle.keyStrip}`} aria-expanded={false}
+      aria-label="Дэлгэрэнгүй тайлбар харуулах" onClick={() => setOpen(true)}>
+      {layers.buildings && <span><i style={{ background: planned ? COMPARISON.home : COMPARISON.building }} />
+        {planned ? "Шинэ орон сууц" : "Барилга"}</span>}
+      {!planned && layers.gers && <span><img src={GER_ICON} alt="" />Гэр</span>}
+      {icons.map(key => <span key={key}><img src={FAC_ICON[key]} alt="" />{IND[key].short}</span>)}
+      {planned && layers.scenGreen && <span><i style={{ background: COMPARISON.green }} />Ногоон</span>}
+      <LegIco open={false} />
+    </button>
+  </>;
   // Тайлбарыг бүхэлд нь нуух / нээх
   if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
   const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>;
@@ -215,30 +249,32 @@ const PANEL_KEY = "dahin:panel", THEME_KEY = "dahin:theme", NAV_KEY = "dahin:nav
 const clampPanel = (w: number) => Math.max(380, Math.min(720, Math.round(w)));
 
 function Inner() {
-  const { data, err, section, metric, go, prepView, clearFilters, selected, reset, benefit } = useApp();
+  const { data, err, section, metric, go, prepView, clearFilters, selected, reset, benefit, benefitPage, benefitCompare, setBenefitCompare } = useApp();
   const active = section === "prep" && prepView === "benefit" ? "benefit" : section;
-  const comparing = useBenefitCompare() && active === "benefit";
+  const comparing = benefitCompare && active === "benefit";
+  const overviewPair = comparing && benefitPage === "overview";
   const [legends, setLegends] = useState({ before: false, after: false });
   useEffect(() => {
     if (active !== "benefit") setBenefitCompare(false);
-  }, [active]);
+  }, [active, setBenefitCompare]);
   const [navMin, setNavMin] = useState(true);
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
-  const showServices = active === "benefit" && isService(benefit);
+  const showServices = active === "benefit" && (overviewPair || isService(benefit));
   // Хэсгийн анхдагч давхарга: Бэлтгэл — нэгж талбар, барилга, хил; Тохиромж — зөвхөн хил.
   // Эдгээр хэсгээс бусад руу гарахад өмнөх давхаргын төлөв буцна.
   const preLayers = useRef<Record<string, boolean> | null>(null);
   useEffect(() => {
-    const preset = ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];
+    const preset = overviewPair ? ["units", "buildings", "gers", "osm", "boundary", "scenGreen"] :
+      ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];
     if (preset) {
       setLayers((prev) => { if (!preLayers.current) preLayers.current = prev; return Object.fromEntries(Object.keys(prev).map((k) => [k, preset.includes(k)])); });
     } else if (preLayers.current) {
       const saved = preLayers.current; preLayers.current = null; setLayers(saved);
     }
-  }, [active]);
+  }, [active, overviewPair]);
   useEffect(() => {
     if (active === "benefit") setLayers(prev => ({ ...prev, osm: showServices }));
-  }, [active, showServices]);
+  }, [active, showServices, overviewPair]);
   const [buildingStyle, setBuildingStyle] = useState<BuildingStyle>("all");
   const styleVisible = buildingStyle === "ger" ? section === "overview" && layers.gers : layers.buildings;
   const activeStyle = styleVisible ? buildingStyle : "all";

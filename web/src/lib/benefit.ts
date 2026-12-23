@@ -50,15 +50,9 @@ export const useRates = () => useSyncExternalStore(subscribe, () => rates, () =>
 export const BENEFIT_PERIODS = { before: "Одоо", after: "Дараа", change: "Зөрүү" };
 export type BenefitPeriod = keyof typeof BENEFIT_PERIODS;
 let period: BenefitPeriod = "change";
-let compare = false;
 export const useBenefitPeriod = () => useSyncExternalStore(subscribe, () => period, (): BenefitPeriod => "change");
-export const useBenefitCompare = () => useSyncExternalStore(subscribe, () => compare, () => false);
 export function setBenefitPeriod(next: BenefitPeriod) {
   period = next;
-  watchers.forEach(fn => fn());
-}
-export function setBenefitCompare(next: boolean) {
-  compare = next;
   watchers.forEach(fn => fn());
 }
 
@@ -72,7 +66,7 @@ export type Impact = {
   stove: number; latrine: number | null; green: number | null;
 };
 export type UnitBenefit = Impact & { blk: number; scope: boolean };
-type NewFac = { type: "school" | "kinder"; c: [number, number] };
+type NewFac = { type: "school" | "kinder"; c: [number, number]; blk: number };
 type Radius = Record<Service, number>;
 type Survey = {
   cols: string[]; dwellings: number; order: number; walks: number[][]; green: Record<string, [number, number]>;
@@ -178,7 +172,7 @@ export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: R
   const planned = feats.filter(f => f.kind === "bld" && f.role === "res");
   const fac: NewFac[] = [];
   for (const f of feats) {
-    if (f.kind === "bld" && f.c && (f.role === "school" || f.role === "kinder")) fac.push({ type: f.role, c: f.c });
+    if (f.kind === "bld" && f.c && (f.role === "school" || f.role === "kinder")) fac.push({ type: f.role, c: f.c, blk: f.blk });
   }
   // 16_benefits.py-ийн мөрийн дараалал, урт өөрчилсөн үед өөр сууцны зайг оноохгүй.
   let order = 0;

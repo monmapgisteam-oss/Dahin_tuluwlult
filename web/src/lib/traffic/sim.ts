@@ -1,17 +1,25 @@
 // Замын хөдөлгөөний симуляцийн жолоодлого — Сэлбэ төслийн микросимуляцийн хөдөлгүүр (./engine) дээр.
-// Сүлжээ: analysis/13_traffic.py → /traffic/plans/*.json. Эрэлт (params.json → traffic, ТААМАГЛАЛ):
+// Одоо: analysis/ubhub_traffic.py. Төлөвлөлт: analysis/13_traffic.py. Эрэлт (params.json → traffic, ТААМАГЛАЛ):
 //   • оргил цагт өрх бүрээс carsPerHh × peakShare машин гарч, хамгийн ойрын гол замын гарц руу явна
 //   • гол замын орц бүрээс throughPerEntryH машин/цаг дамжин өнгөрнө (тооллогын өгөгдөл байхгүй)
 // Хэмжилт: тогтворжуулалтын дараах measureS секундэд дундаж хурд, зогссон хувь, гарах хугацаа, ирмэг бүрийн хурд.
 import { P } from "../config";
-import { boundaryEntries, buildNetwork, carLen, carPose, carWidth, MIN_GAP_M, spawnCar, spawnCarAt, spawnTable, stepCars, subKey, subSteps,
+import ubhub from "@/config/ubhub.json";
+import { boundaryEntries, buildNetwork, carLen, carPose, carWidth, edgeLanes, isBus, MIN_GAP_M, poseAt, spawnCar, spawnCarAt, spawnTable, stepCars, subKey, subSteps, VEHICLE_TYPES,
   type BoundaryEntry, type Car, type EdgeAttrs, type Network, type Pt, type SpawnTable } from "./engine";
+import { currentRoutes } from "./currentRoutes";
+import { dayFactor, type TrafficDay } from "./diurnal";
 import { speedBin } from "./trafficSnapshot";
 
 const T = P.traffic;
+const { frame } = ubhub;
 export const CLS = T.cls as { k: string; label: string; lanes: number; kmh: number }[];
-export type NetFile = { name: string; upm: number; hh: number; portals: Pt[]; edges: { p: Pt[]; c: number; h: number }[]; alt?: Record<string, { hh: number; h: number[] }> };
-export type Net = { key: string; file: NetFile; net: Network; entries: BoundaryEntry[] };
+export type NetFile = {
+  name: string; upm: number; hh: number; portals: Pt[];
+  edges: { p: Pt[]; c: number; h: number; laneWidthM?: number; clearanceDm?: number[]; oneway?: boolean }[];
+  alt?: Record<string, { hh: number; h: number[] }>;
+};
+export type Net = { key: string; file: NetFile; net: Network; entries: BoundaryEntry[]; routes?: ReturnType<typeof currentRoutes> };
 const cache = new Map<string, Promise<Net>>();
 export function loadNet(key: string): Promise<Net> {
   let p = cache.get(key);
@@ -19,12 +27,17 @@ export function loadNet(key: string): Promise<Net> {
     p = (async () => {
       const r = await fetch(`/traffic/plans/${key}.json`); if (!r.ok) throw new Error(`/traffic/plans/${key}.json ${r.status}`);
       const file = (await r.json()) as NetFile;
-      const attrs: EdgeAttrs[] = file.edges.map((e) => ({ lanes: CLS[e.c].lanes, vlim: CLS[e.c].kmh / 3.6 }));
+      const attrs: EdgeAttrs[] = file.edges.map((e) => ({
+        lanes: e.oneway ? 2 : CLS[e.c].lanes, oneway: e.oneway,
+        laneWidthM: e.laneWidthM, vlim: CLS[e.c].kmh / 3.6,
+      }));
       const net = buildNetwork(file.edges.map((e) => e.p), { unitsPerMeter: file.upm, attrs });
       const ps = new Set<number>();
-      net.nodes.forEach((n, i) => { if (n.out.length === 1 && file.portals.some((q) => Math.abs(q[0] - n.x) < 2 && Math.abs(q[1] - n.y) < 2)) ps.add(i); });
+      const current = key === "now-ubhub";
+      net.nodes.forEach((n, i) => { if ((current || n.out.length === 1) && file.portals.some((q) => Math.abs(q[0] - n.x) < 2 && Math.abs(q[1] - n.y) < 2)) ps.add(i); });
       net.portalSet = ps;
-      return { key, file, net, entries: boundaryEntries(net) };
+      const routes = current ? currentRoutes(net, net.edges.map(e => file.edges[e.src].c)) : undefined;
+      return { key, file, net, routes, entries: routes?.entries ?? boundaryEntries(net) };
     })();
     cache.set(key, p); p.catch(() => cache.delete(key));
   }
@@ -39,6 +52,7 @@ function demandTable(n: Net, h: number[]): SpawnTable {
   return spawnTable(n.net, 0, 0);
 }
 const rng = (seed: number) => () => { let t = (seed += 0x6d2b79f5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const busShare = VEHICLE_TYPES.find(t => t.key === "bus")!.mix;
 
 export type Stats = { cars: number; kmh: number; stopped: number; slow: number; tripMin: number | null; tripsH: number; genH: number; waiting: number };
 /** Нэг тохиолдол: сүлжээ + өрхийн эрэлт. step() нь симуляцийн цагийг урагшлуулж, машин төрүүлж, гарсныг хасна. */
@@ -46,6 +60,9 @@ export class Sim {
   cars: Car[] = []; t = 0; readonly net: Network;
   private tbl: SpawnTable; private rnd: () => number; private due = 0; private dueIn: number[]; private pending = 0;
   private lamHome: number; private lamIn: number;
+  private busDue: number[];
+  private daily?: { day: TrafficDay; start: number };
+  setDay(day: TrafficDay, start: number) { this.daily = { day, start }; }
   // хэмжилт
   private mT = 0; private sumV = 0; private nV = 0; private nStop = 0; private nSlow = 0; private trips = 0; private tripS = 0; private born = 0;
   edgeV: Float64Array; edgeN: Float64Array;
@@ -53,7 +70,8 @@ export class Sim {
     this.net = n.net; this.tbl = demandTable(n, h); this.rnd = rng(seed);
     if (!(homeFactor>0 && homeFactor<=1)) throw new Error("Гэрээс гарах эрэлтийн хувь буруу");
     this.lamHome = (hh * T.carsPerHh * T.peakShare * homeFactor) / 3600; this.lamIn = T.throughPerEntryH / 3600;
-    this.dueIn = n.entries.map(() => 0);
+    this.dueIn = n.entries.map(() => n.routes ? this.rnd() : 0);
+    this.busDue = n.entries.map(() => .5);
     this.edgeV = new Float64Array(n.net.edges.length); this.edgeN = new Float64Array(n.net.edges.length);
   }
   /** Тухайн эгнээнд шинэ машин багтах уу (давхцахгүй) */
@@ -67,19 +85,40 @@ export class Sim {
   step(dt: number, observe?: (cars: readonly Car[], seconds: number) => void) {
     for (const h of subSteps(dt)) {
       this.t += h; this.mT += h;
+      const demand = this.daily ? dayFactor(this.daily.day, this.daily.start + this.t) : 1;
+      // Selbe estimates simultaneous vehicles as 5% of the hour's volume.
+      // Keep origins separate so a slow approach cannot fill the whole map.
+      let homes = Infinity, places = Infinity;
+      if (this.n.routes) {
+        const target = 3600 * .05 * demand;
+        homes = Math.round(this.lamHome * target);
+        places = Math.round(this.lamIn * this.n.entries.length * target);
+        for (const c of this.cars) if (c.leaving) homes--; else places--;
+      }
       // гэрээс гарах машин
-      this.due += this.lamHome * h;
+      this.due += this.lamHome * h * demand;
       while (this.due >= 1) { this.due--; this.pending++; this.born++; }
-      for (let tries = Math.min(this.pending, 6) * 3; tries > 0 && this.pending > 0; tries--) {
-        const c = spawnCar(this.net, this.tbl, this.rnd); if (!c || !this.fits(c)) continue;
-        c.leaving = true; c.bornT = this.t; c.v = 0; this.cars.push(c); this.pending--;
+      for (let tries = Math.min(this.pending, 6) * 3; tries > 0 && this.pending > 0 && homes > 0; tries--) {
+        const c = spawnCar(this.net, this.tbl, this.rnd, !this.n.routes);
+        if (!c || (this.n.routes && !this.n.routes.fromHome(c)) || !this.fits(c)) continue;
+        c.leaving = true; c.bornT = this.t; c.v = 0; this.cars.push(c); this.pending--; homes--;
       }
       // гол замаар дамжих урсгал
       this.n.entries.forEach((en, i) => {
-        this.dueIn[i] += this.lamIn * h * (0.6 + 0.8 * this.rnd());
+        if (places <= 0) return;
+        this.dueIn[i] += this.lamIn * h * demand * (0.6 + 0.8 * this.rnd());
         if (this.dueIn[i] < 1) return;
-        const c = spawnCarAt(this.net, en, this.rnd); if (!this.fits(c)) return;
-        this.dueIn[i]--; this.cars.push(c);
+        const source = this.n.routes?.entrances[i];
+        // Count a scheduled bus in the existing main-road flow, on the outer lane.
+        const share = source?.bus ? busShare * edgeLanes(this.net.edges[en.e]) : 0;
+        const bus = this.busDue[i] + share >= 1;
+        const c = spawnCarAt(this.net, en, this.rnd, source ? (bus ? "bus" : "car") : undefined);
+        if (!this.fits(c)) return;
+        if (source) {
+          this.busDue[i] += share - Number(bus);
+          c.route = bus ? source.bus : source.choose(this.rnd());
+        }
+        this.dueIn[i]--; this.cars.push(c); places--;
       });
       stepCars(this.net, this.cars, h, this.rnd, this.t);
       let k = 0;
@@ -98,11 +137,30 @@ export class Sim {
     return { cars: this.cars.length, kmh: this.nV ? (this.sumV / this.nV) * 3.6 : 0, stopped: this.nV ? (this.nStop / this.nV) * 100 : 0, slow: this.nV ? (this.nSlow / this.nV) * 100 : 0,
       tripMin: this.trips ? this.tripS / this.trips / 60 : null, tripsH: this.trips / hours, genH: this.born / hours, waiting: this.pending };
   }
+  // Нарийн эргэлт дээр тэнхлэгээс хашлага хүртэлх зайгаар машины хажуу тийш шилжих хэмжээг хязгаарлана.
+  private position(c: Car) {
+    const p = carPose(this.net, c), edge = this.net.edges[c.e];
+    const radii = this.n.file.edges[edge.src].clearanceDm;
+    if (!radii) return p;
+    const t = Math.max(0, Math.min(1, c.s / edge.length)) * (radii.length - 1);
+    const i = Math.min(Math.floor(t), radii.length - 2);
+    const radius = (radii[i] + (radii[i + 1] - radii[i]) * (t - i)) / 10;
+    // Reserve 15 cm for the curb between the 1.5 m profile samples.
+    const limit = Math.max(0, radius - carWidth(c) / 2 - .15) * this.net.unitsPerMeter;
+    const a = poseAt(edge, c.s), dx = p.x - a.x, dy = p.y - a.y;
+    const d = Math.hypot(dx, dy);
+    const k = d > limit ? limit / d : 1;
+    // A lane can intersect the map crop a little before its centreline does.
+    return { ...p,
+      x: Math.min(frame.xmax, Math.max(frame.xmin, a.x + dx * k)),
+      y: Math.min(frame.ymax, Math.max(frame.ymin, a.y + dy * k)),
+    };
+  }
   /** Байрлал, чиглэл, хэмжээсийг нэг координатын системд (EPSG:3857) өгнө. */
   poses() {
     const unit = this.net.unitsPerMeter;
     return this.cars.map(c => ({
-      ...carPose(this.net, c), length: carLen(c) * unit, width: carWidth(c) * unit, bin: speedBin(c.v),
+      ...this.position(c), length: carLen(c) * unit, width: carWidth(c) * unit, bus: isBus(c), bin: speedBin(c.v),
     }));
   }
 }
@@ -112,8 +170,7 @@ export const speedClass = (ratio: number): 0 | 1 | 2 => (ratio < 0.4 ? 0 : ratio
 export const SPEED_COLOR = ["#ef4444", "#facc15", "#16b76a"], IDLE_COLOR = "#94a3b8";
 export type CaseId = "now" | "dense" | "plan";
 export const CASES: { id: CaseId; label: string; note: string }[] = [
-  { id: "now", label: "Одоо", note: "одоогийн зам · одоогийн өрх" },
-  { id: "dense", label: "Гудамжгүй нягтруулбал", note: "одоогийн зам · ирээдүйн өрх" },
+  { id: "now", label: "Одоо", note: "UBHub зам · одоогийн өрх" },
   { id: "plan", label: "Төлөвлөсөн", note: "шинэ гудамж · ирээдүйн өрх" },
 ];
 /** Хувилбар, ээлж, нөөц газар, давхрын өөрчлөлтөөс ижил эрэлттэй хоёр сүлжээ сонгоно. */
@@ -121,7 +178,9 @@ export function trafficKey(o: import("../model").ScenOpt) {
   return `${o.id}_${o.maxPhase}${o.useVacant ? "_v" : ""}${o.floorDelta ? ":" + o.floorDelta : ""}`;
 }
 export async function makeSim(id: CaseId, scen: string, seed = 7, homeFactor = 1): Promise<Sim> {
-  const n = await loadNet(id === "plan" ? scen.split(":")[0] : "now");
+  // The planning batch explicitly requests "now" for its paired baseline and dense demand.
+  const key = id === "plan" ? scen.split(":")[0] : id === "now" && scen !== "now" ? "now-ubhub" : "now";
+  const n = await loadNet(key);
   if (id === "dense" || (id === "plan" && scen.includes(":"))) {
     const alt = n.file.alt?.[scen];
     if (!alt) throw new Error(`Энэ тохиргооны эрэлт олдсонгүй (${scen})`);

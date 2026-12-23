@@ -1,7 +1,8 @@
 // Замын хөдөлгөөний симуляцийн төлөв: самбар (Traffic.tsx), газрын зураг (MapCanvas), тайлбар гурав хуваалцана.
 import { useSyncExternalStore } from "react";
 import { CLS, makeSim, measure, type CaseId, type Result, type Sim } from "./traffic/sim";
-import { STEP_DT_MAX } from "./traffic/engine";
+import { STEP_DT_MAX, type Car } from "./traffic/engine";
+import { DAY_SECONDS, type TrafficDay } from "./traffic/diurnal";
 import { makeTrafficMonitor, type TrafficStats, type TrafficMonitor } from "./traffic/trafficMonitor";
 
 export const CAR_COLORS = ["#ed7775", "#f3b868", "#70b6ef", "#55cfaa"] as const;
@@ -24,10 +25,11 @@ export type TrafficState = {
   preview: ByCase<Result["edge"]>;
   busy: CaseId | null; prog: number; err: string;
   view: CaseId; playing: boolean; speed: number;
+  day: TrafficDay; time: number;
   live: { t: number; sides: ByCase<TrafficStats> } | null;
   replayError: string;
 };
-let state: TrafficState = { scen: null, results: {}, preview: {}, busy: null, prog: 0, err: "", view: "plan", playing: false, speed: 5, live: null, replayError: "" };
+let state: TrafficState = { scen: null, results: {}, preview: {}, busy: null, prog: 0, err: "", view: "now", playing: false, speed: 20, day: "work", time: 0, live: null, replayError: "" };
 const subs = new Set<() => void>();
 export const getTraffic = () => state;
 export const setTraffic = (p: Partial<TrafficState>) => { state = { ...state, ...p }; subs.forEach((f) => f()); };
@@ -39,7 +41,7 @@ export function runTraffic(scen: string) {
   const results = scen === state.scen ? state.results : { now: state.results.now };
   setTraffic({ scen, results, err: "" });
   async function run() {
-    for (const id of ["now", "plan", "dense"] as const) {
+    for (const id of ["now", "plan"] as const) {
       if (state.results[id]) continue;
       setTraffic({ busy: id, prog: 0 });
       const r = await measure(id, scen, prog => {
@@ -68,6 +70,9 @@ function previewRoads(sim: Sim): Result["edge"] {
 /** Тогтмол алхам, ижил эхлэлтэй. Дэлгэцийн давтамж симуляцийн санамсаргүй дарааллыг өөрчлөхгүй. */
 export function startReplay(scen: string, mode: CaseId | "compare") {
   const ids: CaseId[] = mode === "compare" ? ["now", "plan"] : [mode];
+  const daily = mode === "now" || mode === "compare";
+  const day = state.day, startTime = daily ? state.time : 0;
+  const maxTicks = daily ? Math.round((DAY_SECONDS - startTime) / STEP_DT_MAX) : Infinity;
   let disposed = false, frame: number | null = null;
   let sims: Sim[] = [], previous: number | null = null, drawn = 0, reported = 0;
   let monitors: TrafficMonitor[] = [];
@@ -75,37 +80,65 @@ export function startReplay(scen: string, mode: CaseId | "compare") {
   let carry = 0, ticks = 0;
   setTraffic({ live: null, preview: {}, replayError: "" });
 
-  function publish(stats: boolean) {
+  // Match by vehicle identity. Cars can enter and leave between physics steps,
+  // so the same array index need not refer to the same car in the next frame.
+  const previousPose = new Map<Car, Pose>();
+  const currentIndex = ids.indexOf("now");
+  let latest: Pose[] | undefined;
+  function publish(stats: boolean, fraction = 1) {
     const sides: ByCase<TrafficStats> = {};
     sims.forEach((sim, i) => {
       const id = ids[i];
-      const points = sim.poses();
+      const points = id === "now" && latest ? latest.map((p, j) => {
+        const old = previousPose.get(sim.cars[j]);
+        if (!old || fraction >= 1) return p;
+        const ux = old.ux + fraction * (p.ux - old.ux), uy = old.uy + fraction * (p.uy - old.uy);
+        const norm = Math.hypot(ux, uy);
+        return { ...p, x: old.x + fraction * (p.x - old.x), y: old.y + fraction * (p.y - old.y),
+          ux: norm > .01 ? ux / norm : p.ux, uy: norm > .01 ? uy / norm : p.uy };
+      }) : sim.poses();
       poses[id] = points;
       drawings[id].forEach(draw => draw(points));
       if (stats) sides[id] = monitors[i].snapshot(sim.cars);
     });
-    if (stats) setTraffic({ live: { t: ticks * STEP_DT_MAX, sides } });
+    if (stats) setTraffic({ live: { t: startTime + ticks * STEP_DT_MAX, sides } });
   }
 
   function tick(now: number) {
     if (disposed) return;
     if (!state.playing) {
       previous = null;
+      latest = undefined;
+      previousPose.clear();
       publish(true);
       frame = null;
       return;
     }
     carry += Math.min(0.2, (now - (previous ?? now)) / 1000) * state.speed;
     previous = now;
-    const steps = Math.floor((carry + 1e-9) / STEP_DT_MAX);
+    const steps = Math.min(maxTicks - ticks, Math.floor((carry + 1e-9) / STEP_DT_MAX));
     if (steps) {
-      for (let step = 0; step < steps; step++) advance(STEP_DT_MAX);
+      for (let step = 1; step < steps; step++) advance(STEP_DT_MAX);
+      const current = sims[currentIndex];
+      if (current) {
+        const from = steps === 1 && latest ? latest : current.poses();
+        previousPose.clear();
+        current.cars.forEach((car, i) => previousPose.set(car, from[i]));
+      }
+      advance(STEP_DT_MAX);
+      latest = current?.poses();
       carry -= steps * STEP_DT_MAX;
       ticks += steps;
     }
-    if (steps && now - drawn >= 85) {
+    if (ticks >= maxTicks) {
+      setTraffic({ playing: false });
+      publish(true);
+      frame = null;
+      return;
+    }
+    if ((steps || latest) && now - drawn >= (latest ? 1000 / 45 : 85)) {
       const stats = now - reported >= 400;
-      publish(stats);
+      publish(stats, Math.max(0, carry / STEP_DT_MAX));
       if (stats) reported = now;
       drawn = now;
     }
@@ -119,8 +152,10 @@ export function startReplay(scen: string, mode: CaseId | "compare") {
     if (disposed) return;
     monitors = sims.map(sim => makeTrafficMonitor(sim.net));
     // Бэлтгэл үеийг хэсэгчлэн гүйцэтгэж газрын зургийн удирдлагыг чөлөөтэй үлдээнэ.
+    const warmup = 300;
+    if (daily) sims.forEach(sim => sim.setDay(day, startTime - warmup));
     let start = performance.now();
-    for (let second = 0; second < 300; second++) {
+    for (let second = 0; second < warmup; second++) {
       advance(1);
       if (performance.now() - start > 12) {
         await new Promise(resolve => setTimeout(resolve, 0));

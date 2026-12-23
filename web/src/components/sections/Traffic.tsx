@@ -1,26 +1,110 @@
 "use client";
-// Үр өгөөж → Замын хөдөлгөөн: Сэлбэ төслийн микросимуляцийн хөдөлгүүрээр оргил цагийн гурван тохиолдлыг харьцуулна.
-import { useEffect, useState } from "react";
-import { setBenefitCompare, useBenefitCompare } from "@/lib/benefit";
+// Үр өгөөж → Замын хөдөлгөөн. Сэлбийн хөдөлгүүрээр одоогийн болон төлөвлөсөн замыг харьцуулна.
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useApp } from "@/lib/store";
 import { P } from "@/lib/config";
 import { nf, pct } from "@/lib/format";
 import { PLAN_NAMES } from "@/lib/plans";
 import { CASES, CLS, IDLE_COLOR, SPEED_COLOR, trafficKey, type CaseId, type Result } from "@/lib/traffic/sim";
 import { FAST_KMH, SLOW_KMH } from "@/lib/traffic/trafficSnapshot";
+import { DAY_PEAK_FACTOR, DAY_PEAKS, DAY_SECONDS, dayFactor, type TrafficDay } from "@/lib/traffic/diurnal";
 import { APPROACH_M, QUEUE_RULES } from "@/lib/traffic/junctionStats";
 import type { TrafficStats } from "@/lib/traffic/trafficMonitor";
-import { CAR_COLORS, runTraffic, setTraffic, startReplay, useTraffic } from "@/lib/trafficStore";
-import { Flag, Kpi, Section, tip } from "../ui";
+import { CAR_COLORS, runTraffic, setTraffic, startReplay, useTraffic, type TrafficState } from "@/lib/trafficStore";
+import { Section, tip } from "../ui";
 import s from "./Traffic.module.css";
 
 export const SPEED_LEG = [{ c: SPEED_COLOR[0], l: "Удаан (хязгаарын < 40%)" }, { c: SPEED_COLOR[1], l: "Дунд (40–70%)" }, { c: SPEED_COLOR[2], l: "Чөлөөтэй (≥ 70%)" }, { c: IDLE_COLOR, l: "Машин бараг яваагүй" }];
 const T = P.traffic;
 const maxKmh = Math.max(...CLS.map(c => c.kmh));
-const labels = { now: "Бодит зам", plan: "Төлөвлөгөө", dense: "Нягтруулсан" };
 const bands = ["Зогссон (<1)", `1–<${SLOW_KMH}`, `${SLOW_KMH}–<${FAST_KMH}`, `≥${FAST_KMH}`];
 export const CAR_LEG = bands.map((l, i) => ({ c: CAR_COLORS[i], l: l + " км/ц" }));
-const clock = (t: number) => [Math.floor(t / 60), Math.floor(t % 60)].map(n => String(n).padStart(2, "0")).join(":");
+const pad = (n: number) => String(Math.floor(n)).padStart(2, "0");
+const clock = (t: number) => pad(t / 60) + ":" + pad(t % 60);
+const timeOfDay = (t: number) => pad(t / 3600) + ":" + clock(t % 3600);
+const hours = [0, 6, 12, 18, 24];
+const curveY = (day: TrafficDay, t: number) => 44 - 40 * dayFactor(day, t) / DAY_PEAK_FACTOR[day];
+
+function Playback({ st, daily, restart }: { st: TrafficState; daily: boolean; restart: () => void }) {
+  const { day = "work", speed, playing, live } = st;
+  const id = useId();
+  const [draft, setDraft] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const t = draft ?? live?.t ?? st.time ?? 0;
+  const atEnd = daily && t >= DAY_SECONDS;
+  const time = timeOfDay(t);
+  const x = t / DAY_SECONDS * 288;
+  const curve = useMemo(() => daily ? Array.from({ length: 289 }, (_, i) =>
+    (i ? "L" : "M") + i + " " + curveY(day, i * 300).toFixed(2)).join("") : "", [daily, day]);
+
+  // Preview a drag locally. Only rebuild the network once the user releases.
+  function seek(seconds: number, play = playing) {
+    setDraft(null);
+    if (seconds === st.time) restart();
+    setTraffic({ time: seconds, playing: play && seconds < DAY_SECONDS });
+  }
+  const play = <button className={s.play} disabled={!live} aria-pressed={playing}
+    onClick={() => atEnd ? seek(0, true) : setTraffic({ playing: !playing })}>
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d={playing ? "M3 2h4v12H3zm6 0h4v12H9z" : "M4 2l10 6-10 6Z"} /></svg>
+    {playing ? "Түр зогсоох" : atEnd ? "Дахин тоглуулах" : "Тоглуулах"}
+  </button>;
+  const reset = <button className={s.reset} disabled={!live && !st.replayError} title="Эхнээс нь" aria-label="Эхнээс нь"
+    onClick={() => { if (daily) seek(0, false); else { setTraffic({ playing: false }); restart(); } }}>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4v5h5M3 9a7 7 0 1 1 1 5" /></svg>
+  </button>;
+  const speeds = <div className={s.speeds} role="group" aria-label="Тоглуулах хурд">
+    {(daily || speed === 60 ? [1, 5, 20, 60] : [1, 5, 20]).map(n =>
+      <button key={n} aria-pressed={speed === n} onClick={() => setTraffic({ speed: n })}>×{n}</button>)}
+  </div>;
+  if (!daily) return <div className={s.controls}>
+    {play}{reset}
+    <span className="num" aria-label="Симуляцийн хугацаа">{live ? clock(live.t) : "– – : – –"}</span>
+    {speeds}
+  </div>;
+
+  const demand = "Ажлын өдрийн оргилтой харьцуулсан эрэлт " + pct(100 * dayFactor(day, t), 1);
+  return <div className={`${s.card} ${s.controls} ${s.daily}`}>
+    <div className={s.days} role="group" aria-label="Өдрийн төрөл">
+      {(["work", "rest"] as const).map(d => <button key={d} aria-pressed={day === d}
+        onClick={() => { if (day !== d) setTraffic({ day: d, time: Math.floor(t) }); }}>
+        {d === "work" ? "Ажлын өдөр" : "Амралтын өдөр"}
+      </button>)}
+    </div>
+    <div className={s.clockRow}>
+      <span className={s.clock} aria-label="Симуляцийн хугацаа">{time.slice(0, 5)}<small>{time.slice(5)}</small></span>
+      {play}{reset}
+    </div>
+    <div className={s.timeline} title={demand}>
+      <svg viewBox="0 0 288 46" preserveAspectRatio="none" role="img" aria-label={demand}>
+        <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity=".29" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity=".03" />
+        </linearGradient></defs>
+        {hours.map(hour => <line key={hour} x1={hour * 12} x2={hour * 12} y1="0" y2="46" stroke="var(--line)" />)}
+        <path d={curve + "V46H0Z"} fill={`url(#${id})`} />
+        <path d={curve} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <line x1={x} x2={x} y1="0" y2="46" stroke="var(--ink-2)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+        <path d={`M${x} ${curveY(day, t)}h0`} strokeLinecap="round" stroke="currentColor" strokeWidth="6" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className={s.track}><i style={{ width: t / DAY_SECONDS * 100 + "%" }} /></div>
+      <input type="range" min={0} max={DAY_SECONDS} step={60} value={t}
+        aria-label="Хөдөлгөөний цаг сонгох" aria-valuetext={time}
+        onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); }}
+        onChange={e => dragging.current ? setDraft(e.currentTarget.valueAsNumber) : seek(e.currentTarget.valueAsNumber)}
+        onPointerUp={e => { dragging.current = false; seek(e.currentTarget.valueAsNumber); }}
+        onPointerCancel={() => { dragging.current = false; setDraft(null); }} />
+    </div>
+    <div className={s.ticks} aria-hidden="true">{hours.map(hour => <span key={hour}>{pad(hour)}</span>)}</div>
+    <div className={s.shortcuts}>
+      <div className={s.speeds} role="group" aria-label="Оргил цаг">
+        <span>Оргил</span>
+        {DAY_PEAKS[day].map(p => <button key={p} title="Оргил цаг руу шилжих"
+          aria-pressed={Math.floor(t / 60) === p / 60} onClick={() => seek(p)}>{timeOfDay(p).slice(0, 5)}</button>)}
+      </div>
+      {speeds}
+    </div>
+  </div>;
+}
 
 function SpeedGauge({ kmh }: { kmh: number }) {
   const fraction = Math.min(1, Math.max(0, kmh / maxKmh));
@@ -62,7 +146,15 @@ function Speeds({ id, label, stats }: { id: CaseId; label: string; stats: Traffi
         </table>
       </div>
       <dl className={s.totals}>
-        <div><dt>Нийт машин</dt><dd>{nf(cars)}</dd></div>
+        <div><dt>Нийт машин</dt><dd>{nf(cars)}
+          {id === "now" && <small className={s.busCount} {...tip("Нийт машинд багтсан автобус")}>
+            <svg viewBox="0 0 24 9" aria-hidden="true">
+              <rect x=".5" y=".5" width="23" height="8" rx="2" fill="currentColor" />
+              <path d="M3 2v5m5-5v5m5-5v5m6-5v5" stroke="var(--surface-2)" strokeWidth="2" />
+            </svg>
+            {nf(stats.buses)} автобус
+          </small>}
+        </dd></div>
         <div><dt>Хөдөлгөөнтэй</dt><dd>{pct(100 * (cars - speedBins[0]) / cars, 1)}</dd></div>
         <div><dt>Зогссон</dt><dd>{pct(100 * speedBins[0] / cars, 1)}</dd></div>
       </dl>
@@ -90,67 +182,43 @@ function Movement({ id, label, stats }: { id: CaseId; label: string; stats: Traf
 }
 
 export default function Traffic() {
-  const { scen } = useApp();
+  const { scen, benefitCompare: compare } = useApp();
   const st = useTraffic(), key = trafficKey(scen);
-  const compare = useBenefitCompare();
   const mode = compare ? "compare" : st.view;
   const [restart, setRestart] = useState(0);
   useEffect(() => runTraffic(key), [key]);
-  useEffect(() => {
-    setTraffic({ playing: compare && !window.matchMedia("(prefers-reduced-motion: reduce)").matches });
-    return () => setTraffic({ playing: false });
-  }, [compare]);
-  useEffect(() => startReplay(key, mode), [key, mode, restart]);
+  useEffect(() => () => setTraffic({ playing: false }), [mode]);
+  useEffect(() => startReplay(key, mode), [key, mode, restart, st.day, st.time]);
+  const daily = mode === "now" || mode === "compare";
   const sides: CaseId[] = compare ? ["now", "plan"] : [st.view];
+  const labelFor = (id: CaseId) => id === "now" ? "Одоо · UBHub" : PLAN_NAMES[scen.id];
   const live = st.scen === key ? st.live : null;
-  const R = st.results, plan = R.plan, dense = R.dense, now = R.now;
-  const changes = plan && dense ? [plan.kmh - dense.kmh, dense.stopped - plan.stopped, plan.tripsH - dense.tripsH,
-    ...(dense.tripMin != null && plan.tripMin != null ? [dense.tripMin - plan.tripMin] : [])] : [];
-  const improves = changes.length === 4 && changes.every(d => d > 0);
-  const worsens = changes.length === 4 && changes.every(d => d < 0);
+  const busy = CASES.find(c => c.id === st.busy);
   const row = (label: string, f: (r: Result) => string, hint?: string) => (
-    <tr><td {...(hint ? tip(hint) : {})}>{label}</td>{CASES.map((c) => <td key={c.id} className="r num">{R[c.id] ? f(R[c.id]!) : st.busy === c.id ? `${Math.round(st.prog * 100)}%` : "…"}</td>)}</tr>);
+    <tr><td {...(hint ? tip(hint) : {})}>{label}</td>{CASES.map(({ id }) => {
+      const result = st.results[id];
+      return <td key={id} className="r num">{result ? f(result) : st.err ? "—" : "…"}</td>;
+    })}</tr>);
   return (
-    <Section title="Өглөөний оргил цаг" right={
-      <button className={s.compare} aria-pressed={compare} onClick={() => setBenefitCompare(!compare)}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2" /><path d="M10 1v18" /></svg>
-        Харьцуулах
-      </button>}>
-      <div className={s.context}><span>Хөдөлгөөний загвар</span><Flag f="ТААМАГЛАЛ" /></div>
+    <Section title={daily ? "24 цагийн хөдөлгөөн" : "Өглөөний оргил цаг"}>
       {!compare && <div className="trafBar">
         <div className="segTabs" role="group" aria-label="Газрын зурагт харуулах тохиолдол">{CASES.map((c) => (
           <button key={c.id} className={st.view === c.id ? "on" : ""} aria-pressed={st.view === c.id}
             onClick={() => setTraffic({ view: c.id })} {...tip(c.note)}>{c.label}</button>))}</div>
       </div>}
-      <div className={s.controls}>
-        <button className={s.play} disabled={!live} aria-pressed={st.playing} onClick={() => setTraffic({ playing: !st.playing })}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d={st.playing ? "M3 2h4v12H3zm6 0h4v12H9z" : "M4 2l10 6-10 6Z"} /></svg>
-          {st.playing ? "Түр зогсоох" : "Тоглуулах"}
-        </button>
-        <button className={s.reset} disabled={!live && !st.replayError} title="Эхнээс нь" aria-label="Эхнээс нь"
-          onClick={() => { setTraffic({ playing: false }); setRestart(n => n + 1); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4v5h5M3 9a7 7 0 1 1 1 5" /></svg>
-        </button>
-        <span className="num" aria-label="Симуляцийн хугацаа">{live ? clock(live.t) : "– – : – –"}</span>
-        <div className={s.speeds} role="group" aria-label="Тоглуулах хурд">{[1, 5, 20].map(speed =>
-          <button key={speed} aria-pressed={st.speed === speed} onClick={() => setTraffic({ speed })}>×{speed}</button>)}</div>
-      </div>
+      <Playback st={st} daily={daily} restart={() => setRestart(n => n + 1)} />
       {st.replayError ? <p className="statusErr" role="alert">{st.replayError}</p>
         : !live ? <div className="muted" role="status">Хөдөлгөөнийг бэлтгэж байна…</div>
         : sides.map(id => live.sides[id] && <Speeds key={id} id={id}
-          label={id === "plan" ? PLAN_NAMES[scen.id] : labels[id]} stats={live.sides[id]} />)}
+          label={labelFor(id)} stats={live.sides[id]} />)}
       {st.err && st.err !== st.replayError && <p className="statusErr" role="alert">{st.err}</p>}
       {live && sides.map(id => live.sides[id] && <Movement key={id} id={id}
-        label={id === "plan" ? PLAN_NAMES[scen.id] : labels[id]} stats={live.sides[id]} />)}
+        label={labelFor(id)} stats={live.sides[id]} />)}
       <details className={s.details} key={compare ? "pair" : "single"} open={!compare}>
-      <summary>Гурван хувилбар · Дундаж үзүүлэлт
-        {st.busy && <span className="muted">{labels[st.busy]} {pct(100 * st.prog)}</span>}
+      <summary>{daily ? "Өглөөний оргил цагийн дундаж" : "Дундаж үзүүлэлт"}
+        {busy && <span className="muted">{busy.label} · {pct(100 * st.prog)}</span>}
       </summary>
-      {plan && dense && now && <div className="kpis two">
-        <Kpi label="Гудамж шинэчлэхгүй бол" value={nf(dense.kmh, 0)} unit="км/ц" sub={`гарах хүртэл ${nf(dense.tripMin, 1)} мин · зогссон ${nf(dense.stopped, 0)}%`} tone={dense.kmh < now.kmh * 0.8 ? "bad" : undefined} />
-        <Kpi label="Төлөвлөсөн гудамжтай" value={nf(plan.kmh, 0)} unit="км/ц" sub={`гарах хүртэл ${nf(plan.tripMin, 1)} мин · зогссон ${nf(plan.stopped, 0)}%`} tone={improves ? "good" : worsens ? "bad" : "warn"} />
-      </div>}
-      <table className="tbl trafTbl"><thead><tr><th />{CASES.map((c) => <th key={c.id} className="r">{c.label}</th>)}</tr></thead><tbody>
+      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th>{CASES.map((c) => <th key={c.id} className="r">{c.label}</th>)}</tr></thead><tbody>
         {row("Өрх", (r) => nf(r.hh))}
         {row("Гэрээс гарах машин/цаг", (r) => nf(r.genH), `Өрх × ${T.carsPerHh} машин × оргил цагт гарах ${Math.round(T.peakShare * 100)}%`)}
         {row("Замын урт, км", (r) => nf(r.km, 1))}

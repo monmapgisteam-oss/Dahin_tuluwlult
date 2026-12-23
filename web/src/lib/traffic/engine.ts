@@ -204,7 +204,7 @@ export const edgeLanes = (e: NetEdge | undefined): number =>
   Math.max(1, Math.min(LANE_SLOTS, Math.round(e?.lanes ?? 1)));
 /** HET2-ийн хоёр урсгал нэг тэнхлэгтэй. Бодит ба төлөвлөгөөний замд урсгал бүр өөрийн шугамтай. */
 const sharedAxis = (net: Network, e: NetEdge): boolean =>
-  !net.directed && !e.oneway && e.lanes != null;
+  !net.directed && (!e.oneway || !!net.noUTurns) && e.lanes != null;
 /** Зангилаа `node`-оос ирмэг `ei` рүү ОРЖ болох уу — чиглэлтэй сүлжээ эсвэл нэг урсгалтай ирмэг бол зөвхөн `a`-аас. */
 export function canEnter(net: Network, ei: number, node: number, from?: number): boolean {
   const e = net.edges[ei];
@@ -226,6 +226,8 @@ export const subKey = (edge: number, dir: 1 | -1, ln = 0): number =>
 const keyFwd = (key: number): boolean => Math.floor(key / LANE_SLOTS) % 2 === 0;
 
 export type Network = {
+  /** Урьдчилж гарц сонгосон одоогийн сүлжээнд түгжрэлээс болж буцаж эргэхгүй. */
+  noUTurns?: boolean;
   /** Дахин төлөвлөлт төсөлд нэмсэн: орц/гарцын зангилаанууд (заавал биш) — байвал захын мухрын дүрмийг орлоно. */
   portalSet?: Set<number>;
   /** Автобусны маршрутын бүх хэрчим, уулзварын богино холбоосуудыг оруулна. */
@@ -1148,6 +1150,8 @@ export function outHeading(edge: NetEdge, node: number): Pt {
 /* ══════════════════ Машин агент ══════════════════ */
 
 export type Car = {
+  /** Сонгосон маршрут. Ирмэг тус бүрт дараагийн замыг нэг удаа тогтооно. */
+  route?: ReadonlyMap<number, number>;
   /** Одоо явж буй ирмэгийн индекс */
   e: number;
   /** Ирмэг дээрх зай (проекцын нэгж; метр = s / `unitsPerMeter`), чиглэлээс үл хамааран 0..length */
@@ -1301,9 +1305,9 @@ export const busAllows = (net: Network, edge: number): boolean =>
 
 const passengerTypes = VEHICLE_TYPES.flatMap((t, i) => t.key === 'car' ? [i] : []);
 
-function spawnType(net: Network, edge: number, rnd: () => number): number {
+function spawnType(net: Network, edge: number, rnd: () => number, allowBus = true): number {
   const vt = pickVehicleType(rnd);
-  if (VEHICLE_TYPES[vt].key !== 'bus' || (busAllows(net, edge) && busFits(net, edge))) return vt;
+  if (VEHICLE_TYPES[vt].key !== 'bus' || (allowBus && busAllows(net, edge) && busFits(net, edge))) return vt;
   return passengerTypes[Math.floor(rnd() * passengerTypes.length) % passengerTypes.length];
 }
 
@@ -1635,6 +1639,7 @@ export function stepCars(
   const route = net.busEdges;
   const routedBus = (c: Car) => route !== undefined && isBus(c);
   const chooseExit = (c: Car, node: number, travel: Pt) => {
+    if (c.route) return c.route.get(c.e) ?? null;
     const edge = net.edges[c.e];
     const bus = isBus(c);
     // Түгжрэл, тооллогын эргэлт, бүсээс гарах хүсэлт маршрутыг өөрчлөхгүй.
@@ -1816,7 +1821,7 @@ export function stepCars(
     const intent = c.approach;
     intent.age += dt;
     // Уулзвар дотор шинэ салаа сонговол дүүрсэн чиглэлд орохгүй.
-    if (inside && !routedBus(c) && !availableExit(c, intent.to)) {
+    if (inside && !c.route && !routedBus(c) && !availableExit(c, intent.to)) {
       const open = net.nodes[nA].out.find(ei => canEnter(net, ei, nA, c.e) && availableExit(c, ei));
       if (open != null) intent.to = open;
     }
@@ -1968,6 +1973,7 @@ export function stepCars(
       let anyCand = false;
       for (const ei of outs) {
         if (ei === c.e) continue;
+        if (c.route && c.route.get(c.e) !== ei) continue;
         if (route && isBus(c) && !route.has(ei)) continue;
         if (net.directed && c.approach && c.approach.to !== ei) continue;
         if (!canEnter(net, ei, endNode, c.e)) continue;
@@ -1998,7 +2004,7 @@ export function stepCars(
     /* ── ТЭВЧЭЭР ДУУССАН: ирмэгийн үзүүрт удаан гацсан машин БУЦАЖ ЭРГЭНЭ ── */
     {
       const roomEndM = (c.dir === 1 ? net.edges[c.e].length - c.s : c.s) / upm;
-      if (!net.directed && !routedBus(c) && !net.edges[c.e].oneway && !redAhead && !yielding && leadIdx[i] === -1 && !c.approach
+      if (!net.noUTurns && !net.directed && !routedBus(c) && !net.edges[c.e].oneway && !redAhead && !yielding && leadIdx[i] === -1 && !c.approach
         && (c.wait ?? 0) > PATIENCE_S && roomEndM < TURN_BACK_M) {
         const uCap = uTurn(c, i);
         if (uCap != null) { c.wait = 0; continue; } // эргэлээ — энэ фреймд зогсоно
@@ -2101,6 +2107,7 @@ export function stepCars(
         }
         // HET2-ийн далд үзүүрт эсрэг эгнээ сулартал хүлээгээд буцаж орно.
         // Бусад чиглэлгүй мухарт ердийн U-эргэлт хэвээр.
+        if (net.noUTurns) { c.v = 0; break; }
         const uCap = uTurn(c, i);
         if (uCap == null) break;
         move = Math.min(move, uCap);
@@ -2232,10 +2239,10 @@ export function pickEdge(tbl: SpawnTable, rnd: () => number = Math.random): numb
 }
 
 /** Шинэ машин — санамсаргүй ирмэг, байрлал, чиглэл, ТӨРӨЛ (хурд/урт төрлөөс). */
-export function spawnCar(net: Network, tbl: SpawnTable, rnd: () => number = Math.random): Car | null {
+export function spawnCar(net: Network, tbl: SpawnTable, rnd: () => number = Math.random, allowBus = true): Car | null {
   const e = pickEdge(tbl, rnd);
   if (e < 0) return null;
-  const vt = spawnType(net, e, rnd);
+  const vt = spawnType(net, e, rnd, allowBus);
   const t = VEHICLE_TYPES[vt];
   const vmax = t.vRange[0] + rnd() * (t.vRange[1] - t.vRange[0]);
   const dir: 1 | -1 = net.directed || net.edges[e].oneway ? 1 : rnd() < 0.5 ? 1 : -1;
@@ -2370,13 +2377,13 @@ export function exitDistances(net: Network): Float64Array {
  * Машиныг ХИЛИЙН ОРЦООР оруулна — мухрын үзүүрт, сүлжээ рүү чиглэсэн.
  * Төрөл/хурд/өнгө `spawnCar`-тай ижил дүрмээр; автобус богино орцоор орохгүй.
  */
-export function spawnCarAt(net: Network, entry: BoundaryEntry, rnd: () => number = Math.random): Car {
-  const vt = spawnType(net, entry.e, rnd);
+export function spawnCarAt(net: Network, entry: BoundaryEntry, rnd: () => number = Math.random, kind?: 'car' | 'bus'): Car {
+  const vt = kind === 'bus' ? VEHICLE_TYPES.findIndex(t => t.key === 'bus') : spawnType(net, entry.e, rnd, kind !== 'car');
   const t = VEHICLE_TYPES[vt];
   const vmax = t.vRange[0] + rnd() * (t.vRange[1] - t.vRange[0]);
   const upm = net.unitsPerMeter || 1;
   // Үзүүрээс машины хагас уртын зайд — бие нь сүлжээн дотор багтана
-  const inset = Math.min((t.len / 2 + 0.5) * upm, net.edges[entry.e].length / 2);
+  const inset = Math.min((t.len / 2 + (kind ? MIN_GAP_M : 0.5)) * upm, net.edges[entry.e].length / 2);
   const s0 = entry.dir === 1 ? inset : net.edges[entry.e].length - inset;
   return { ...entry, s: s0, v: vmax * 0.6, vmax, tint: rnd(), vt, len: t.len };
 }

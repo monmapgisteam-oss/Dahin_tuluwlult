@@ -107,7 +107,7 @@
 
 .reports .access td { padding-block: 8px; }
 .access small { font-size: 10.5px; margin-left: 3px; color: var(--ink-3); white-space: nowrap; }
-.access td:nth-child(3) { width: 22%; }
+.access td:nth-child(2) { width: 34%; }
 .coverage { margin-top: 3px; height: 4px; border-radius: 3px; background: var(--track); }
 .coverage span { display: block; height: 100%; border-radius: inherit; background: var(--ui-ink); }
 .social, .settings {

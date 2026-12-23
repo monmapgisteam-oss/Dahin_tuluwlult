@@ -117,18 +117,18 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
   const hh = (people: number) => nf(people / P.pop.hhSize);
   const distance = (m: number | null) => m == null ? "—" : nf(m) + " м";
   const targets = selected == null && visibleRows.length > 1 ? access.filter(a => a.gaps.length > 0) : [];
-  return <Section title="Явган хүртээмж" right={<span className="muted">{hh(pop)} өрх</span>}>
+  const radius = access.every(a => a.radius === access[0]?.radius) ? `${access[0]?.radius} м` : "явган";
+  return <Section title={`Явган хүртээмж · ${radius}`} right={<span className="muted">{hh(pop)} өрх</span>}>
     {!pop ? <span className="muted">Сонгосон хүрээнд сууцны бүртгэл алга.</span> : <>
       <table className={`tbl pick ${styles.access}`}>
-        <thead><tr><th>Үйлчилгээ</th><th className="r">Дундаж</th><th className="r">Хамралт</th><th className="r" title="Хамрах зайнаас хол байгаа өрх">Хол байгаа өрх</th></tr></thead>
+        <thead><tr><th>Үйлчилгээ</th><th className="r">Алхаж хүрдэг</th><th className="r">Хүрдэггүй, өрх</th></tr></thead>
         <tbody>{access.map(a => {
           const toggle = () => setMetric(metric === a.id ? (a.id === "bus" ? "cat:logistic" : "cat:social") : a.id);
           return <tr key={a.id} className={metric === a.id ? "on" : ""} onClick={toggle} tabIndex={0}
             onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
-            {...tip(<><b>{label(a.id)} · {a.radius} м</b><br />Хүрэх зайд {hh(a.near)} өрх · {nf(a.near)} хүн<br />Үүнээс хол {hh(a.outside)} өрх · {nf(a.outside)} хүн<br />Зайг ойролцоолсон {hh(a.estimated)} өрх<br />Зай тодорхойгүй {hh(a.missing)} өрх</>)}>
-            <td>{label(a.id)} <small>{a.radius} м</small></td>
-            <td className="r num">{distance(a.mean)}</td>
-            <td className="r num"><b>{pct(a.coverage, 1)}</b>
+            {...tip(<><b>{label(a.id)} · {a.radius} м</b><br />Дундаж зай {distance(a.mean)}<br />Хүрэх зайд {hh(a.near)} өрх · {nf(a.near)} хүн<br />Үүнээс хол {hh(a.outside)} өрх · {nf(a.outside)} хүн<br />Зайг ойролцоолсон {hh(a.estimated)} өрх<br />Зай тодорхойгүй {hh(a.missing)} өрх</>)}>
+            <td>{label(a.id)}{radius === "явган" && <small>{a.radius} м</small>}</td>
+            <td className="r num"><b>{pct(a.coverage, 0)}</b>
               {a.coverage != null && <div className={styles.coverage}><span style={{ width: `${a.coverage}%` }} /></div>}</td>
             <td className="r num">{a.known ? hh(a.outside) : "—"}</td>
           </tr>;
@@ -136,11 +136,11 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
       </table>
       {social && social.known > 0 && <div className={styles.social}>
         <span>Цэцэрлэг, сургууль, {pubOnly ? "өрхийн ЭМТ" : "эмнэлэг"}</span>
-        <div>Гурвууланд ойр <b>{hh(social.all)} өрх</b></div>
-        <div>Гурвуулангаас хол <b>{hh(social.none)} өрх</b></div>
+        <div>Гурвууланд хүрдэг <b>{hh(social.all)} өрх</b></div>
+        <div>Аль нэгэнд ч хүрдэггүй <b>{hh(social.none)} өрх</b></div>
       </div>}
       <div className={styles.folds}>
-        <details><summary>Явган зайны тохиргоо</summary>
+        <details><summary>Зай өөрчлөх (300–1000 м)</summary>
           <div className={styles.settings}>
             {access.map(a => <label key={a.id}>{IND[a.id].short}
               <select value={a.radius} onChange={e => setRadius(a.id, +e.target.value)}>
@@ -152,7 +152,7 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
             </label>}
           </div>
         </details>
-        {targets.length > 0 && <details><summary>Хамрагдаагүй өрх хамгийн олонтой хэсэг</summary>
+        {targets.length > 0 && <details><summary>Хамгийн их дутагдалтай хэсэг</summary>
           <table className="tbl">
             <thead><tr><th>Үйлчилгээ</th><th className="r">Хэсэг</th><th className="r" title="Хамрах зайнаас хол байгаа өрх">Хол байгаа өрх</th></tr></thead>
             <tbody>{targets.map(a => {
@@ -164,16 +164,8 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
             })}</tbody>
           </table>
         </details>}
-        <details><summary>Явган зай · 50% ба 90%</summary>
-          <table className="tbl">
-            <thead><tr><th>Үйлчилгээ</th><th className="r">50%</th><th className="r">90%</th><th className="r">Тоймлосон, өрх</th></tr></thead>
-            <tbody>{access.map(a => <tr key={a.id}><td>{label(a.id)}</td>
-              <td className="r num">{distance(a.median)}</td><td className="r num">{distance(a.p90)}</td>
-              <td className="r num">{hh(a.estimated)}</td></tr>)}</tbody>
-          </table>
-        </details>
         {access.some(a => a.id === "school") && <details>
-          <summary>Суудал, орны тооцоот хэрэгцээ</summary>
+          <summary>Шаардлагатай суудал, ор</summary>
           <table className="tbl">
             <thead><tr><th>Үйлчилгээ</th><th className="r">1,000 хүнд</th><th className="r">Нийт хэрэгцээ</th></tr></thead>
             <tbody>{[

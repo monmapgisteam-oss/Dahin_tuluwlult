@@ -2,15 +2,17 @@ import FeatureLayer from "@arcgis/core/layers/FeatureLayer";
 import Extent from "@arcgis/core/geometry/Extent";
 import { execute as clip } from "@arcgis/core/geometry/operators/clipOperator";
 
-const service = "https://arcgis.ubhub.mn/arcgis/rest/services/Hosted/Road_all_VT/FeatureServer";
+import ubhub from "@/config/ubhub.json";
+
+const { service } = ubhub;
 // Fixed footprint of the 839 × 486 reference, registered to the project
 // outline. A viewport filter alone would leave long crossing roads uncut.
 const frame = new Extent({
-  xmin: 11903522, ymin: 6093792, xmax: 11907773, ymax: 6096250,
+  ...ubhub.frame,
   spatialReference: { wkid: 3857 },
 });
 
-export function roadLayer(id: string, index: 0 | 1 | 2, minScale = 0) {
+export function roadLayer(id: string, index: 0 | 1 | 2, minScale = 0, onPopulated?: () => void) {
   const local = new FeatureLayer({
     id, minScale, visible: false, popupEnabled: false, source: [],
     geometryType: "polygon", spatialReference: frame.spatialReference,
@@ -44,7 +46,10 @@ export function roadLayer(id: string, index: 0 | 1 | 2, minScale = 0) {
     });
     if (remote.renderer) local.renderer = remote.renderer.clone();
     // Only the in-memory layer receives the clipped polygons. UBHub is read-only.
-    if (features.length) await local.applyEdits({ addFeatures: features });
+    if (features.length) {
+      const result = await local.applyEdits({ addFeatures: features });
+      if (!options.signal.aborted && result.addFeatureResults.some(r => !r.error)) onPopulated?.();
+    }
   };
   read().catch(error => {
     if (!options.signal.aborted) console.warn("[UBHub]", id, error);

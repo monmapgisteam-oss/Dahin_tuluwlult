@@ -1,12 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useApp, metricScore, weightedScore } from "@/lib/store";
-import { useSuitState } from "@/lib/suitStore";
 import { baseline } from "@/lib/baseline";
 import { CATS, IND, CURRENT_LEVELS, UTYPE, P, type Cat, type Indicator } from "@/lib/config";
 import { levelOf, normFor, normText, passes, currentGrade, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
-import { Flag, Pass, Section, Stack, tip, Links, Tabs } from "../ui";
+import { Flag, Pass, Section, Stack, tip, Tabs } from "../ui";
 import { useCurrentBy } from "@/lib/zoneStore";
 import CurrentZones from "./CurrentZones";
 import { BaselineScope, BaselineTraffic, UrbanBasis, WalkingAccess } from "./CurrentDetails";
@@ -62,8 +61,7 @@ function SectionRanking() {
 }
 
 export default function Current() {
-  const { data, rows, visibleRows, filters, toggleFilter, overall, inds, dn, metric, setMetric, selected, setSelected, pubOnly, go } = useApp();
-  const [, setSuit] = useSuitState();
+  const { data, rows, visibleRows, filters, toggleFilter, overall, inds, dn, metric, setMetric, selected, setSelected, pubOnly } = useApp();
   const [by, setBy] = useCurrentBy();
   const tab = (metric === "score" ? "score" : metric.startsWith("cat:") ? metric.slice(4) : inds.find((i) => i.id === metric)?.cat ?? "score") as "score" | Cat;
   const sel = visibleRows.find((r) => r.blk === selected);
@@ -128,8 +126,8 @@ export default function Current() {
                       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
                       {...tip(<><b>{meta.name}</b><br />{meta.norm}{!ind.ref && <><br />Жин · {ind.weight}</>}
                         {grouped.length > 0 && <><br />{grouped.length} хэсгээс {passed} нь хангасан</>}
-                        {meta.flag && <><br /><Flag f={meta.flag} /></>}</>)}>
-                      <td>{meta.short}{meta.flag && <span className={styles.flag} aria-label={meta.flag} role="img">{meta.flag === "ШАЛГАХ" ? "?" : "≈"}</span>}</td>
+                        {meta.flag === "ШАЛГАХ" && <><br /><Flag f={meta.flag} /></>}</>)}>
+                      <td>{meta.short}{meta.flag === "ШАЛГАХ" && <span className={styles.flag} aria-label={meta.flag} role="img">?</span>}</td>
                       <td className="r val"><b>{nf(v, ind.radius ? 1 : ind.decimals)}</b>{v != null && meta.unit && <small>{meta.unit}</small>}</td>
                       <td className="r norm">{grouped.length ? "Төрлөөр" : ind.ref || !eff ? "—" : normText(eff, meta.unit)}</td>
                       <td className="r">{ind.ref ? <span className="muted">Лавлах</span> : grouped.length
@@ -142,7 +140,6 @@ export default function Current() {
             </table>
             <div className={styles.key}>
               {checks.some(c => IND[c.ind.id].flag === "ШАЛГАХ") && <span><i className={styles.flag}>?</i> Шалгах</span>}
-              {checks.some(c => IND[c.ind.id].flag === "ТААМАГЛАЛ") && <span><i className={styles.flag}>≈</i> Таамаглал</span>}
               {checks.some(c => c.grouped.length > 0) && <span>Хангасан / шалгасан хэсэг</span>}
             </div>
             <div className={styles.folds}>
@@ -189,18 +186,6 @@ export default function Current() {
             </Section>)}
           <SectionRanking key={metric + ":" + visibleRows.map(r => r.blk).join(",")} />
         </>}
-        <details className={styles.related}>
-          <summary>Холбоотой хэсгүүд</summary>
-          <Links items={[{ label: "Гэр, барилгын тохиромж · 5 түвшин", go: () => {
-            setSuit({ tab: "result", shown: "final" });
-            go("suit");
-            // Reapply the selected geography after changing panels. Rating levels differ between maps.
-            for (const group of ["types", "homes"] as const) {
-              for (const value of filters[group]) toggleFilter(group, value);
-            }
-            if (selected != null) setSelected(selected);
-          } }, { label: "Замын хөдөлгөөний симуляци", go: () => go("prep", "benefit", "traffic") }, { label: "Дахин төлөвлөлтийн үр өгөөж", go: () => go("prep", "benefit", "homes") }]} />
-        </details>
       </div>
     </>
   );

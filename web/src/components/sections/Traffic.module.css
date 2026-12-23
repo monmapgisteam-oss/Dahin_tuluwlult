@@ -1,25 +1,21 @@
-.compare, .controls button {
+.controls button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border-radius: 8px; font-weight: 550; font-size: 12px; color: var(--ink-2);
   padding: 0 9px; min-height: 31px; border: 1px solid var(--glass-line-2);
   background: var(--glass-2); white-space: nowrap;
 }
-.compare:hover, .controls button:enabled:hover { background: var(--glass-2-hover); color: var(--ink); }
+.controls button:enabled:hover { background: var(--glass-2-hover); color: var(--ink); }
 .controls button:disabled { opacity: .5; }
-.compare[aria-pressed=true], .controls button[aria-pressed=true], .controls .play {
+.controls button[aria-pressed=true], .controls .play {
   background: color-mix(in srgb, var(--ui) 13%, transparent);
   border-color: color-mix(in srgb, var(--ui) 40%, transparent);
   color: var(--ui-ink);
 }
-.compare svg, .reset svg {
+.reset svg {
   width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.6;
   stroke-linecap: round; stroke-linejoin: round; fill: none;
 }
 .play svg { width: 13px; height: 13px; fill: currentColor; }
-.context {
-  display: flex; align-items: center; gap: 8px; color: var(--ink-2);
-  margin: -4px 0 10px; font-size: 11.5px;
-}
 .controls {
   display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
   margin: 8px 0 10px; font-variant-numeric: tabular-nums;
@@ -27,11 +23,11 @@
 .controls .play { min-width: 105px; }
 .controls .reset { width: 31px; padding: 0; }
 .controls > span { flex: 1; text-align: center; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-.speeds {
+.speeds, .days {
   display: flex; align-items: center; gap: 2px; background: var(--glass-sunken);
   border: 1px solid var(--line); border-radius: 9px; padding: 2px;
 }
-.speeds button {
+.speeds button, .days button {
   background: transparent; border-color: transparent; border-radius: 6px;
   min-height: 25px; min-width: 31px; padding: 0 5px; font-size: 11.5px;
 }
@@ -43,10 +39,48 @@
   padding: 10px 13px; margin: 9px 0; color: var(--ink);
   font-size: 12px; line-height: 1.4; font-variant-numeric: tabular-nums;
 }
+.daily {
+  --curve: color-mix(in srgb, var(--ui) 40%, var(--ui-ink));
+  display: block;
+}
+.days button { flex: 1; font-size: 12px; min-height: 27px; }
+.clockRow, .shortcuts { display: flex; align-items: center; gap: 6px; }
+.clockRow { margin: 8px 0 11px; }
+.clock {
+  flex: 1; white-space: nowrap; font-size: 25px; line-height: 1.2;
+  font-weight: 590; letter-spacing: -.8px;
+}
+.clock small { font-size: .6em; font-weight: 500; color: var(--ink-2); letter-spacing: -.25px; }
+.daily .play[aria-pressed=false] {
+  color: var(--ink); border-color: color-mix(in srgb, var(--warn) 56%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.daily .play[aria-pressed=false]:enabled:hover { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.timeline { position: relative; margin-inline: 6px; color: var(--curve); padding-bottom: 5px; }
+.timeline svg { display: block; width: 100%; height: 46px; overflow: visible; }
+.track { margin-top: 6px; height: 4px; border-radius: 4px; background: var(--line-strong); }
+.track i { display: block; height: 100%; position: relative; background: currentColor; border-radius: inherit; }
+.track i::after {
+  content: ""; position: absolute; right: 0; top: 50%; transform: translate(50%, -50%);
+  width: 10px; height: 10px; background: var(--surface-2); border: 2px solid currentColor; border-radius: 50%;
+}
+/* Use the native range for pointer, touch and keyboard across the full chart. */
+.timeline input {
+  position: absolute; inset: 0 -7px; width: calc(100% + 14px); height: 100%;
+  margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y;
+}
+.timeline:has(input:focus-visible) { outline: 2px solid var(--ui); outline-offset: 3px; border-radius: 4px; }
+.timeline:hover .track i::after { background: var(--ui-ink); }
+.ticks {
+  display: flex; justify-content: space-between; color: var(--ink-2);
+  font: 500 10.5px/1.4 var(--font-num); margin: 3px 0 8px;
+}
+.shortcuts { justify-content: space-between; flex-wrap: wrap; }
+.shortcuts .speeds:first-child button { min-width: 46px; }
+.shortcuts .speeds span { padding: 0 4px; color: var(--ink-2); font-size: 11px; }
 .card[data-case=plan] { --side: #087969; }
 :global([data-theme="dark"]) .card[data-case=plan] { --side: #75dfc4; }
 :global([data-theme="dark"]) .card[data-case=now] { --side: #86b7ff; }
-.card[data-case=dense] { --side: var(--viz-2); }
 .card > header, .card > header span {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
 }
@@ -76,13 +110,22 @@
 .totals div + div { border-left: 1px solid var(--line); }
 .totals dt { font-size: 11.5px; color: var(--ink-2); }
 .totals dd { font-size: 14px; font-weight: 600; margin: 2px 0 0; }
+.busCount {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  color: var(--ink-2); font-size: 10.5px; font-weight: 500; white-space: nowrap;
+}
+.busCount svg { width: 19px; height: 8px; color: var(--side); }
 .card > header + .totals { margin-top: 9px; grid-template-columns: .7fr 1fr 1.2fr; }
 .wait { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; margin-top: 8px; font-size: 11px; color: var(--ink-3); }
 .details > summary span { margin-left: auto; text-align: right; }
-.details > table { table-layout: fixed; overflow-wrap: anywhere; }
-.details > table th:first-child { width: 35%; }
+.details > table:global(.trafTbl) { width: calc(100% - 24px); table-layout: fixed; overflow-wrap: anywhere; }
+.details > table th:first-child { width: 47%; }
 .details > table th, .details > table td { font-size: 11.5px; }
 @container (max-width: 309px) {
+  .shortcuts .speeds span { display: none; }
+  .shortcuts .speeds button { min-width: 28px; padding-inline: 4px; }
+  .clock { font-size: 22px; }
+  .clockRow .play { min-width: 95px; padding-inline: 6px; }
   .chart { grid-template-columns: 32% minmax(0, 1fr); gap: 3%; }
   .bins { font-size: 11px; }
   .bins td div { gap: 4px; }

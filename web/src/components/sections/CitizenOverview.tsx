@@ -62,9 +62,9 @@ function Environment({ summary: u, open }: Pick<Props, "summary" | "open">) {
     ]} />
     {rates.emission == null && rates.replacement == null ?
       <button className={s.action} onClick={() => setRates({ emission: SELBE_EMISSION, replacement: 0 })}>
-        PM2.5-ыг Сэлбийн жишгээр тооцох <span>↗</span>
+        PM2.5-ыг тооцох <span>↗</span>
       </button> : <button className={s.action} onClick={() => open("stove")}>
-        {rates.emission === SELBE_EMISSION ? "Сэлбийн жишиг · " : ""}{nf(rates.emission, 1)} кг/т · Халаалтын тохиргоо ›
+        {nf(rates.emission, 1)} кг/т · Халаалтын тохиргоо ›
       </button>}
     {rates.pitShare == null ? <div className={s.pit}>
       <button onClick={() => open("latrine")}><Icon name="latrine" /><span>Нүхэн жорлон<small>Өрхийн хувь оруулах ›</small></span></button>
@@ -75,7 +75,7 @@ function Environment({ summary: u, open }: Pick<Props, "summary" | "open">) {
           rates.homesPerPit == null ? b.pitHomes : b.pits, rates.homesPerPit == null ? a.pitHomes : a.pits],
         ["Лаг · м³", b.sludge, a.sludge, 1], ["Азот · т", b.nitrogen, a.nitrogen, 2],
       ]} />
-      <button className={s.action} onClick={() => open("latrine")}>Таамаглал · Өрхийн {nf(rates.pitShare)}% · Тохиргоо ›</button>
+      <button className={s.action} onClick={() => open("latrine")}>Өрхийн {nf(rates.pitShare)}% · Тохиргоо ›</button>
     </>}
   </section>;
 }
