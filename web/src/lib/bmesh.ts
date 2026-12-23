@@ -1,5 +1,5 @@
 // Одоо байгаа барилгын 3D загвар: дээврийн хэлбэр DSM-ээс, дээврийн зураг ортофотоноос, хана босоо (analysis/09_bmesh.py → /bmesh).
-// Бүлэг бүр нэг Mesh график: "0" = үлдэх барилга, "1"–"3" = дахин төлөвлөх хэсэгт буулгах (хувилбарт нуугдана).
+// Бүлэг бүр нэг Mesh график: "0" = үлдэх барилга, "1" = чөлөөлөх барилга (хувилбарт нуугдана; analysis/plan_surface.py).
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Comp = { mat: string; start: number; count: number };
 type Meta = { origin: [number, number]; verts: number; groups: Record<string, Comp[]>; pages: number; count: number };

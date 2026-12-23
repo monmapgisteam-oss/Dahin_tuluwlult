@@ -35,10 +35,10 @@
   "hazard": { "floodAccumHa": 2.0, "floodBufferM": 9, "steepPct": 15 },
   "service": {
     "kinderPer1000": 60, "schoolPer1000": 150, "bedsPer1000": 6, "kinderSeats": 150, "kinderFp": 880,
-    "schoolLotM2": { "soft": 3500, "super": 5500, "local15": 2500, "terrain": 3200, "hybrid": 3800 },
-    "schoolSeats": { "soft": 640, "super": 960, "local15": 480, "terrain": 640, "hybrid": 720 },
-    "schoolFp": { "soft": 1500, "super": 1900, "local15": 1100, "terrain": 1500, "hybrid": 1650 },
-    "schoolFloors": { "soft": 3, "super": 4, "local15": 3, "terrain": 3, "hybrid": 4 }
+    "schoolLotM2": { "soft": 3500, "super": 5500, "local20": 2500, "terrain": 3200, "hybrid": 3800 },
+    "schoolSeats": { "soft": 640, "super": 960, "local20": 480, "terrain": 640, "hybrid": 720 },
+    "schoolFp": { "soft": 1500, "super": 1900, "local20": 1100, "terrain": 1500, "hybrid": 1650 },
+    "schoolFloors": { "soft": 3, "super": 4, "local20": 3, "terrain": 3, "hybrid": 4 }
   },
   "suit": {
     "_note": "Тохиромжийн үнэлгээ (DSM): шалгуурын жин, оноон муруй [утга, оноо 0–1]. Вэб (lib/suit.ts) ба талбай сонголт (04_indicators.py) хоёулаа эндээс уншина. ТААМАГЛАЛ.",
@@ -66,12 +66,16 @@
     ]
   },
   "scenario": {
-    "minZoneM2": 4000, "unitM2": 60, "slopeNoBuild": 22, "slopeLowRise": 15,
-    "lowRiseFloors": { "soft": 4, "super": 6, "local15": 4, "terrain": 3, "hybrid": 4 },
-    "soft": { "blockW": 72, "blockH": 60, "street": 14, "depth": 12, "setback": 3, "edge": 6, "minBlock": 900, "floorsHigh": 6, "floorsMid": 6, "floorsLow": 5 },
-    "super": { "blockW": 90, "blockH": 90, "streetIn": 10, "streetOut": 22, "depth": 14, "setback": 4, "edge": 8, "minBlock": 1400, "floorsHigh": 16, "floorsMid": 12, "floorsLow": 12 },
-    "local15": { "blockW": 64, "blockH": 54, "street": 12, "depth": 11, "setback": 3, "edge": 6, "minBlock": 820, "floorsHigh": 8, "floorsMid": 6, "floorsLow": 5, "walkMPerMin": 75, "detour": 1.3 },
-    "terrain": { "blockW": 103, "blockH": 46, "street": 12, "depth": 12, "setback": 4, "edge": 6, "minBlock": 1000, "floorsHigh": 7, "floorsMid": 5, "floorsLow": 4 },
-    "hybrid": { "blockW": 76, "blockH": 70, "streetIn": 10, "streetOut": 20, "depth": 13, "setback": 4, "edge": 6, "minBlock": 1100, "floorsHigh": 12, "floorsMid": 9, "floorsLow": 6, "arterialM": 230 }
+    "_note": "Төлөвлөлтийн таван загвар (analysis/05_scenarios.py). Газар: «Сул ба чөлөөлж болох» талбай (cleared.geojson, A). Одоогийн замыг хэвээр хадгалж, шинэ гудамжийг түүнээс салаална. ТААМАГЛАЛ: блокийн хэмжээ, гудамжны өргөн, давхар, зай.",
+    "unitM2": 60, "slopeNoBuild": 22, "slopeLowRise": 15, "suitFull": 75,
+    "land": { "serviceRoadM": 5, "roadMarginM": 2, "keepBuildingM": 8, "stayBuildingM": 4, "stayGerM": 4, "keepParcelM": 2, "floodM": 1,
+      "minBlockM2": 400, "minGreenM2": 150, "edgeM": 10, "reachM": 34, "serveM": 12, "servedM": 32, "minStreetM": 24, "lotThinM": 9 },
+    "parkShare": { "soft": 0.1, "super": 0.12, "local20": 0.14, "terrain": 0.1, "hybrid": 0.1 },
+    "lowRiseFloors": { "soft": 4, "super": 6, "local20": 4, "terrain": 3, "hybrid": 4 },
+    "soft": { "blockW": 72, "blockH": 60, "street": 14, "depth": 12, "setback": 3, "minBlock": 900, "floorsHigh": 6, "floorsMid": 6, "floorsLow": 5 },
+    "super": { "blockW": 90, "blockH": 90, "streetIn": 10, "streetOut": 22, "depth": 14, "setback": 4, "minBlock": 1400, "floorsHigh": 10, "floorsMid": 8, "floorsLow": 7 },
+    "local20": { "blockW": 64, "blockH": 54, "street": 12, "depth": 11, "setback": 3, "minBlock": 820, "floorsHigh": 7, "floorsMid": 6, "floorsLow": 5, "walkMin": 20, "walkMPerMin": 75, "detour": 1.3 },
+    "terrain": { "blockW": 103, "blockH": 46, "street": 12, "depth": 12, "setback": 4, "minBlock": 1000, "floorsHigh": 9, "floorsMid": 7, "floorsLow": 5, "rowGap": 18 },
+    "hybrid": { "blockW": 76, "blockH": 70, "streetIn": 10, "streetOut": 20, "depth": 13, "setback": 4, "minBlock": 1100, "floorsHigh": 9, "floorsMid": 7, "floorsLow": 6, "arterialM": 230 }
   }
 }

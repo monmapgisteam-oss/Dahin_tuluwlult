@@ -258,6 +258,8 @@
 
 .focusButton { margin-top: 1px; }
 
+.planNote { margin: 8px 0 0; color: var(--ink-2); font-size: 11.5px; line-height: 1.45; }
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

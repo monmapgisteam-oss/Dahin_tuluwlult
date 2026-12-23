@@ -13,7 +13,7 @@ import css from "./SitePanel.module.css";
 export function LandSummary({ budget, filter, pick }: {
   budget: LandBudget; filter: SiteChoice | null; pick: (n: LandChoice) => void;
 }) {
-  const { screen, scen, setScen, go } = useApp();
+  const { screen, go } = useApp();
   const [{ W, T }] = useSuitState();
   const changed = T !== SITE_T || MODEL_IDS.some(m => W[m] !== DEFAULT_W[m]);
   const hints = [`≤ ${screen.cap} давхар`, "Эрх, хил, барилга", "Эрх шалгах", "Нөөц"];
@@ -38,8 +38,6 @@ export function LandSummary({ budget, filter, pick }: {
       <div className={css.other}>{row(2)}{row(3)}</div>
     </details>
     <div className={css.actions}>
-      <label><input type="checkbox" checked={scen.useVacant} onChange={e => setScen({ ...scen, useVacant: e.target.checked })} />
-        Нөөц газрыг төлөвлөлтөд оруулах</label>
       <button type="button" className="xlink" onClick={() => go("scenario")}>Хувилбар →</button>
     </div>
     {changed && <div className="suitSrc">Хувилбарын суурь · Анхны жин · Т{SITE_T}</div>}

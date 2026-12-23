@@ -1,9 +1,8 @@
 // Тоо хэмжээ → зардал, орлого. Нүүлгэн шилжүүлэлт (хэсгийн өгөгдлөөс) ба хувилбар (схем геометрээс).
 import { P } from "./config";
 import { ITEM, type CostParams, type Group } from "./cost";
-import retainedByBlock from "@/config/planRetained.json";
+import { buildHa, planHa, type Site } from "./planLand";
 import gradingByLot from "@/config/planGrading.json";
-import siteHa from "@/config/cleared.json";
 
 export type Unit = {
   blk: number; name: string; utype: string; area_ha: number; n_bld: number; n_ger: number; fp: number; gfa: number; hh: number; pop: number;
@@ -15,9 +14,12 @@ export type Unit = {
   /** Талбай сонголт: DSM тохиромжийн дундаж оноо (0–100), «тохиромжтой» нүдний хувь ба талбай (га) — 04_indicators.py */
   site: number | null; site_ok: number | null; site_ha: number | null; site_rank: number | null; phase: number;
 };
-export type SFeat = { scen: string; site?: string; zone: string; kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; phase: number; slope: number; area: number;
+export type SFeat = { scen: string; /** Талбай сонгох: A | B */ site: Site; /** одоогийн замаар хүрээлэгдсэн блок (scen_zones) */ zid: number;
+  kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; slope: number;
+  /** доорх газрын тохиромжийн дундаж оноо (0–100) */ suit: number; area: number;
   /** төв цэг [уртраг, өргөрөг] — store ачаалахдаа геометрээс бодно */ c?: [number, number] };
-export type SStreet = { scen: string; site?: string; zone: string; cls: string; phase: number; len: number };
+/** cls = "existing": талбай доторх одоогийн гудамж (хэвээр үлдэнэ, тоо хэмжээнд орохгүй) */
+export type SStreet = { scen: string; site: Site; cls: string; blk: number; len: number };
 export type Line = { k: string; qty: number; usd: number };
 
 export type Reloc = { ha: number; units: number; parcels: number; hh: number; pop: number; gers: number; houses: number; untitled: number; valid: number; cancel: number; landOwn: number; landPoss: number; houseM2: number; auxM2: number; land2F: number; houses2: number };
@@ -49,43 +51,37 @@ export function exchangeHousingMnt(netM2: number, c: CostParams) {
   return netM2 / P.pop.aptNetRatio * c.usd.gfaRes * c.rate;
 }
 
-/** site: Талбай сонгох — A = сул + чөлөөлж болох, B = + нягтлах (05_scenarios.py) */
-export type ScenOpt = { id: import("./plans").PlanId; floorDelta: number; useVacant: boolean; maxPhase: number; site: "A" | "B" };
-const retained: Record<number, { hh: number; fp: number; gfa: number }> = retainedByBlock;
-const grading: Record<number, { cut: number; fill: number; level: number } | null> = gradingByLot;
+/** site: Талбай сонгох — A = сул + чөлөөлж болох, B = + нягтлах (05_scenarios.py → planLand.json).
+ *  maxPhase нь «Бэлтгэл» табын хэсгийн шүүлтэд л хэрэглэгдэнэ. */
+export type ScenOpt = { id: import("./plans").PlanId; floorDelta: number; maxPhase: number; site: Site };
+/** Блокийг дэнжлэн тэгшлэх ухалт, дүүргэлт (м³), дундаж түвшин, дэнжийн тоо — analysis/plan_grading.py */
+const grading: Record<number, { cut: number; fill: number; level: number; pads: number } | null> = gradingByLot;
 export type ScenQty = {
   cutM3: number; fillM3: number; gradedLots: number; lots: number;
-  zoneHa: number; keepHh: number; keepPop: number; keepFp: number; keepGfa: number; bld: number; fp: number; gfa: number; gfaRes: number; gfaCom: number; gfaPub: number; hh: number; pop: number;
+  /** төлөвлөх талбай, га · үүнээс барилгажих (тохиромжтой) талбай, га — FAR, BCR, нягтралын суурь */
+  zoneHa: number; buildHa: number; /** шинэ орон сууцны суурийн талбайгаар жигнэсэн тохиромжийн оноо */ suit: number; bld: number; fp: number; gfa: number; gfaRes: number; gfaCom: number; gfaPub: number; hh: number; pop: number;
   green: Record<string, number>; greenM2: number; street: Record<string, number>; streetKm: number;
   kinderN: number; schoolN: number; kinderSeats: number; schoolSeats: number; stalls: number; stallsUnder: number; earthM3: number; lotM2: number;
   far: number; bcr: number; density: number; greenPp: number; kinderNeed: number; schoolNeed: number; maxFloors: number;
 };
 export const floorsOf = (f: SFeat, delta: number) => (f.role === "res" ? Math.max(2, f.floors + delta) : f.floors);
-export const inScope = (f: { zone: string; phase: number; site?: string }, o: ScenOpt) =>
-  f.site ? f.site === o.site : (f.zone === "ger" ? f.phase <= o.maxPhase : o.useVacant);
+/** Сонгосон хувилбар, талбайн төлөвлөлтийн объект мөн үү. */
+export const inScope = (f: { scen: string; site: Site }, o: Pick<ScenOpt, "id" | "site">) => f.scen === o.id && f.site === o.site;
 
 export function scenQty(feats: SFeat[], streets: SStreet[], units: Unit[], o: ScenOpt, c: CostParams): ScenQty {
   const sv = P.service, q: ScenQty = {
     cutM3: 0, fillM3: 0, gradedLots: 0, lots: 0,
-    zoneHa: 0, keepHh: 0, keepPop: 0, keepFp: 0, keepGfa: 0, bld: 0, fp: 0, gfa: 0, gfaRes: 0, gfaCom: 0, gfaPub: 0, hh: 0, pop: 0, green: {}, greenM2: 0, street: {}, streetKm: 0,
+    zoneHa: 0, buildHa: 0, suit: 0, bld: 0, fp: 0, gfa: 0, gfaRes: 0, gfaCom: 0, gfaPub: 0, hh: 0, pop: 0, green: {}, greenM2: 0, street: {}, streetKm: 0,
     kinderN: 0, schoolN: 0, kinderSeats: 0, schoolSeats: 0, stalls: 0, stallsUnder: 0, earthM3: 0, lotM2: 0, far: 0, bcr: 0, density: 0, greenPp: 0, kinderNeed: 0, schoolNeed: 0, maxFloors: 0,
   };
-  // Төлөвлөх талбай = сонгосон чөлөөлөх полигон; үлдэх барилга түүний гадна (нүх) тул тооцоонд орохгүй.
-  if (feats.some(f => f.site)) q.zoneHa = siteHa[o.site];
-  else for (const u of units) {
-    const reserve = o.useVacant && u.utype === "vacant";
-    if (!reserve && !(u.redev && u.phase <= o.maxPhase)) continue;
-    q.zoneHa += u.area_ha;
-    const kept = retained[u.blk];
-    q.keepHh += reserve ? u.hh : (kept?.hh ?? u.keep_hh ?? 0);
-    q.keepFp += reserve ? u.fp : (kept?.fp ?? u.keep_fp ?? 0);
-    q.keepGfa += reserve ? u.gfa : (kept?.gfa ?? u.keep_gfa ?? 0);
-  }
+  // Хадгалах барилга төлөвлөх талбайн гадна үлддэг тул норм, хэрэгцээг зөвхөн шинэ барилга, шинэ оршин суугчаар тооцно.
+  for (const u of units) { q.zoneHa += planHa(o.site, u.blk); q.buildHa += buildHa(o.site, u.blk); }
+  let suitArea = 0;
   for (const f of feats) {
-    if (f.scen !== o.id || !inScope(f, o)) continue;
+    if (!inScope(f, o)) continue;
     if (f.kind === "bld") {
       const fl = floorsOf(f, o.floorDelta); q.bld++; q.fp += f.area; q.gfa += f.area * fl; q.maxFloors = Math.max(q.maxFloors, fl);
-      if (f.role === "res") { q.gfaRes += f.area * (fl - f.com); q.gfaCom += f.area * f.com; }
+      if (f.role === "res") { q.gfaRes += f.area * (fl - f.com); q.gfaCom += f.area * f.com; q.suit += f.area * f.suit; suitArea += f.area; }
       else { q.gfaPub += f.area * fl; if (f.role === "kinder") q.kinderN++; else q.schoolN++; }
     } else if (f.kind === "green") { q.green[f.role] = (q.green[f.role] ?? 0) + f.area; q.greenM2 += f.area; }
     else {
@@ -95,18 +91,18 @@ export function scenQty(feats: SFeat[], streets: SStreet[], units: Unit[], o: Sc
       if (pad) { q.cutM3 += pad.cut; q.fillM3 += pad.fill; q.gradedLots++; }
     }
   }
-  for (const s of streets) if (s.scen === o.id && inScope(s, o)) { q.street[s.cls] = (q.street[s.cls] ?? 0) + s.len / 1000; q.streetKm += s.len / 1000; }
+  for (const s of streets) if (inScope(s, o) && s.cls !== "existing") { q.street[s.cls] = (q.street[s.cls] ?? 0) + s.len / 1000; q.streetKm += s.len / 1000; }
   q.hh = (q.gfaRes * P.pop.aptNetRatio) / P.scenario.unitM2; q.pop = q.hh * P.pop.hhSize;
   q.kinderSeats = q.kinderN * sv.kinderSeats; q.schoolSeats = q.schoolN * sv.schoolSeats[o.id];
-  q.keepPop = q.keepHh * P.pop.hhSize;
-  const residents = q.pop + q.keepPop;
+  q.suit = suitArea ? q.suit / suitArea : 0;
+  const residents = q.pop;
   q.kinderNeed = Math.ceil((residents / 1000) * sv.kinderPer1000);
   q.schoolNeed = Math.ceil((residents / 1000) * sv.schoolPer1000);
   const undergroundShare = o.id === "super" ? c.underSuper : o.id === "hybrid" ? (c.underSoft + c.underSuper) / 2 : c.underSoft;
   q.stalls = Math.ceil(q.hh * c.stallPerHh); q.stallsUnder = Math.round(q.stalls * undergroundShare / 100);
-  const m2 = q.zoneHa * 1e4 || 1;
-  // нягтшил, FAR, BCR: шинэ барилга + тухайн хэсэгт үлдэх (хадгалах) барилга, оршин суугч
-  q.far = (q.gfa + q.keepGfa) / m2; q.bcr = ((q.fp + q.keepFp) / m2) * 100; q.density = residents / (q.zoneHa || 1); q.greenPp = q.greenM2 / (residents || 1);
+  const m2 = q.buildHa * 1e4 || 1;
+  // нягтшил, FAR, BCR: барилгажих (тохиромжтой) талбайд. Үерийн зурвас, хамгаалалтын ногоон суурьт орохгүй.
+  q.far = q.gfa / m2; q.bcr = (q.fp / m2) * 100; q.density = residents / (q.buildHa || 1); q.greenPp = q.greenM2 / (residents || 1);
   return q;
 }
 

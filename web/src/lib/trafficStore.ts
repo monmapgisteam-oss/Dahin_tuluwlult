@@ -20,7 +20,7 @@ export function subscribeReplay(id: CaseId, draw: Draw) {
 }
 
 export type TrafficState = {
-  scen: string | null;                       // "soft_3" гэх мэт — үр дүн аль хувилбарынх вэ
+  scen: string | null;                       // "soft.A" гэх мэт — үр дүн аль хувилбарынх вэ
   results: ByCase<Result>;
   preview: ByCase<Result["edge"]>;
   busy: CaseId | null; prog: number; err: string;

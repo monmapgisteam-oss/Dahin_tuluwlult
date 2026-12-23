@@ -30,1293 +30,433 @@
     }
   },
   "plans": {
-    "soft_3": {
+    "soft.A": {
       "gates": 15,
       "entries": 23,
-      "links": 231,
-      "direct": 19,
-      "km": 17.65726,
+      "links": 35,
+      "direct": 3,
+      "km": 3.42337,
       "sim": {
-        "cars": 1022,
-        "kmh": 13.12439,
-        "stopped": 24.75148,
-        "slow": 32.3518,
-        "tripMin": 9.65454,
-        "tripsH": 1645.33333,
-        "genH": 3248,
+        "cars": 986,
+        "kmh": 10.32984,
+        "stopped": 32.03638,
+        "slow": 36.39636,
+        "tripMin": 9.21523,
+        "tripsH": 1532,
+        "genH": 3116,
         "waiting": 0,
-        "hh": 9282.6,
-        "km": 77.54363,
-        "served": 50.65681,
+        "hh": 8902.4,
+        "km": 64.02428,
+        "served": 49.1656,
         "runs": 3,
         "kmhRange": [
-          13.09048,
-          13.19181
+          10.15764,
+          10.59256
         ]
       },
       "dense": {
-        "cars": 928,
-        "kmh": 10.22408,
-        "stopped": 29.66602,
-        "slow": 39.06159,
-        "tripMin": 8.26995,
-        "tripsH": 1758.66667,
-        "genH": 3248,
+        "cars": 946,
+        "kmh": 9.72157,
+        "stopped": 31.268,
+        "slow": 39.71009,
+        "tripMin": 8.60287,
+        "tripsH": 1596,
+        "genH": 3116,
         "waiting": 0,
-        "hh": 9282.6,
+        "hh": 8902.4,
         "km": 60.62314,
-        "served": 54.14614,
+        "served": 51.21951,
         "runs": 3,
         "kmhRange": [
-          10.05037,
-          10.53474
+          9.43236,
+          9.89839
         ]
       }
     },
-    "super_3": {
+    "super.A": {
       "gates": 15,
       "entries": 23,
-      "links": 143,
-      "direct": 14,
-      "km": 11.57713,
-      "sim": {
-        "cars": 794,
-        "kmh": 11.62015,
-        "stopped": 26.86806,
-        "slow": 32.94336,
-        "tripMin": 10.25499,
-        "tripsH": 1241.33333,
-        "genH": 2488,
-        "waiting": 0,
-        "hh": 7104.3,
-        "km": 71.43608,
-        "served": 49.89282,
-        "runs": 3,
-        "kmhRange": [
-          11.57555,
-          11.69603
-        ]
-      },
-      "dense": {
-        "cars": 776,
-        "kmh": 9.41853,
-        "stopped": 31.99535,
-        "slow": 41.32044,
-        "tripMin": 8.86244,
-        "tripsH": 1225.33333,
-        "genH": 2488,
-        "waiting": 0,
-        "hh": 7104.3,
-        "km": 60.62314,
-        "served": 49.24973,
-        "runs": 3,
-        "kmhRange": [
-          9.39928,
-          9.45372
-        ]
-      }
-    },
-    "local15_3": {
-      "gates": 15,
-      "entries": 23,
-      "links": 251,
-      "direct": 21,
-      "km": 19.5054,
-      "sim": {
-        "cars": 1130,
-        "kmh": 12.78156,
-        "stopped": 26.24397,
-        "slow": 31.67423,
-        "tripMin": 10.49884,
-        "tripsH": 1310.66667,
-        "genH": 3188,
-        "waiting": 0,
-        "hh": 9103.7,
-        "km": 79.48978,
-        "served": 41.11251,
-        "runs": 3,
-        "kmhRange": [
-          12.69804,
-          12.86704
-        ]
-      },
-      "dense": {
-        "cars": 939,
-        "kmh": 9.87919,
-        "stopped": 30.32506,
-        "slow": 39.71271,
-        "tripMin": 8.85949,
-        "tripsH": 1720,
-        "genH": 3188,
-        "waiting": 0,
-        "hh": 9103.7,
-        "km": 60.62314,
-        "served": 53.95232,
-        "runs": 3,
-        "kmhRange": [
-          9.47025,
-          10.106
-        ]
-      }
-    },
-    "terrain_3": {
-      "gates": 15,
-      "entries": 23,
-      "links": 257,
-      "direct": 15,
-      "km": 19.98804,
-      "sim": {
-        "cars": 891,
-        "kmh": 13.69764,
-        "stopped": 22.93762,
-        "slow": 32.76309,
-        "tripMin": 10.47515,
-        "tripsH": 1382.66667,
-        "genH": 2796,
-        "waiting": 0,
-        "hh": 7987.1,
-        "km": 79.77835,
-        "served": 49.4516,
-        "runs": 3,
-        "kmhRange": [
-          13.49512,
-          13.86679
-        ]
-      },
-      "dense": {
-        "cars": 824,
-        "kmh": 10.22043,
-        "stopped": 29.77536,
-        "slow": 39.63241,
-        "tripMin": 8.40491,
-        "tripsH": 1510.66667,
-        "genH": 2796,
-        "waiting": 0,
-        "hh": 7987.1,
-        "km": 60.62314,
-        "served": 54.02957,
-        "runs": 3,
-        "kmhRange": [
-          10.13588,
-          10.32238
-        ]
-      }
-    },
-    "hybrid_3": {
-      "gates": 15,
-      "entries": 23,
-      "links": 198,
-      "direct": 16,
-      "km": 15.81247,
-      "sim": {
-        "cars": 965,
-        "kmh": 10.93399,
-        "stopped": 29.93838,
-        "slow": 31.32434,
-        "tripMin": 10.42577,
-        "tripsH": 1328,
-        "genH": 2872,
-        "waiting": 0,
-        "hh": 8206.6,
-        "km": 75.63521,
-        "served": 46.23955,
-        "runs": 3,
-        "kmhRange": [
-          10.78358,
-          11.06309
-        ]
-      },
-      "dense": {
-        "cars": 863,
-        "kmh": 9.33296,
-        "stopped": 33.02231,
-        "slow": 39.73601,
-        "tripMin": 8.3859,
-        "tripsH": 1501.33333,
-        "genH": 2872,
-        "waiting": 0,
-        "hh": 8206.6,
-        "km": 60.62314,
-        "served": 52.27484,
-        "runs": 3,
-        "kmhRange": [
-          9.10279,
-          9.59675
-        ]
-      }
-    },
-    "soft_3_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 231,
-      "direct": 19,
-      "km": 17.65726,
-      "sim": {
-        "cars": 1022,
-        "kmh": 13.12439,
-        "stopped": 24.75148,
-        "slow": 32.3518,
-        "tripMin": 9.65454,
-        "tripsH": 1645.33333,
-        "genH": 3248,
-        "waiting": 0,
-        "hh": 9282.6,
-        "km": 77.54363,
-        "served": 50.65681,
-        "runs": 3,
-        "kmhRange": [
-          13.09048,
-          13.19181
-        ]
-      },
-      "dense": {
-        "cars": 928,
-        "kmh": 10.22408,
-        "stopped": 29.66602,
-        "slow": 39.06159,
-        "tripMin": 8.26995,
-        "tripsH": 1758.66667,
-        "genH": 3248,
-        "waiting": 0,
-        "hh": 9282.6,
-        "km": 60.62314,
-        "served": 54.14614,
-        "runs": 3,
-        "kmhRange": [
-          10.05037,
-          10.53474
-        ]
-      }
-    },
-    "super_3_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 143,
-      "direct": 14,
-      "km": 11.57713,
-      "sim": {
-        "cars": 794,
-        "kmh": 11.62015,
-        "stopped": 26.86806,
-        "slow": 32.94336,
-        "tripMin": 10.25499,
-        "tripsH": 1241.33333,
-        "genH": 2488,
-        "waiting": 0,
-        "hh": 7104.3,
-        "km": 71.43608,
-        "served": 49.89282,
-        "runs": 3,
-        "kmhRange": [
-          11.57555,
-          11.69603
-        ]
-      },
-      "dense": {
-        "cars": 776,
-        "kmh": 9.41853,
-        "stopped": 31.99535,
-        "slow": 41.32044,
-        "tripMin": 8.86244,
-        "tripsH": 1225.33333,
-        "genH": 2488,
-        "waiting": 0,
-        "hh": 7104.3,
-        "km": 60.62314,
-        "served": 49.24973,
-        "runs": 3,
-        "kmhRange": [
-          9.39928,
-          9.45372
-        ]
-      }
-    },
-    "local15_3_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 251,
-      "direct": 21,
-      "km": 19.5054,
-      "sim": {
-        "cars": 1130,
-        "kmh": 12.78156,
-        "stopped": 26.24397,
-        "slow": 31.67423,
-        "tripMin": 10.49884,
-        "tripsH": 1310.66667,
-        "genH": 3188,
-        "waiting": 0,
-        "hh": 9103.7,
-        "km": 79.48978,
-        "served": 41.11251,
-        "runs": 3,
-        "kmhRange": [
-          12.69804,
-          12.86704
-        ]
-      },
-      "dense": {
-        "cars": 939,
-        "kmh": 9.87919,
-        "stopped": 30.32506,
-        "slow": 39.71271,
-        "tripMin": 8.85949,
-        "tripsH": 1720,
-        "genH": 3188,
-        "waiting": 0,
-        "hh": 9103.7,
-        "km": 60.62314,
-        "served": 53.95232,
-        "runs": 3,
-        "kmhRange": [
-          9.47025,
-          10.106
-        ]
-      }
-    },
-    "terrain_3_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 257,
-      "direct": 15,
-      "km": 19.98804,
-      "sim": {
-        "cars": 891,
-        "kmh": 13.69764,
-        "stopped": 22.93762,
-        "slow": 32.76309,
-        "tripMin": 10.47515,
-        "tripsH": 1382.66667,
-        "genH": 2796,
-        "waiting": 0,
-        "hh": 7987.1,
-        "km": 79.77835,
-        "served": 49.4516,
-        "runs": 3,
-        "kmhRange": [
-          13.49512,
-          13.86679
-        ]
-      },
-      "dense": {
-        "cars": 824,
-        "kmh": 10.22043,
-        "stopped": 29.77536,
-        "slow": 39.63241,
-        "tripMin": 8.40491,
-        "tripsH": 1510.66667,
-        "genH": 2796,
-        "waiting": 0,
-        "hh": 7987.1,
-        "km": 60.62314,
-        "served": 54.02957,
-        "runs": 3,
-        "kmhRange": [
-          10.13588,
-          10.32238
-        ]
-      }
-    },
-    "hybrid_3_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 198,
-      "direct": 16,
-      "km": 15.81247,
-      "sim": {
-        "cars": 965,
-        "kmh": 10.93399,
-        "stopped": 29.93838,
-        "slow": 31.32434,
-        "tripMin": 10.42577,
-        "tripsH": 1328,
-        "genH": 2872,
-        "waiting": 0,
-        "hh": 8206.6,
-        "km": 75.63521,
-        "served": 46.23955,
-        "runs": 3,
-        "kmhRange": [
-          10.78358,
-          11.06309
-        ]
-      },
-      "dense": {
-        "cars": 863,
-        "kmh": 9.33296,
-        "stopped": 33.02231,
-        "slow": 39.73601,
-        "tripMin": 8.3859,
-        "tripsH": 1501.33333,
-        "genH": 2872,
-        "waiting": 0,
-        "hh": 8206.6,
-        "km": 60.62314,
-        "served": 52.27484,
-        "runs": 3,
-        "kmhRange": [
-          9.10279,
-          9.59675
-        ]
-      }
-    },
-    "soft_2": {
-      "gates": 15,
-      "entries": 23,
-      "links": 182,
-      "direct": 16,
-      "km": 16.11325,
-      "sim": {
-        "cars": 1063,
-        "kmh": 12.81177,
-        "stopped": 25.56891,
-        "slow": 32.39727,
-        "tripMin": 10.06508,
-        "tripsH": 1678.66667,
-        "genH": 3404,
-        "waiting": 0,
-        "hh": 9728.6,
-        "km": 76.10288,
-        "served": 49.31453,
-        "runs": 3,
-        "kmhRange": [
-          12.71776,
-          12.86398
-        ]
-      },
-      "dense": {
-        "cars": 962,
-        "kmh": 10.26708,
-        "stopped": 29.91863,
-        "slow": 38.29949,
-        "tripMin": 8.3434,
-        "tripsH": 1878.66667,
-        "genH": 3404,
-        "waiting": 0,
-        "hh": 9728.6,
-        "km": 60.62314,
-        "served": 55.18997,
-        "runs": 3,
-        "kmhRange": [
-          10.06702,
-          10.52526
-        ]
-      }
-    },
-    "super_2": {
-      "gates": 15,
-      "entries": 23,
-      "links": 108,
-      "direct": 12,
-      "km": 10.16983,
-      "sim": {
-        "cars": 836,
-        "kmh": 11.18359,
-        "stopped": 28.9047,
-        "slow": 32.3022,
-        "tripMin": 9.6984,
-        "tripsH": 1318.66667,
-        "genH": 2644,
-        "waiting": 0,
-        "hh": 7550.3,
-        "km": 70.0433,
-        "served": 49.87393,
-        "runs": 3,
-        "kmhRange": [
-          10.8961,
-          11.5532
-        ]
-      },
-      "dense": {
-        "cars": 790,
-        "kmh": 9.73952,
-        "stopped": 31.01443,
-        "slow": 40.48611,
-        "tripMin": 8.34421,
-        "tripsH": 1434.66667,
-        "genH": 2644,
-        "waiting": 0,
-        "hh": 7550.3,
-        "km": 60.62314,
-        "served": 54.26122,
-        "runs": 3,
-        "kmhRange": [
-          9.68785,
-          9.83609
-        ]
-      }
-    },
-    "local15_2": {
-      "gates": 15,
-      "entries": 23,
-      "links": 208,
-      "direct": 19,
-      "km": 18.52925,
-      "sim": {
-        "cars": 1148,
-        "kmh": 12.78519,
-        "stopped": 25.99409,
-        "slow": 31.99253,
-        "tripMin": 10.56143,
-        "tripsH": 1473.33333,
-        "genH": 3344,
-        "waiting": 0,
-        "hh": 9549.7,
-        "km": 78.56852,
-        "served": 44.05901,
-        "runs": 3,
-        "kmhRange": [
-          12.76816,
-          12.79581
-        ]
-      },
-      "dense": {
-        "cars": 985,
-        "kmh": 9.92974,
-        "stopped": 30.41013,
-        "slow": 39.01623,
-        "tripMin": 9.01955,
-        "tripsH": 1785.33333,
-        "genH": 3344,
-        "waiting": 0,
-        "hh": 9549.7,
-        "km": 60.62314,
-        "served": 53.38915,
-        "runs": 3,
-        "kmhRange": [
-          9.61993,
-          10.33599
-        ]
-      }
-    },
-    "terrain_2": {
-      "gates": 15,
-      "entries": 23,
-      "links": 207,
-      "direct": 12,
-      "km": 18.48412,
-      "sim": {
-        "cars": 957,
-        "kmh": 13.50189,
-        "stopped": 23.36089,
-        "slow": 32.57328,
-        "tripMin": 10.10706,
-        "tripsH": 1381.33333,
-        "genH": 2952,
-        "waiting": 0,
-        "hh": 8433.1,
-        "km": 78.27555,
-        "served": 46.79313,
-        "runs": 3,
-        "kmhRange": [
-          13.29154,
-          13.66573
-        ]
-      },
-      "dense": {
-        "cars": 872,
-        "kmh": 10.21731,
-        "stopped": 30.06715,
-        "slow": 38.86063,
-        "tripMin": 8.57083,
-        "tripsH": 1556,
-        "genH": 2952,
-        "waiting": 0,
-        "hh": 8433.1,
-        "km": 60.62314,
-        "served": 52.71003,
-        "runs": 3,
-        "kmhRange": [
-          9.91167,
-          10.62488
-        ]
-      }
-    },
-    "hybrid_2": {
-      "gates": 15,
-      "entries": 23,
-      "links": 156,
-      "direct": 14,
-      "km": 14.53579,
-      "sim": {
-        "cars": 1019,
-        "kmh": 10.7236,
-        "stopped": 31.17349,
-        "slow": 30.86983,
-        "tripMin": 9.80853,
-        "tripsH": 1369.33333,
-        "genH": 3028,
-        "waiting": 0,
-        "hh": 8652.6,
-        "km": 74.47941,
-        "served": 45.22237,
-        "runs": 3,
-        "kmhRange": [
-          10.59849,
-          10.82873
-        ]
-      },
-      "dense": {
-        "cars": 897,
-        "kmh": 9.53747,
-        "stopped": 31.93129,
-        "slow": 39.94303,
-        "tripMin": 8.33452,
-        "tripsH": 1576,
-        "genH": 3028,
-        "waiting": 0,
-        "hh": 8652.6,
-        "km": 60.62314,
-        "served": 52.04756,
-        "runs": 3,
-        "kmhRange": [
-          9.36825,
-          9.69612
-        ]
-      }
-    },
-    "soft_2_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 182,
-      "direct": 16,
-      "km": 16.11325,
-      "sim": {
-        "cars": 1063,
-        "kmh": 12.81177,
-        "stopped": 25.56891,
-        "slow": 32.39727,
-        "tripMin": 10.06508,
-        "tripsH": 1678.66667,
-        "genH": 3404,
-        "waiting": 0,
-        "hh": 9728.6,
-        "km": 76.10288,
-        "served": 49.31453,
-        "runs": 3,
-        "kmhRange": [
-          12.71776,
-          12.86398
-        ]
-      },
-      "dense": {
-        "cars": 962,
-        "kmh": 10.26708,
-        "stopped": 29.91863,
-        "slow": 38.29949,
-        "tripMin": 8.3434,
-        "tripsH": 1878.66667,
-        "genH": 3404,
-        "waiting": 0,
-        "hh": 9728.6,
-        "km": 60.62314,
-        "served": 55.18997,
-        "runs": 3,
-        "kmhRange": [
-          10.06702,
-          10.52526
-        ]
-      }
-    },
-    "super_2_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 108,
-      "direct": 12,
-      "km": 10.16983,
-      "sim": {
-        "cars": 836,
-        "kmh": 11.18359,
-        "stopped": 28.9047,
-        "slow": 32.3022,
-        "tripMin": 9.6984,
-        "tripsH": 1318.66667,
-        "genH": 2644,
-        "waiting": 0,
-        "hh": 7550.3,
-        "km": 70.0433,
-        "served": 49.87393,
-        "runs": 3,
-        "kmhRange": [
-          10.8961,
-          11.5532
-        ]
-      },
-      "dense": {
-        "cars": 790,
-        "kmh": 9.73952,
-        "stopped": 31.01443,
-        "slow": 40.48611,
-        "tripMin": 8.34421,
-        "tripsH": 1434.66667,
-        "genH": 2644,
-        "waiting": 0,
-        "hh": 7550.3,
-        "km": 60.62314,
-        "served": 54.26122,
-        "runs": 3,
-        "kmhRange": [
-          9.68785,
-          9.83609
-        ]
-      }
-    },
-    "local15_2_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 208,
-      "direct": 19,
-      "km": 18.52925,
-      "sim": {
-        "cars": 1148,
-        "kmh": 12.78519,
-        "stopped": 25.99409,
-        "slow": 31.99253,
-        "tripMin": 10.56143,
-        "tripsH": 1473.33333,
-        "genH": 3344,
-        "waiting": 0,
-        "hh": 9549.7,
-        "km": 78.56852,
-        "served": 44.05901,
-        "runs": 3,
-        "kmhRange": [
-          12.76816,
-          12.79581
-        ]
-      },
-      "dense": {
-        "cars": 985,
-        "kmh": 9.92974,
-        "stopped": 30.41013,
-        "slow": 39.01623,
-        "tripMin": 9.01955,
-        "tripsH": 1785.33333,
-        "genH": 3344,
-        "waiting": 0,
-        "hh": 9549.7,
-        "km": 60.62314,
-        "served": 53.38915,
-        "runs": 3,
-        "kmhRange": [
-          9.61993,
-          10.33599
-        ]
-      }
-    },
-    "terrain_2_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 207,
-      "direct": 12,
-      "km": 18.48412,
-      "sim": {
-        "cars": 957,
-        "kmh": 13.50189,
-        "stopped": 23.36089,
-        "slow": 32.57328,
-        "tripMin": 10.10706,
-        "tripsH": 1381.33333,
-        "genH": 2952,
-        "waiting": 0,
-        "hh": 8433.1,
-        "km": 78.27555,
-        "served": 46.79313,
-        "runs": 3,
-        "kmhRange": [
-          13.29154,
-          13.66573
-        ]
-      },
-      "dense": {
-        "cars": 872,
-        "kmh": 10.21731,
-        "stopped": 30.06715,
-        "slow": 38.86063,
-        "tripMin": 8.57083,
-        "tripsH": 1556,
-        "genH": 2952,
-        "waiting": 0,
-        "hh": 8433.1,
-        "km": 60.62314,
-        "served": 52.71003,
-        "runs": 3,
-        "kmhRange": [
-          9.91167,
-          10.62488
-        ]
-      }
-    },
-    "hybrid_2_v": {
-      "gates": 15,
-      "entries": 23,
-      "links": 156,
-      "direct": 14,
-      "km": 14.53579,
-      "sim": {
-        "cars": 1019,
-        "kmh": 10.7236,
-        "stopped": 31.17349,
-        "slow": 30.86983,
-        "tripMin": 9.80853,
-        "tripsH": 1369.33333,
-        "genH": 3028,
-        "waiting": 0,
-        "hh": 8652.6,
-        "km": 74.47941,
-        "served": 45.22237,
-        "runs": 3,
-        "kmhRange": [
-          10.59849,
-          10.82873
-        ]
-      },
-      "dense": {
-        "cars": 897,
-        "kmh": 9.53747,
-        "stopped": 31.93129,
-        "slow": 39.94303,
-        "tripMin": 8.33452,
-        "tripsH": 1576,
-        "genH": 3028,
-        "waiting": 0,
-        "hh": 8652.6,
-        "km": 60.62314,
-        "served": 52.04756,
-        "runs": 3,
-        "kmhRange": [
-          9.36825,
-          9.69612
-        ]
-      }
-    },
-    "soft_1": {
-      "gates": 15,
-      "entries": 23,
-      "links": 149,
-      "direct": 12,
-      "km": 14.43651,
-      "sim": {
-        "cars": 1102,
-        "kmh": 12.25923,
-        "stopped": 27.31856,
-        "slow": 33.36595,
-        "tripMin": 9.79971,
-        "tripsH": 1728,
-        "genH": 3532,
-        "waiting": 0,
-        "hh": 10095.6,
-        "km": 74.8974,
-        "served": 48.92412,
-        "runs": 3,
-        "kmhRange": [
-          12.18894,
-          12.39788
-        ]
-      },
-      "dense": {
-        "cars": 1008,
-        "kmh": 10.14736,
-        "stopped": 30.64248,
-        "slow": 37.75511,
-        "tripMin": 8.2701,
-        "tripsH": 1882.66667,
-        "genH": 3532,
-        "waiting": 0,
-        "hh": 10095.6,
-        "km": 60.62314,
-        "served": 53.30313,
-        "runs": 3,
-        "kmhRange": [
-          9.99116,
-          10.40543
-        ]
-      }
-    },
-    "super_1": {
-      "gates": 15,
-      "entries": 23,
-      "links": 93,
-      "direct": 10,
-      "km": 9.51887,
-      "sim": {
-        "cars": 859,
-        "kmh": 11.07949,
-        "stopped": 29.48038,
-        "slow": 32.57979,
-        "tripMin": 9.5471,
-        "tripsH": 1422.66667,
-        "genH": 2772,
-        "waiting": 0,
-        "hh": 7917.3,
-        "km": 69.81401,
-        "served": 51.32275,
-        "runs": 3,
-        "kmhRange": [
-          11.03848,
-          11.15441
-        ]
-      },
-      "dense": {
-        "cars": 814,
-        "kmh": 10.03426,
-        "stopped": 30.3414,
-        "slow": 39.78074,
-        "tripMin": 8.36882,
-        "tripsH": 1484,
-        "genH": 2772,
-        "waiting": 0,
-        "hh": 7917.3,
-        "km": 60.62314,
-        "served": 53.53535,
-        "runs": 3,
-        "kmhRange": [
-          9.92166,
-          10.10059
-        ]
-      }
-    },
-    "local15_1": {
-      "gates": 15,
-      "entries": 23,
-      "links": 178,
-      "direct": 13,
-      "km": 17.12547,
-      "sim": {
-        "cars": 1164,
-        "kmh": 12.27663,
-        "stopped": 28.1088,
-        "slow": 32.18266,
-        "tripMin": 10.049,
-        "tripsH": 1550.66667,
-        "genH": 3472,
-        "waiting": 0,
-        "hh": 9916.7,
-        "km": 77.55715,
-        "served": 44.66206,
-        "runs": 3,
-        "kmhRange": [
-          12.15939,
-          12.44731
-        ]
-      },
-      "dense": {
-        "cars": 1032,
-        "kmh": 9.60628,
-        "stopped": 31.90324,
-        "slow": 38.51426,
-        "tripMin": 8.73591,
-        "tripsH": 1840,
-        "genH": 3472,
-        "waiting": 0,
-        "hh": 9916.7,
-        "km": 60.62314,
-        "served": 52.99539,
-        "runs": 3,
-        "kmhRange": [
-          9.40236,
-          9.7739
-        ]
-      }
-    },
-    "terrain_1": {
-      "gates": 15,
-      "entries": 23,
-      "links": 169,
-      "direct": 9,
-      "km": 17.01169,
+      "links": 30,
+      "direct": 2,
+      "km": 2.46931,
       "sim": {
         "cars": 981,
-        "kmh": 13.25713,
-        "stopped": 24.33556,
-        "slow": 32.99272,
-        "tripMin": 9.4193,
-        "tripsH": 1485.33333,
-        "genH": 3080,
+        "kmh": 10.19947,
+        "stopped": 31.39601,
+        "slow": 36.40195,
+        "tripMin": 8.90685,
+        "tripsH": 1724,
+        "genH": 3256,
         "waiting": 0,
-        "hh": 8800.1,
-        "km": 77.22685,
-        "served": 48.22511,
+        "hh": 9307.6,
+        "km": 63.09207,
+        "served": 52.9484,
         "runs": 3,
         "kmhRange": [
-          13.17861,
-          13.3322
+          10.09854,
+          10.33819
         ]
       },
       "dense": {
-        "cars": 902,
-        "kmh": 10.25831,
-        "stopped": 29.9235,
-        "slow": 38.63352,
-        "tripMin": 8.58876,
-        "tripsH": 1642.66667,
-        "genH": 3080,
+        "cars": 968,
+        "kmh": 9.66247,
+        "stopped": 31.96933,
+        "slow": 38.82198,
+        "tripMin": 8.74579,
+        "tripsH": 1660,
+        "genH": 3256,
         "waiting": 0,
-        "hh": 8800.1,
+        "hh": 9307.6,
         "km": 60.62314,
-        "served": 53.33333,
+        "served": 50.9828,
         "runs": 3,
         "kmhRange": [
-          10.01297,
-          10.54924
+          9.63785,
+          9.69986
         ]
       }
     },
-    "hybrid_1": {
+    "local20.A": {
       "gates": 15,
       "entries": 23,
-      "links": 136,
-      "direct": 11,
-      "km": 13.57547,
+      "links": 49,
+      "direct": 3,
+      "km": 4.32184,
       "sim": {
-        "cars": 1051,
-        "kmh": 10.53317,
-        "stopped": 31.77137,
-        "slow": 31.59566,
-        "tripMin": 9.63007,
-        "tripsH": 1414.66667,
-        "genH": 3156,
+        "cars": 958,
+        "kmh": 10.9907,
+        "stopped": 29.8019,
+        "slow": 36.071,
+        "tripMin": 8.84619,
+        "tripsH": 1554.66667,
+        "genH": 3128,
         "waiting": 0,
-        "hh": 9019.6,
-        "km": 73.96909,
-        "served": 44.82467,
+        "hh": 8937.4,
+        "km": 64.954,
+        "served": 49.70162,
         "runs": 3,
         "kmhRange": [
-          10.45072,
-          10.63149
+          10.68507,
+          11.17294
         ]
       },
       "dense": {
-        "cars": 931,
-        "kmh": 9.44858,
-        "stopped": 32.6244,
-        "slow": 39.34688,
-        "tripMin": 8.23808,
-        "tripsH": 1649.33333,
-        "genH": 3156,
+        "cars": 926,
+        "kmh": 10.23376,
+        "stopped": 29.04842,
+        "slow": 40.18219,
+        "tripMin": 8.85191,
+        "tripsH": 1645.33333,
+        "genH": 3128,
         "waiting": 0,
-        "hh": 9019.6,
+        "hh": 8937.4,
         "km": 60.62314,
-        "served": 52.26025,
+        "served": 52.60017,
         "runs": 3,
         "kmhRange": [
-          9.20025,
-          9.85609
+          10.10734,
+          10.36521
         ]
       }
     },
-    "soft_1_v": {
+    "terrain.A": {
       "gates": 15,
       "entries": 23,
-      "links": 149,
-      "direct": 12,
-      "km": 14.43651,
+      "links": 39,
+      "direct": 2,
+      "km": 3.49743,
       "sim": {
-        "cars": 1102,
-        "kmh": 12.25923,
-        "stopped": 27.31856,
-        "slow": 33.36595,
-        "tripMin": 9.79971,
-        "tripsH": 1728,
-        "genH": 3532,
+        "cars": 864,
+        "kmh": 10.92125,
+        "stopped": 29.92014,
+        "slow": 36.89311,
+        "tripMin": 8.86322,
+        "tripsH": 1482.66667,
+        "genH": 2836,
         "waiting": 0,
-        "hh": 10095.6,
-        "km": 74.8974,
-        "served": 48.92412,
+        "hh": 8103.1,
+        "km": 64.11502,
+        "served": 52.28021,
         "runs": 3,
         "kmhRange": [
-          12.18894,
-          12.39788
+          10.71567,
+          11.24615
         ]
       },
       "dense": {
-        "cars": 1008,
-        "kmh": 10.14736,
-        "stopped": 30.64248,
-        "slow": 37.75511,
-        "tripMin": 8.2701,
-        "tripsH": 1882.66667,
-        "genH": 3532,
+        "cars": 843,
+        "kmh": 10.03559,
+        "stopped": 30.10505,
+        "slow": 40.10957,
+        "tripMin": 8.58651,
+        "tripsH": 1540,
+        "genH": 2836,
         "waiting": 0,
-        "hh": 10095.6,
+        "hh": 8103.1,
         "km": 60.62314,
-        "served": 53.30313,
+        "served": 54.30183,
         "runs": 3,
         "kmhRange": [
-          9.99116,
-          10.40543
+          9.95317,
+          10.1448
         ]
       }
     },
-    "super_1_v": {
+    "hybrid.A": {
       "gates": 15,
       "entries": 23,
-      "links": 93,
-      "direct": 10,
-      "km": 9.51887,
+      "links": 32,
+      "direct": 3,
+      "km": 3.34676,
       "sim": {
-        "cars": 859,
-        "kmh": 11.07949,
-        "stopped": 29.48038,
-        "slow": 32.57979,
-        "tripMin": 9.5471,
-        "tripsH": 1422.66667,
-        "genH": 2772,
+        "cars": 1056,
+        "kmh": 9.5859,
+        "stopped": 35.54749,
+        "slow": 35.01143,
+        "tripMin": 9.09141,
+        "tripsH": 1482.66667,
+        "genH": 3240,
         "waiting": 0,
-        "hh": 7917.3,
-        "km": 69.81401,
-        "served": 51.32275,
+        "hh": 9261.1,
+        "km": 63.94112,
+        "served": 45.76132,
         "runs": 3,
         "kmhRange": [
-          11.03848,
-          11.15441
+          9.34999,
+          9.81769
         ]
       },
       "dense": {
-        "cars": 814,
-        "kmh": 10.03426,
-        "stopped": 30.3414,
-        "slow": 39.78074,
-        "tripMin": 8.36882,
-        "tripsH": 1484,
-        "genH": 2772,
+        "cars": 959,
+        "kmh": 9.67133,
+        "stopped": 31.41322,
+        "slow": 39.49633,
+        "tripMin": 8.88117,
+        "tripsH": 1762.66667,
+        "genH": 3240,
         "waiting": 0,
-        "hh": 7917.3,
+        "hh": 9261.1,
         "km": 60.62314,
-        "served": 53.53535,
+        "served": 54.40329,
         "runs": 3,
         "kmhRange": [
-          9.92166,
-          10.10059
+          9.49496,
+          9.9415
         ]
       }
     },
-    "local15_1_v": {
+    "soft.B": {
       "gates": 15,
       "entries": 23,
-      "links": 178,
-      "direct": 13,
-      "km": 17.12547,
+      "links": 59,
+      "direct": 6,
+      "km": 5.02914,
       "sim": {
-        "cars": 1164,
-        "kmh": 12.27663,
-        "stopped": 28.1088,
-        "slow": 32.18266,
-        "tripMin": 10.049,
-        "tripsH": 1550.66667,
-        "genH": 3472,
+        "cars": 1053,
+        "kmh": 10.87136,
+        "stopped": 31.1057,
+        "slow": 34.93702,
+        "tripMin": 9.71162,
+        "tripsH": 1842.66667,
+        "genH": 3500,
         "waiting": 0,
-        "hh": 9916.7,
-        "km": 77.55715,
-        "served": 44.66206,
+        "hh": 10002.8,
+        "km": 65.60416,
+        "served": 52.64762,
         "runs": 3,
         "kmhRange": [
-          12.15939,
-          12.44731
+          10.73023,
+          10.9674
         ]
       },
       "dense": {
-        "cars": 1032,
-        "kmh": 9.60628,
-        "stopped": 31.90324,
-        "slow": 38.51426,
-        "tripMin": 8.73591,
-        "tripsH": 1840,
-        "genH": 3472,
+        "cars": 1034,
+        "kmh": 9.84608,
+        "stopped": 31.3812,
+        "slow": 38.4953,
+        "tripMin": 8.85585,
+        "tripsH": 1896,
+        "genH": 3500,
         "waiting": 0,
-        "hh": 9916.7,
+        "hh": 10002.8,
         "km": 60.62314,
-        "served": 52.99539,
+        "served": 54.17143,
         "runs": 3,
         "kmhRange": [
-          9.40236,
-          9.7739
+          9.66232,
+          9.95133
         ]
       }
     },
-    "terrain_1_v": {
+    "super.B": {
       "gates": 15,
       "entries": 23,
-      "links": 169,
-      "direct": 9,
-      "km": 17.01169,
+      "links": 41,
+      "direct": 4,
+      "km": 2.99284,
       "sim": {
-        "cars": 981,
-        "kmh": 13.25713,
-        "stopped": 24.33556,
-        "slow": 32.99272,
-        "tripMin": 9.4193,
-        "tripsH": 1485.33333,
-        "genH": 3080,
+        "cars": 1085,
+        "kmh": 10.39115,
+        "stopped": 31.29123,
+        "slow": 34.92096,
+        "tripMin": 9.45884,
+        "tripsH": 1926.66667,
+        "genH": 3636,
         "waiting": 0,
-        "hh": 8800.1,
-        "km": 77.22685,
-        "served": 48.22511,
+        "hh": 10392,
+        "km": 63.59143,
+        "served": 52.98863,
         "runs": 3,
         "kmhRange": [
-          13.17861,
-          13.3322
+          10.143,
+          10.68641
         ]
       },
       "dense": {
-        "cars": 902,
-        "kmh": 10.25831,
-        "stopped": 29.9235,
-        "slow": 38.63352,
-        "tripMin": 8.58876,
-        "tripsH": 1642.66667,
-        "genH": 3080,
+        "cars": 1093,
+        "kmh": 9.56404,
+        "stopped": 32.21956,
+        "slow": 38.46064,
+        "tripMin": 8.77344,
+        "tripsH": 1860,
+        "genH": 3636,
         "waiting": 0,
-        "hh": 8800.1,
+        "hh": 10392,
         "km": 60.62314,
-        "served": 53.33333,
+        "served": 51.15512,
         "runs": 3,
         "kmhRange": [
-          10.01297,
-          10.54924
+          9.46483,
+          9.66628
         ]
       }
     },
-    "hybrid_1_v": {
+    "local20.B": {
       "gates": 15,
       "entries": 23,
-      "links": 136,
-      "direct": 11,
-      "km": 13.57547,
+      "links": 61,
+      "direct": 6,
+      "km": 5.05647,
       "sim": {
-        "cars": 1051,
-        "kmh": 10.53317,
-        "stopped": 31.77137,
-        "slow": 31.59566,
-        "tripMin": 9.63007,
-        "tripsH": 1414.66667,
-        "genH": 3156,
+        "cars": 1010,
+        "kmh": 11.62248,
+        "stopped": 28.21996,
+        "slow": 34.89125,
+        "tripMin": 9.32515,
+        "tripsH": 1984,
+        "genH": 3556,
         "waiting": 0,
-        "hh": 9019.6,
-        "km": 73.96909,
-        "served": 44.82467,
+        "hh": 10156.1,
+        "km": 65.65539,
+        "served": 55.79303,
         "runs": 3,
         "kmhRange": [
-          10.45072,
-          10.63149
+          11.34556,
+          12.10088
         ]
       },
       "dense": {
-        "cars": 931,
-        "kmh": 9.44858,
-        "stopped": 32.6244,
-        "slow": 39.34688,
-        "tripMin": 8.23808,
-        "tripsH": 1649.33333,
-        "genH": 3156,
+        "cars": 1022,
+        "kmh": 10.09391,
+        "stopped": 30.7221,
+        "slow": 38.05603,
+        "tripMin": 8.66274,
+        "tripsH": 1988,
+        "genH": 3556,
         "waiting": 0,
-        "hh": 9019.6,
+        "hh": 10156.1,
         "km": 60.62314,
-        "served": 52.26025,
+        "served": 55.90551,
         "runs": 3,
         "kmhRange": [
-          9.20025,
-          9.85609
+          9.95341,
+          10.23084
+        ]
+      }
+    },
+    "terrain.B": {
+      "gates": 15,
+      "entries": 23,
+      "links": 56,
+      "direct": 3,
+      "km": 4.86632,
+      "sim": {
+        "cars": 995,
+        "kmh": 11.46731,
+        "stopped": 28.24861,
+        "slow": 35.60043,
+        "tripMin": 9.31932,
+        "tripsH": 1705.33333,
+        "genH": 3284,
+        "waiting": 0,
+        "hh": 9377.8,
+        "km": 65.46565,
+        "served": 51.92854,
+        "runs": 3,
+        "kmhRange": [
+          11.00395,
+          11.7462
+        ]
+      },
+      "dense": {
+        "cars": 959,
+        "kmh": 9.73229,
+        "stopped": 31.19219,
+        "slow": 39.78446,
+        "tripMin": 8.39638,
+        "tripsH": 1753.33333,
+        "genH": 3284,
+        "waiting": 0,
+        "hh": 9377.8,
+        "km": 60.62314,
+        "served": 53.39017,
+        "runs": 3,
+        "kmhRange": [
+          9.56499,
+          9.8628
+        ]
+      }
+    },
+    "hybrid.B": {
+      "gates": 15,
+      "entries": 23,
+      "links": 54,
+      "direct": 5,
+      "km": 4.55056,
+      "sim": {
+        "cars": 1115,
+        "kmh": 10.29865,
+        "stopped": 32.7794,
+        "slow": 34.32136,
+        "tripMin": 9.34429,
+        "tripsH": 1818.66667,
+        "genH": 3600,
+        "waiting": 0,
+        "hh": 10284.3,
+        "km": 65.13235,
+        "served": 50.51852,
+        "runs": 3,
+        "kmhRange": [
+          10.03525,
+          10.45017
+        ]
+      },
+      "dense": {
+        "cars": 1081,
+        "kmh": 9.4637,
+        "stopped": 32.5774,
+        "slow": 38.59674,
+        "tripMin": 8.76726,
+        "tripsH": 1856,
+        "genH": 3600,
+        "waiting": 0,
+        "hh": 10284.3,
+        "km": 60.62314,
+        "served": 51.55556,
+        "runs": 3,
+        "kmhRange": [
+          9.15062,
+          9.66651
         ]
       }
     }

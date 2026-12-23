@@ -25,7 +25,7 @@ const b = { units: new Map(group.map(u => [u.blk, u])), total: sumImpacts(group)
 
 test("citizen summaries and both maps use the selected area and population-weighted walking time", () => {
   const left = unit(1, 3, 0, 0), right = unit(2, 1, 0, 0);
-  const speed = read("../src/config/params.json").scenario.local15.walkMPerMin;
+  const speed = read("../src/config/params.json").scenario.local20.walkMPerMin;
   Object.assign(left.before.access.school, { people: 3, metrePeople: 3 * 2 * speed });
   Object.assign(right.before.access.school, { people: 1, metrePeople: 10 * speed });
   const units = [left, right], project = { units: new Map(units.map(u => [u.blk, u])), total: sumImpacts(units) };

@@ -28,6 +28,7 @@ import { CAR_COLORS, subscribeReplay, useTraffic } from "@/lib/trafficStore";
 import { drawVehicles } from "@/lib/traffic/vehicleCanvas";
 import { IDLE_COLOR, SPEED_COLOR, speedClass } from "@/lib/traffic/sim";
 import { DETOUR, useBenefit, useBenefitMap } from "@/lib/benefit";
+import { PLAN_LAND } from "@/lib/planLand";
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const FLOOR_H = 3.2;
@@ -116,7 +117,7 @@ export const SCEN_ROLE: Record<string, { label: string; color: string }> = {
   res: { label: "Орон сууц", color: "#e9dcc3" }, school: { label: "Сургууль", color: "#bf9440" }, kinder: { label: "Цэцэрлэг", color: "#c77a9a" },
 };
 export const GREEN_ROLE: Record<string, { label: string; color: string }> = {
-  park: { label: "Цэцэрлэгт хүрээлэн", color: GREEN.park }, court: { label: "Дотоод хашаа", color: GREEN.court }, corridor: { label: "Үерийн ногоон коридор", color: GREEN.corridor }, slope: { label: "Эгц налуу — ногоон", color: GREEN.slope },
+  park: { label: "Цэцэрлэгт хүрээлэн", color: GREEN.park }, court: { label: "Дотоод хашаа", color: GREEN.court }, corridor: { label: "Үерийн ногоон коридор", color: GREEN.corridor }, slope: { label: "Хамгаалалтын ногоон · эгц, тохиромж бага", color: GREEN.slope },
 };
 
 export const DEFAULT_LAYERS: Record<string, boolean> = { imesh: false, dsmimg: false, khoroo: true, bmesh: false, ortho: false, units: false, buildings: true, gers: true, parcels: true, osm: true, scenGreen: true, hazard: false, boundary: true };
@@ -513,7 +514,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const sym = mode === "3d" ? extrude : flat;
     L.bmesh.visible = real && !im;
     L.imesh.visible = im;
-    for (const [g, gr] of Object.entries(R.current.bm ?? {})) gr.visible = !(sc && ((+g >= 1 && +g <= 3 && +g <= scen.maxPhase) || (+g === 4 && scen.useVacant)));
+    for (const [g, gr] of Object.entries(R.current.bm ?? {})) gr.visible = !(sc && (+g === 1 || (+g === 2 && scen.site === "B")));      // "1" = A-д, "2" = зөвхөн B-д чөлөөлөх барилга
     L.scenBld.renderer = { type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
       uniqueValueInfos: Object.entries(SCEN_ROLE).map(([k, v]) => ({ value: k, symbol: plannedOverview
         ? fill(k === "res" ? COMPARISON.home : v.color, .99, "rgba(32,63,93,.72)", .38) : sym(v.color) })),
@@ -743,26 +744,24 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const lotAssets = relocView && screen.lot && data ? data.inventory.assets : null;
     const lotPid = lotAssets ? new Set(lotAssets.filter(a => a.k === "p" && lotMatch(a, screen.lot!)).map(a => a.id)) : null;
     const lotIn = (k: "p" | "b" | "g", f: string) => !lotPid ? "" : `${f} IN (${lotAssets!.filter(a => a.k === k && (k === "p" ? lotPid.has(a.id) : a.pid != null && lotPid.has(a.pid))).map(a => a.id).join(",") || 0})`;
-    const gone = rows.filter(r=>r.redev && r.phase<=scen.maxPhase).map(r=>r.blk).join(",");
-    // Хувилбар: сонгосон талбайд чөлөөлөгдөх барилга, гэрийг нууна (A: ногоон, B: + шар)
-    const retained = section==="scenario" ? `clr > ${scen.site === "B" ? 1 : 0}` : showProposal ? `NOT (redev = 1 AND blk IN (${gone || 0}))` : "";
+    // Хувилбар, төлөвлөсний дараах харагдац: сонгосон талбайд чөлөөлөгдөх барилга, гэрийг нууна (planLand.json → sites.<талбай>.gone)
+    const retained = (key: "b" | "g", id: string) => section==="scenario" || showProposal ? `${id} NOT IN (${PLAN_LAND.sites[scen.site].gone[key].join(",") || 0})` : "";
     const objectWhere = (id:string) => activeSuit?.ids.length ? `${id} IN (${activeSuit.ids.join(",")})` : "1=0";
     const where = (...parts:string[]) => [blockWhere,...parts].filter(Boolean).join(" AND ");
-    const zone = `((zone = 'ger' AND phase <= ${scen.maxPhase})${scen.useVacant ? " OR zone = 'vacant'" : ""})`;
     const plan = `scen = '${scen.id}' AND site = '${scen.site}'`;
     const filters = [
       [L.scenGreen,where(plan,"kind = 'green'")],
       [L.scenLot,where(plan,"kind = 'lot'")],
       [L.scenBld,where(plan,"kind = 'bld'")],
       [L.scenStreet,where(plan, overviewPair ? (secondary ? "" : "cls = 'existing'") : scenExisting ? "" : "cls <> 'existing'")],
-      [L.scenRoad,`scen = '${scen.id}' AND ${zone}`],
-      [L.scenTrees,`scen = '${scen.id}' AND ${zone}`],
-      [L.scenGround,zone],
+      [L.scenRoad,plan],
+      [L.scenTrees,plan],
+      [L.scenGround,`site = '${scen.site}'`],
       [L.facilities,facilityFilter],
       [L.units,blockWhere],
       [L.parcels,where(clearance,category,lotIn("p","pid"))],
-      [L.buildings,where(retained,clearance,category,lotIn("b","bid"),matchBuildings ? objectWhere("bid") : "")],
-      [L.gers,where(retained,clearance,category,lotIn("g","gid"),activeSuit?.kind==="g" ? objectWhere("gid") : "",
+      [L.buildings,where(retained("b","bid"),clearance,category,lotIn("b","bid"),matchBuildings ? objectWhere("bid") : "")],
+      [L.gers,where(retained("g","gid"),clearance,category,lotIn("g","gid"),activeSuit?.kind==="g" ? objectWhere("gid") : "",
         gerDuplicates.length ? `gid NOT IN (${gerDuplicates.join(",")})` : "")],
     ];
     for (const [layer,rule] of filters) {
@@ -774,7 +773,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       });
     }
     return () => { obsolete = true; };
-  }, [ready, tick, blockWhere, rows, scen.id, scen.site, scenExisting, scen.maxPhase, scen.useVacant, facilityFilter, prepView, screen, relocView, section, activeSuit, matchBuildings, gerDuplicates, data, showProposal, overviewPair, secondary]);
+  }, [ready, tick, blockWhere, rows, scen.id, scen.site, scenExisting, scen.maxPhase, facilityFilter, prepView, screen, relocView, section, activeSuit, matchBuildings, gerDuplicates, data, showProposal, overviewPair, secondary]);
 
   // Далд давхаргыг ч ArcGIS ачаалдаг тул сонгосон үед нь л зурагт нэмнэ.
   useEffect(() => {
@@ -853,23 +852,23 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const drop = () => { if (r.surf) { r.map.ground.layers.remove(r.surf); r.surf.destroy?.(); r.surf = undefined; } };
     if (!showBuildings3d && !imUse) { drop(); setSurfOn(false); return; }
     const mesh = imUse && meshRings ? { ext: MESH_EXT, rings: meshRings, drop: 1.2 } : undefined;
-    createTerrainLayer(mesh, mesh && scOn ? { maxPhase: scen.maxPhase, vacant: scen.useVacant } : null).then((lyr) => {
+    createTerrainLayer(mesh, mesh && scOn ? scen.site : null).then((lyr) => {
       if (dead || !lyr) { lyr?.destroy?.(); return; }
       drop(); r.surf = lyr; r.map.ground.layers.add(lyr); setSurfOn(true);
     }).catch((e) => console.error("[dtm]", e));
     return () => { dead = true; };
-  }, [ready, showBuildings3d, imUse, meshRings, scOn, scen.maxPhase, scen.useVacant]);
+  }, [ready, showBuildings3d, imUse, meshRings, scOn, scen.site]);
 
   // ── хувилбар: дахин төлөвлөх бүсэд серверийн mesh-ийг тайрч (clip), шинэ барилгыг цэвэр газарт суулгана ──
   useEffect(() => {
     const { L } = R.current, S = mods.current.scene; if (!ready || !imUse || !S) return;
     if (!scOn) { L.imesh.modifications = null; return; }
     let dead = false;
-    L.scenGround.queryFeatures({ where: `(zone = 'ger' AND phase <= ${scen.maxPhase})${scen.useVacant ? " OR zone = 'vacant'" : ""}`, returnGeometry: true, outSpatialReference: { wkid: 3857 } })
+    L.scenGround.queryFeatures({ where: `site = '${scen.site}'`, returnGeometry: true, outSpatialReference: { wkid: 3857 } })
       .then(({ features }: { features: Any[] }) => { if (!dead) L.imesh.modifications = new S.SceneModifications(features.map((f) => new S.SceneModification({ geometry: f.geometry, type: "clip" }))); })
       .catch((e: unknown) => console.warn("[imesh] clip", e));
     return () => { dead = true; };
-  }, [ready, imUse, scOn, scen.maxPhase, scen.useVacant]);
+  }, [ready, imUse, scOn, scen.site]);
 
   // ── замын хөдөлгөөн: хэмжсэн дундаж хурдаар гудамжийг будна ──
   // Одоогийн хөдөлгөөнд UBHub-ийн хучилтыг үзүүлж, хурдыг машин дээр ялгана.
@@ -956,9 +955,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   useEffect(() => {
     const lyr = R.current.L.scenMesh; if (!ready || !lyr || !realScen) return;
     let dead = false;
-    buildScenMesh({ id: scen.id, maxPhase: scen.maxPhase, useVacant: scen.useVacant, floorDelta: scen.floorDelta }).then((g) => { if (dead) return; lyr.removeAll(); if (g) lyr.add(g); }).catch((e) => console.warn("[scen3d]", e));
+    buildScenMesh({ id: scen.id, site: scen.site, floorDelta: scen.floorDelta }).then((g) => { if (dead) return; lyr.removeAll(); if (g) lyr.add(g); }).catch((e) => console.warn("[scen3d]", e));
     return () => { dead = true; };
-  }, [ready, realScen, scen.id, scen.maxPhase, scen.useVacant, scen.floorDelta]);
+  }, [ready, realScen, scen.id, scen.site, scen.floorDelta]);
 
   // ── 2D ⇄ 3D: идэвхтэй view-ийн container-ийг чөлөөлж, нөгөөг нь ижил харагдацаар (viewpoint) залгана ──
   useEffect(() => {

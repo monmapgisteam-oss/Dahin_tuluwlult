@@ -4,6 +4,7 @@ import { INDICATORS, P, SCORE_LEVELS, type Indicator, type Cat } from "./config"
 import { DEFAULT_COST, type CostParams } from "./cost";
 import { levelOf, scoreUnit, type Scored } from "./score";
 import type { Unit, SFeat, SStreet, ScenOpt } from "./model";
+import { isGone, type Site } from "./planLand";
 import { INIT_SCREEN, withRelocation, type Inventory, type Focus, type Screen, type SuitFilter } from "./screening";
 import type { BenefitId } from "./benefit";
 
@@ -14,7 +15,7 @@ export type Meta = {
   parcelGrp: Record<string, { n: number; ha: number }>;
   terrain: { source: string; hasDsm: boolean; slopeMean: number; slopeShare: number[]; slopeBreaks: number[]; elevMin: number; elevMax: number; floodAreaHa: number; steepAreaHa: number; maxAccHa: number };
 };
-export type Dw = { keep?: boolean; approx?: number; blk: number; pop: number; kind: string; lon: number; lat: number; d: Record<string, number> };
+export type Dw = { keep?: boolean; /** талбай (A/B) бүрд төлөвлөлтөөр чөлөөлөгдөж, шинэ сууцанд шилжих өрх эсэх */ gone?: Record<Site, boolean>; approx?: number; blk: number; pop: number; kind: string; lon: number; lat: number; d: Record<string, number> };
 export type Data = { inventory: Inventory; meta: Meta; units: Unit[]; dw: Dw[]; feats: SFeat[]; streets: SStreet[] };
 export type PrepView = "reloc" | "cost" | "site" | "benefit";
 export type BenefitPage = "overview" | "detail" | "traffic" | "air" | "soil" | "finance";
@@ -99,7 +100,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [inds, setInds] = useState<Indicator[]>(INDICATORS);
   const [dn, setDn] = useState<DN>(P.densityNorm);
   const [cost, setCost] = useState<CostParams>(DEFAULT_COST);
-  const [scen, setScen] = useState<ScenOpt>({ id: "soft", floorDelta: 0, useVacant: false, maxPhase: 3, site: "A" });
+  const [scen, setScen] = useState<ScenOpt>({ id: "soft", floorDelta: 0, maxPhase: 3, site: "A" });
   const [prepView, setPrepView] = useState<PrepView>("reloc");
   const [benefitPage, setBenefitPage] = useState<BenefitPage>("overview");
   const [detailMetric, setDetailMetric] = useState<BenefitId>("homes");
@@ -130,7 +131,7 @@ export function Provider({ children }: { children: ReactNode }) {
         const ci = (n: string) => d.cols.indexOf(n);
         setData({
           meta, inventory, units: withRelocation(u.features.map((x: { properties: Unit }) => x.properties), inventory.assets),
-          dw: d.rows.map((r: (number | string)[], i: number) => ({ keep: keepDid.has(i + 1), blk: r[ci("blk")], pop: r[ci("pop")], kind: r[ci("kind")], approx: r[ci("approx")] ?? 0, lon: r[ci("lon")], lat: r[ci("lat")], d: { bus: r[ci("bus")], kinder: r[ci("kinder")], school: r[ci("school")], health: r[ci("health")], schoolpub: r[ci("schoolpub")], healthfam: r[ci("healthfam")] } })),
+          dw: d.rows.map((r: (number | string)[], i: number) => ({ keep: keepDid.has(i + 1), gone: { A: isGone("A", "d", i + 1), B: isGone("B", "d", i + 1) }, blk: r[ci("blk")], pop: r[ci("pop")], kind: r[ci("kind")], approx: r[ci("approx")] ?? 0, lon: r[ci("lon")], lat: r[ci("lat")], d: { bus: r[ci("bus")], kinder: r[ci("kinder")], school: r[ci("school")], health: r[ci("health")], schoolpub: r[ci("schoolpub")], healthfam: r[ci("healthfam")] } })),
           feats: f.features.map((x: { properties: SFeat; geometry: { type: string; coordinates: number[][][] | number[][][][] } }) => ({ ...x.properties, c: centre(x.geometry) })), streets: s.features.map((x: { properties: SStreet }) => x.properties),
         });
       }).catch((e) => { if (!load.signal.aborted) setErr(String(e)); });

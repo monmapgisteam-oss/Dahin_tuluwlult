@@ -173,9 +173,9 @@ export const CASES: { id: CaseId; label: string; note: string }[] = [
   { id: "now", label: "Одоо", note: "UBHub зам · одоогийн өрх" },
   { id: "plan", label: "Төлөвлөсөн", note: "шинэ гудамж · ирээдүйн өрх" },
 ];
-/** Хувилбар, ээлж, нөөц газар, давхрын өөрчлөлтөөс ижил эрэлттэй хоёр сүлжээ сонгоно. */
+/** Хувилбар, талбай (A/B), давхрын өөрчлөлт → сүлжээ, эрэлтийн түлхүүр: "soft.A", "soft.B:2". */
 export function trafficKey(o: import("../model").ScenOpt) {
-  return `${o.id}_${o.maxPhase}${o.useVacant ? "_v" : ""}${o.floorDelta ? ":" + o.floorDelta : ""}`;
+  return `${o.id}.${o.site}${o.floorDelta ? ":" + o.floorDelta : ""}`;
 }
 export async function makeSim(id: CaseId, scen: string, seed = 7, homeFactor = 1): Promise<Sim> {
   // The planning batch explicitly requests "now" for its paired baseline and dense demand.
@@ -211,6 +211,6 @@ export async function measure(id: CaseId, scen: string, onProgress?: (share: num
     kmhRange: [Math.min(...runs.map((s) => s.kmh)), Math.max(...runs.map((s) => s.kmh))],
     edge: sim.net.edges.map((e, i) => ({ p: e.pts, c: sim.n.file.edges[e.src].c, lim: CLS[sim.n.file.edges[e.src].c].kmh, kmh: sim.edgeN[i] > 20 ? (sim.edgeV[i] / sim.edgeN[i]) * 3.6 : null })) };
 }
-if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).__traffic = async (id: CaseId, scen = "soft_3") => {
+if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") (window as unknown as Record<string, unknown>).__traffic = async (id: CaseId, scen = "soft.A") => {
   const t0 = performance.now(), r = await measure(id, scen); return JSON.stringify({ ...r, edge: r.edge.length, sec: Math.round((performance.now() - t0) / 100) / 10 });
 };

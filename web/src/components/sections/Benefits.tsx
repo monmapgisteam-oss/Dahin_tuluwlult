@@ -8,7 +8,8 @@ import {
   benefitScope, greenPerPerson, isService, meanDistance, setRates, signed, useBenefit, useRates, walkMinutes,
   type Benefit, type BenefitId, type Impact, type Rates, type Service,
 } from "@/lib/benefit";
-import { relocCost, relocQty, scenFin, scenQty, type ScenQty } from "@/lib/model";
+import { relocCost, scenFin, scenQty, type ScenQty } from "@/lib/model";
+import { planReloc } from "@/lib/clearance";
 import { mnt, nf, usdM } from "@/lib/format";
 import { Flag, HBars, Kpi, Num, Section, Tabs } from "../ui";
 import CitizenOverview from "./CitizenOverview";
@@ -219,7 +220,7 @@ export default function Benefits() {
   const model = useMemo(() => {
     if (!data) return null;
     const q = scenQty(data.feats, data.streets, rows, scen, cost);
-    const relocation = relocCost(relocQty(rows, scen.maxPhase), cost);
+    const relocation = relocCost(planReloc(scen.site, rows, data.inventory.assets), cost);
     return { q, fin: scenFin(q, relocation, scen, cost) };
   }, [data, rows, cost, scen]);
   if (!ben || !model) return null;
@@ -257,7 +258,7 @@ export default function Benefits() {
             <button key={r.blk} className={selected === r.blk ? "on" : ""}
               aria-pressed={selected === r.blk} onClick={() => setSelected(selected === r.blk ? null : r.blk)}>
               <span className="num dim">{i + 1}</span><span>{r.name}</span>
-              <span className="dim">{r.redev ? "дахин төлөвлөх" : r.utype === "vacant" && scen.useVacant ? "сул" : "үлдэх"}</span>
+              <span className="dim">{ben.units.get(r.blk)?.scope ? "төлөвлөх талбайтай" : "үлдэх"}</span>
               <span className="mini"><i style={{ width: (Math.abs(value) / rank.max * 100) + "%", background: color }} /></span>
               <span className="num">{benefitText(value, benefit)}</span>
             </button>

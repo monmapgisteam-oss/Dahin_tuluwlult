@@ -33,11 +33,11 @@ const paramsMatch = (["warmS", "measureS", "peakShare", "throughPerEntryH", "car
 
 function PeakTrial({ base }: {base:Metrics}) {
   const {scen}=useApp();
-  const light = shifted[scen.id+"_3@20"]?.sim;
-  const lighter = shifted[scen.id+"_3@40"]?.sim;
+  const light = shifted[scen.id+"."+scen.site+"@20"]?.sim;
+  const lighter = shifted[scen.id+"."+scen.site+"@40"]?.sim;
   if (!light || !lighter || [light,lighter].some(t=>Math.abs(t.hh-base.hh)>.06) ||
       !paramsMatch || peak.throughPerEntryH!==trafficParams.throughPerEntryH ||
-      scen.useVacant || scen.maxPhase!==3 || scen.floorDelta!==0) return null;
+      scen.floorDelta!==0) return null;
   return <details>
     <summary>Оргил цагийн эрэлт · −20% / −40%</summary>
     <table className="tbl trafTbl">
@@ -131,20 +131,21 @@ type Surveys = Partial<Record<PlanId, Awaited<ReturnType<typeof loadSurvey>> | n
 function AccessGrid() {
   const { data, rows, scen, inds, pubOnly, go, setSelected } = useApp();
   const rates = useRates();
-  const period = [scen.maxPhase, Number(scen.useVacant)].join(".");
-  const [cache, setCache] = useState<{ period: string; surveys: Surveys } | null>(null);
+  const site = scen.site;
+  const [cache, setCache] = useState<{ site: string; surveys: Surveys } | null>(null);
   useEffect(() => {
     let active = true;
-    Promise.all(PLAN_IDS.map(async id => [id, await loadSurvey(id + "." + period).catch(() => null)] as const))
-      .then(items => { if (active) setCache({ period, surveys: Object.fromEntries(items) }); });
+    Promise.all(PLAN_IDS.map(async id => [id, await loadSurvey(id + "." + site).catch(() => null)] as const))
+      .then(items => { if (active) setCache({ site, surveys: Object.fromEntries(items) }); });
     return () => { active = false; };
-  }, [period]);
+  }, [site]);
   const access = useMemo(() => {
-    if (!data || cache?.period !== period) return null;
+    if (!data || cache?.site !== site) return null;
+    const surveys = cache.surveys;
     const radius = Object.fromEntries(SERVICES.map(k => [k, inds.find(i => i.id === k)?.radius ?? 500])) as Record<Service, number>;
-    const entries = PLAN_IDS.map(id => [id, computeBenefit(data, rows, { ...scen, id }, radius, pubOnly, rates, cache.surveys[id])] as const);
+    const entries = PLAN_IDS.map(id => [id, computeBenefit(data, rows, { ...scen, id }, radius, pubOnly, rates, surveys[id])] as const);
     return { radius, byId: new Map(entries) };
-  }, [data, rows, scen, rates, period, cache, inds, pubOnly]);
+  }, [data, rows, scen, site, rates, cache, inds, pubOnly]);
   if (!access) return <p className="muted" role="status">Явган замын зайг уншиж байна…</p>;
   const show = (id: PlanId, time: "before" | "after") => {
     const b = access.byId.get(id)!;

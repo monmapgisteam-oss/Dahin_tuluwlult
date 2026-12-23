@@ -13,9 +13,17 @@ const Icon = ({ d, size = 18 }: { d: string; size?: number }) =>
 const PLAN_ICON: Record<PlanId, string> = {
   soft: "M3 3h6v6H3zm8 0h6v6h-6zM3 11h6v6H3zm8 0h6v6h-6z",
   super: "M2 2h16v16H2zM7 7h6v6H7z",
-  local15: "M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 3v5l3 2",
+  local20: "M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 3v5l3 2",
   terrain: "M2 14c3-3 5 1 8-2s5-1 8-3M2 9c3-3 5 1 8-2s5-1 8-3M2 18h16",
   hybrid: "M3 17V9h4v8m0 0V4h5v13m0 0v-6h5v6M2 17h16",
+};
+/** Загвар бүрийн гол санаа — analysis/05_scenarios.py-ийн дүрэмтэй ижил. */
+const PLAN_NOTES: Record<PlanId, string> = {
+  soft: "Жижиг блок, 5–6 давхар хүрээлсэн барилга, дотоод хашаа. Хүний хэмжээст гудамж.",
+  super: "Одоогийн зам гадна хүрээ болж, дотор нь тайван гудамж. Цөөн, өндөр шугаман барилга, том ногоон.",
+  local20: "Холимог ашиглалттай жижиг блок. Сургууль, цэцэрлэгийг 20 минутын алхалтад жигд хуваарилсан.",
+  terrain: "Барилга, гудамж өндрийн шугам дагана. Газар шорооны ажил бага, нягтрал бага.",
+  hybrid: "Гол замын дагуу өндөр, тэгш газарт дунд, налууд нам барилга.",
 };
 const VIEWS: { v: ScenView; label: string; d: string }[] = [
   { v: "plan", label: "Төлөвлөгөө", d: "M3 17V7l5-3v13m0-8 5-3v11m0-7h4v7M2 17h16" },
@@ -42,7 +50,7 @@ export default function ScenarioControls({ q }: { q: ScenQty }) {
   const metrics = [
     { label: "Төлөвлөх талбай", value: nf(q.zoneHa, 1), unit: "га", d: METRIC_ICON.area },
     { label: "Шинэ сууц", value: nf(q.hh), unit: "айл", d: METRIC_ICON.hh },
-    { label: "Бүсийн хүн ам", value: nf(q.pop + q.keepPop), unit: "хүн", d: METRIC_ICON.pop },
+    { label: "Шинэ хүн ам", value: nf(q.pop), unit: "хүн", d: METRIC_ICON.pop },
     { label: "Шинэ барилга", value: nf(q.bld), unit: q.bld ? `≤ ${q.maxFloors} давхар` : "", d: METRIC_ICON.bld },
   ];
   return <>
@@ -70,6 +78,7 @@ export default function ScenarioControls({ q }: { q: ScenQty }) {
           <Icon size={15} d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4M10 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z" /><span>Ойртох</span>
         </button>
       </div>
+      <p className={s.planNote}>{PLAN_NOTES[scen.id]}</p>
       <dl className={s.metrics}>
         {metrics.map(m => <div key={m.label} className={s.metric}><dt>{m.label}</dt>
           <dd><span className={s.metricIcon}><Icon size={26} d={m.d} /></span><span className={s.metricValue}><strong>{m.value}</strong><span>{m.unit}</span></span></dd></div>)}

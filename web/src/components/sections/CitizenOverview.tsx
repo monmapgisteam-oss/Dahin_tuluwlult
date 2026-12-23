@@ -98,7 +98,7 @@ function Reach({ summary, ben, open, q }: Props) {
       </div>
     </header>
     {ben.status !== "ready" && <small role="status">{ben.status === "loading" ? "Замын тооцоог уншиж байна…" : "Төлөвлөсөн замын өгөгдөл дутуу."}</small>}
-    <div className={s.guide}><small>{percent ? "Хамрагдах хүн ам, %" : "Дундаж · " + P.scenario.local15.walkMPerMin + " м/мин"}</small><small>Одоо</small><small>Дараа</small></div>
+    <div className={s.guide}><small>{percent ? "Хамрагдах хүн ам, %" : "Дундаж · " + P.scenario.local20.walkMPerMin + " м/мин"}</small><small>Одоо</small><small>Дараа</small></div>
     {rows.map(({ id, name, now, next }) => <button key={id} className={s.service} onClick={() => open(id)}
       aria-pressed={benefit === id}>
       <span><Icon name={id} />{name}{percent && <small>{ben.radius[id]} м</small>}</span>

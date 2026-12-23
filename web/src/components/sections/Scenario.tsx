@@ -1,8 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
+import { P } from "@/lib/config";
 import { GROUP, ITEM, type Group } from "@/lib/cost";
-import { relocCost, relocQty, scenFin, scenQty, type ScenOpt } from "@/lib/model";
+import { relocCost, scenFin, scenQty, type ScenOpt } from "@/lib/model";
+import { planReloc } from "@/lib/clearance";
+import { PLAN_LAND } from "@/lib/planLand";
 import { mnt, nf, usdM } from "@/lib/format";
 import { Flag, Kpi, Pass, Section, Stack } from "../ui";
 import { PLAN_IDS, PLAN_OPTIONS, PLAN_NAMES, type PlanId } from "@/lib/plans";
@@ -15,7 +18,7 @@ export default function Scenario() {
   const other = comparison !== scen.id ? comparison : scen.id === "soft" ? "super" : "soft";
   const cases = useMemo(() => {
     if (!data) return null;
-    const rel = relocQty(rows, scen.maxPhase), rc = relocCost(rel, cost);
+    const rel = planReloc(scen.site, rows, data.inventory.assets), rc = relocCost(rel, cost);
     const calc = (id: PlanId) => {
       const o: ScenOpt = { ...scen, id };
       const q = scenQty(data.feats, data.streets, rows, o, cost);
@@ -30,6 +33,17 @@ export default function Scenario() {
   const blocks = new Set(scope.map((r) => r.blk));
   // Хэсэгт хамаарах үзүүлэлтийг шүүнэ. Хамтын дэд бүтэц, өртөг, норм нь хувилбарын нийт хэмжээнд байна.
   const shown = filtered ? scenQty(data.feats.filter((f) => blocks.has(f.blk)), [], scope, scen, cost) : q;
+  const moving = filtered ? planReloc(scen.site, scope, data.inventory.assets) : rel;
+  const L = PLAN_LAND.sites[scen.site];
+  const balance: [string, number, string][] = [
+    [scen.site === "A" ? "Сул ба чөлөөлж болох газар" : "Нягтлах газрыг нэмсэн талбай", L.cleared, "Бэлтгэл → Талбай сонгох"],
+    ["− Одоогийн зам, гудамж", L.roads, "хэвээр үлдэнэ"],
+    ["− Хадгалах хорооллын хашаа, зай", L.other, "хэвээр үлдэнэ"],
+    ["Төлөвлөх талбай", L.plan, "шинэ блок"],
+    ["· барилгажих", L.suitable, `≥${P.suit.okMin} оноо, хязгаарлалтгүй`],
+    ["· үерийн ногоон зурвас", L.flood, "барилгагүй"],
+    ["· хамгаалалтын ногоон", L.protect, "эгц, тохиромж бага"],
+  ];
   const norm = dn.apt;
   const checks: [string, string, string, boolean][] = [
     ["FAR", nf(q.far, 2), `≤ ${norm.far}`, q.far <= norm.far],
@@ -38,9 +52,10 @@ export default function Scenario() {
     ["Ногоон", `${nf(q.greenPp, 1)} м²/хүн`, "≥ 6", q.greenPp >= 6],
     ["Цэцэрлэгийн суудал", nf(q.kinderSeats), `≥ ${nf(q.kinderNeed)}`, q.kinderSeats >= q.kinderNeed],
     ["Сургуулийн суудал", nf(q.schoolSeats), `≥ ${nf(q.schoolNeed)}`, q.schoolSeats >= q.schoolNeed],
+    ["Барилгын суурийн тохиромж", `${nf(q.suit, 1)} оноо`, `≥ ${P.suit.okMin}`, q.suit >= P.suit.okMin],
   ];
   const cmp: [string, (x: NonNullable<typeof cases>[PlanId]) => string][] = [
-    ["Шинэ сууц", (x) => nf(x.q.hh)], ["Нүүх өрхийг хасаад", (x) => nf(x.q.hh - x.rel.hh)], ["Бүсийн хүн ам", (x) => nf(x.q.pop + x.q.keepPop)], ["Дээд давхар", (x) => nf(x.q.maxFloors)], ["FAR", (x) => nf(x.q.far, 2)], ["BCR, %", (x) => nf(x.q.bcr, 1)],
+    ["Шинэ сууц", (x) => nf(x.q.hh)], ["Нүүх өрхийг хасаад", (x) => nf(x.q.hh - x.rel.hh)], ["Шинэ хүн ам", (x) => nf(x.q.pop)], ["Дээд давхар", (x) => nf(x.q.maxFloors)], ["FAR", (x) => nf(x.q.far, 2)], ["BCR, %", (x) => nf(x.q.bcr, 1)],
     ["Нягтшил, хүн/га", (x) => nf(x.q.density)], ["Ногоон, м²/хүн", (x) => nf(x.q.greenPp, 1)], ["Гудамж, км", (x) => nf(x.q.streetKm, 1)],
     ["Сургуулийн суудал", (x) => nf(x.q.schoolSeats)], ["Цэцэрлэгийн суудал", (x) => nf(x.q.kinderSeats)], ["Зогсоол", (x) => nf(x.q.stalls)],
     ["Тэгшилгээ, м³", (x) => x.q.gradedLots ? nf(x.q.cutM3 + x.q.fillM3) : "—"],
@@ -50,14 +65,25 @@ export default function Scenario() {
     <>
       <ScenarioControls q={shown} />
       {filtered && <strong>{selected != null ? scope[0]?.name : "Шүүсэн хэсгүүд"} · Төлөвлөлт</strong>}
+      <div className="kpis two">
+        <Kpi label="Нүүх өрх" value={nf(moving.hh)} sub={`гэр ${nf(moving.gers)} · байшин ${nf(moving.houses)}`} />
+        <Kpi label="Цэвэр нэмэгдэх сууц" value={nf(shown.hh - moving.hh)} sub={`барилгажих ${nf(shown.buildHa, 1)} га талбайд`} />
+      </div>
+      <details>
+        <summary>Төлөвлөх газрын тэнцэл · нийт төсөл</summary>
+        <table className="tbl"><thead><tr><th>Газар</th><th className="r">га</th><th className="r">Тайлбар</th></tr></thead>
+          <tbody>{balance.map(([label, ha, note]) => <tr key={label} className={label === "Төлөвлөх талбай" ? "tot" : ""}><td>{label}</td><td className="r num">{nf(ha, 2)}</td><td className="r dim">{note}</td></tr>)}</tbody>
+        </table>
+        <div className="muted">Одоогийн зам бүгд хэвээр. Шинэ гудамж одоогийн замаас салаалж, хоёр үзүүрээрээ холбогдоно. Барилга зөвхөн «Тохиромж»-ийн ≥{P.suit.okMin} оноотой, хязгаарлалтгүй газарт. FAR, BCR, нягтралыг барилгажих талбайд тооцов.</div>
+      </details>
       {filtered && <strong>Хувилбарын нийт дүн</strong>}
       <PlanCompare cases={cases} />
       <Section title="Төлөвлөлтийн шалгуур" right={<Flag f="ШАЛГАХ" />}>
         <table className="tbl"><tbody>{checks.map(([l, v, n, ok]) => <tr key={l}><td>{l}</td><td className="r num">{v}</td><td className="r num dim">{n}</td><td className="r"><Pass ok={ok} /></td></tr>)}</tbody></table>
       </Section>
       <Section title="Газар ашиглалт (га)"><Stack fmt={(v) => nf(v, 1)} segs={[
-        { key: "b", label: "Шинэ, үлдэх суурь", value: (q.fp + q.keepFp) / 1e4, color: "#e9dcc3" }, { key: "g", label: "Ногоон байгууламж", value: (q.greenM2 - (q.green.corridor ?? 0)) / 1e4, color: "#2e9e5b" },
-        { key: "c", label: "Үерийн ногоон коридор", value: (q.green.corridor ?? 0) / 1e4, color: "#4aa3d8" }, { key: "s", label: "Гудамж, зогсоол, бусад", value: Math.max(0, q.zoneHa - (q.fp + q.keepFp + q.greenM2) / 1e4), color: "#64748b" }]} /></Section>
+        { key: "b", label: "Шинэ барилгын суурь", value: q.fp / 1e4, color: "#e9dcc3" }, { key: "g", label: "Ногоон байгууламж", value: (q.greenM2 - (q.green.corridor ?? 0)) / 1e4, color: "#2e9e5b" },
+        { key: "c", label: "Үерийн ногоон коридор", value: (q.green.corridor ?? 0) / 1e4, color: "#4aa3d8" }, { key: "s", label: "Гудамж, зогсоол, бусад", value: Math.max(0, q.zoneHa - (q.fp + q.greenM2) / 1e4), color: "#64748b" }]} /></Section>
       <Section title="Газар шорооны ажил" right={<span className="muted">DTM · {nf(q.gradedLots)}/{nf(q.lots)} блок</span>}>
         <div className="kpis two">
           <Kpi label="Ухалт" value={q.gradedLots ? nf(q.cutM3) : "—"} unit="м³" />

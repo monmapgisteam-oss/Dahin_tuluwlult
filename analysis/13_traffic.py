@@ -1,7 +1,7 @@
 """13 · Замын хөдөлгөөний симуляцийн сүлжээ (вэб: lib/traffic — Сэлбэ төслийн микросимуляцийн хөдөлгүүр).
-15_screening-ийн дараа ажиллуулна.  Гаралт: web/public/traffic/plans/{now, <хувилбар>_<ээлж>[_v]}.json
-  now        — одоогийн OSM зам (төслийн хил + bufferM), одоогийн өрх
-  <scen>_<p> — I…p ээлжийн бүсэд хуучин гудамжийг авч, хувилбарын шинэ гудамжийг холбосон сүлжээ; үлдэх + шинэ өрх
+05_scenarios-ийн дараа ажиллуулна.  Гаралт: web/public/traffic/plans/{now, <хувилбар>.<талбай>}.json   (талбай: A, B)
+  now           — одоогийн OSM зам (төслийн хил + bufferM), одоогийн өрх
+  <scen>.<site> — одоогийн БҮХ зам хэвээр + хувилбарын шинэ гудамж (одоогийн замын тэнхлэгт уулзвараар холбогдоно); үлдэх + шинэ өрх
 Ирмэг бүр: p = оройнууд (EPSG:3857), c = ангиллын индекс (params.json → traffic.cls), h = тухайн ирмэгт хамгийн ойр өрхийн тоо.
 portals = хайчилсан хүрээн дээрх үзүүрүүд (машин орж, гарах цэг)."""
 import json
@@ -14,8 +14,6 @@ from pyproj import Transformer
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from common import *
-from retention import retained_parcels
-from release_order import release_constraints
 
 T, pp, sc = P["traffic"], P["pop"], P["scenario"]
 CLS = [c["k"] for c in T["cls"]]
@@ -24,7 +22,7 @@ B = rd("boundary").union_all(); A = B.buffer(T["bufferM"])
 roads = rd("roads"); roads = roads[roads.cls.isin(["arterial", "local", "service"])].copy()
 roads["k"] = np.where(roads.cls == "service", "service", roads.hw.map(HW).fillna("residential"))
 roads = gpd.clip(roads, A).explode(index_parts=False).reset_index(drop=True); roads = roads[roads.geom_type == "LineString"]
-u = rd("units"); Z = rd("scen_zones"); S = rd("scen_streets").explode(index_parts=False).reset_index(drop=True); F = rd("scen_features")
+S = rd("plan_streets").explode(index_parts=False).reset_index(drop=True); F = rd("plan_features")
 dw = rd("dwellings")
 OUT = ROOT / "web/public/traffic/plans"; OUT.mkdir(parents=True, exist_ok=True)
 tr = Transformer.from_crs(CRS, 3857, always_xy=True)
@@ -112,65 +110,38 @@ def build(name, parts, pts, alt=None):
     return L[keep].sum()
 
 base = [(g, k) for g, k in zip(roads.geometry, roads.k)]
-# 02_prepare.py — сууцтай барилгын мөрийн дарааллын дараа гэрийн цэгүүд ордог.
-buildings = rd("buildings")
-homes = buildings[buildings.hh > 0].reset_index(drop=True)
-dw_homes = dw.set_index("did").loc[homes.index + 1]
-assert np.all(shapely.distance(homes.centroid.values, dw_homes.geometry.values) < 0.01)
-assert np.array_equal(homes.blk.values, dw_homes.blk.values, equal_nan=True)
-# Үр өгөөж, нүүлгэлтийн тооцоотой адил наалдсан барилгуудын эцсийн төлвийг авна.
-screening = json.loads((WEB / "screening.json").read_bytes())
-held = set(screening["keepDid"])
-kept_bids = {a["id"] for a in screening["assets"] if a["k"] == "b" and (a["c2"] == 2 or a["fl"] == 2)}
-protected = buildings[buildings.bid.isin(kept_bids)]
-assert set(homes.index[homes.bid.isin(kept_bids)] + 1) == held.intersection(dw_homes.index), "Refresh 15_screening.py"
-low = dw.kind.isin(["house", "ger"]) & ~dw.did.isin(held)
-no_cross = buildings[buildings.bid.isin(protected.bid) | ~buildings.blk.isin(u[u.redev].blk) | ~buildings.ug.isin(["house", "aux"])].union_all().buffer(2)
-future = {}
-no_cross = no_cross.union(retained_parcels(rd("parcels"), buildings, rd("gers"), protected).union_all().buffer(2))
-dependencies = release_constraints(u, buildings, rd("gers"), rd("parcels"))
-ger_zone = Z[Z.zone == "ger"].union_all()
-vacant_zone = Z[Z.zone == "vacant"].union_all()
-for p, vacant in ((p, v) for p in (1, 2, 3) for v in (False, True)):
-    blk = set(u[u.redev & (u.phase <= p)].blk)
-    protected_phase = no_cross.union(dependencies[dependencies.phase > p].union_all())
-    zone = ger_zone.intersection(u[u.blk.isin(blk)].union_all().buffer(14))
-    if vacant: zone = zone.union(vacant_zone)
-    core = zone.buffer(-5)
-    kept = []
-    for g, k in base:
-        if k in HW: kept.append((g, k)); continue           # гол, туслах зам хэвээр
-        for x in lines(g.difference(core)): kept.append((x, k))
-    old = unary_union([g for g, _ in kept])
-    stay = dw[~(dw.blk.isin(blk) & low)][["geometry", "hh"]]
+# Нүүх өрх (05_scenarios.py → planLand.json → sites.<талбай>.gone.d): чөлөөлөх сууц, гэрийн өрх шинэ барилгад шилжинэ.
+LAND = json.loads((ROOT / "web/src/config/planLand.json").read_text(encoding="utf8"))["sites"]
+base_tree = STRtree([g for g, _ in base])
+future, total = {}, {}
+for site in LAND:
+    stay = dw[~dw.did.isin(LAND[site]["gone"]["d"])][["geometry", "hh"]]
     for scen in sc["lowRiseFloors"]:
-        ident = f"{scen}_{p}" + ("_v" if vacant else "")
-        def active(g):
-            return g[(g.scen == scen) & (((g.zone == "ger") & (g.phase <= p)) | ((g.zone == "vacant") & vacant))]
-        st = active(S)
+        name = f"{scen}.{site}"
+        st = S[(S.scen == scen) & (S.site == site)]
         new = [(g, "s_" + c) for g, c in zip(st.geometry, st.cls)]
-        # шинэ гудамжны сул үзүүрийг ойрын үлдсэн замд холбоно (≤ 30 м)
-        other_streets = STRtree([g for g, _ in new])
-        avoid = protected_phase.union(active(F)[lambda g: g.kind == "bld"].union_all().buffer(2))
-        con = []
-        for i, (g, c) in enumerate(new):
-            for end in (Point(g.coords[0]), Point(g.coords[-1])):
-                d = old.distance(end)
-                if d < 0.3 or d > 30: continue
-                if any(j != i for j in other_streets.query(end, predicate="dwithin", distance=.3)): continue
-                q = shapely.ops.nearest_points(end, old)[1]
-                connector = LineString([end, q])
-                if not avoid.intersects(connector): con.append((connector, c))
-        f = active(F)
-        f = f[(f.kind == "bld") & (f.role == "res")]
+        # Шинэ гудамжны үзүүр одоогийн замын тэнхлэг дээр байгаа: тэр цэгт замд орой нэмж уулзвар үүсгэнэ.
+        ends = [Point(c) for g, _ in new for c in (g.coords[0], g.coords[-1])]
+        kept, joined = list(base), 0
+        for end in ends:
+            for j in base_tree.query(end, predicate="dwithin", distance=0.05):
+                kept[j] = (shapely.snap(kept[j][0], end, 0.06), kept[j][1]); joined += 1
+        f = F[(F.scen == scen) & (F.site == site) & (F.kind == "bld") & (F.role == "res")]
+        assert len(st) and len(f), name
         shifted = {}
         for delta in range(-2, 4):
             floors = np.maximum(2, f.floors.values + delta)
             # Вэбийн scenQty-тэй ижил тоймлосон талбай.
             hh = f["area"].values * (floors - f.com.values) * pp["aptNetRatio"] / sc["unitM2"]
             nh = gpd.GeoDataFrame({"hh": hh}, geometry=f.geometry.centroid.values, crs=CRS)
-            key = ident if delta == 0 else f"{ident}:{delta}"
-            shifted[key] = pd.concat([stay, nh], ignore_index=True)
+            shifted[name if delta == 0 else f"{name}:{delta}"] = pd.concat([stay, nh], ignore_index=True)
         future.update(shifted)
-        build(ident, kept + new + con, shifted.pop(ident), shifted)
-build("now", base, dw[["geometry", "hh"]], future)
+        total[name] = build(name, kept + new, shifted.pop(name), shifted)
+        print(f"         шинэ гудамж {st.length.sum() / 1000:.1f} км · одоогийн замтай уулзвар {joined}")
+total["now"] = build("now", base, dw[["geometry", "hh"]], future)
+# Одоогийн зам бүрэн хадгалагдсан: хувилбарын сүлжээ одоогийнхоос богино байж болохгүй.
+assert all(v >= total["now"] - 1 for v in total.values()), total
+# Хуучин нэршлийн (ээлж, нөөц газраар ялгасан: soft_3, soft_3_v) файлыг үлдээхгүй.
+# now-ubhub.json зэрэг өөр скриптийн (ubhub_traffic.py) файлд хүрэхгүй.
+for path in OUT.glob("*_[0-9]*.json"):
+    if path.stem not in total: path.unlink()

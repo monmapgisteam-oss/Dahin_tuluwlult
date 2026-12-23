@@ -23,9 +23,9 @@ project.deregister();
 test("current traffic uses the clipped UBHub network and all households can reach an exit", async t => {
   t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () => read("../public" + url) }));
   assert.deepEqual(CASES.map(c => c.id), ["now", "plan"]);
-  const sim = await makeSim("now", "soft_3");
+  const sim = await makeSim("now", "soft.A");
   assert.equal(sim.n.key, "now-ubhub");
-  assert.equal((await makeSim("plan", "soft_3")).n.key, "soft_3");
+  assert.equal((await makeSim("plan", "soft.A")).n.key, "soft.A");
   const { edges, hh, portals } = sim.n.file;
   const { frame: { xmin, ymin, xmax, ymax } } = read("../src/config/ubhub.json");
   assert.ok(portals.length >= 2 && sim.n.entries.length > 0);
@@ -49,7 +49,7 @@ test("current traffic uses the clipped UBHub network and all households can reac
 
 test("a waiting UBHub car keeps its direction even after the patience timeout", async t => {
   t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () => read("../public" + url) }));
-  const { net } = await makeSim("now", "soft_3");
+  const { net } = await makeSim("now", "soft.A");
   const node = [...net.portalSet].find(n => net.nodes[n].out.length === 1);
   const [e] = net.nodes[node].out;
   const edge = net.edges[e], dir = edge.b === node ? 1 : -1;
@@ -62,7 +62,7 @@ test("a waiting UBHub car keeps its direction even after the patience timeout", 
 
 test("UBHub traffic avoids dead ends and U-turns, with buses only on the two-way main corridor", async t => {
   t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () => read("../public" + url) }));
-  const sim = await makeSim("now", "soft_3");
+  const sim = await makeSim("now", "soft.A");
   const { edges, nodes, portalSet, busEdges } = sim.net;
   assert.ok(busEdges?.size, "current traffic has a bus route");
   const branches = sim.n.routes.entrances.filter(entry => entry.bus)
@@ -138,7 +138,7 @@ test("Selbe daily profiles control current traffic after a seek, including weeke
   assert.equal(dayFactor("work", 19.5 * 3600), 1);
   assert.equal(dayFactor("rest", 12.5 * 3600), DAY_PEAK_FACTOR.rest);
   async function at(day, hour) {
-    const s = await makeSim("now", "soft_3");
+    const s = await makeSim("now", "soft.A");
     s.setDay(day, hour * 3600 - 300);
     s.step(300);
     const stats = makeTrafficMonitor(s.net).snapshot(s.cars);
@@ -199,7 +199,7 @@ test("one deterministic clock drives both road networks, the map and speed bins"
     delete globalThis.cancelAnimationFrame;
   });
   async function start(mode) {
-    stop = startReplay("soft_3", mode);
+    stop = startReplay("soft.A", mode);
     const timeout = Date.now() + 10000;
     while (!getTraffic().live && !getTraffic().replayError && Date.now() < timeout) await wait(10);
     assert.equal(getTraffic().replayError, "");
@@ -241,7 +241,7 @@ test("one deterministic clock drives both road networks, the map and speed bins"
   assert.deepEqual(poses, { now: [], plan: [] });
   assert.equal(getTraffic().live, null);
   setTraffic({ day: "rest", time: DAY_SECONDS - 1, speed: 20, playing: true });
-  stop = startReplay("soft_3", "now");
+  stop = startReplay("soft.A", "now");
   const timeout = Date.now() + 10000;
   while (!getTraffic().live && !getTraffic().replayError && Date.now() < timeout) await wait(10);
   assert.equal(getTraffic().live?.t, DAY_SECONDS - 1);
@@ -268,14 +268,14 @@ test("one deterministic clock drives both road networks, the map and speed bins"
   stop();
 
   setTraffic({ playing: true });
-  startReplay("soft_3", "compare")();
+  startReplay("soft.A", "compare")();
   await start("dense");
   assert.deepEqual(Object.keys(getTraffic().live.sides), ["dense"]);
   assert.equal(frames.size, 1);
   stop();
   assert.equal(frames.size, 0);
   assert.equal(getTraffic().live, null);
-  runTraffic("soft_3")();
+  runTraffic("soft.A")();
   await wait(10);
   assert.equal(getTraffic().busy, null);
   assert.equal(getTraffic().err, "");

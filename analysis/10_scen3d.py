@@ -1,10 +1,11 @@
 """10 · Хувилбарын 3D харагдацын өгөгдөл (вэб).  Хэрэглээ:  python 10_scen3d.py     (05, 08-ын дараа)
   web/public/scen3d/plans.json     шинэ барилга: хананы хүрээ + дээврийн гурвалжин тор + суурийн түвшин (давхрыг вэб дээр өөрчилж болохоор өндрийг вэб тооцно)
   web/public/data/plan_roads.geojson   зорчих хэсэг / явган зам — бодит өргөнөөр (полигон)
-  web/public/data/scen_ground.geojson  цэвэрлэсэн бүсийн суурь өнгө (ээлжээр) — доорх ортофотоны хуучин дээврийг хаана
+  web/public/data/scen_ground.geojson  төлөвлөх талбайн суурь өнгө — доорх ортофотоны хуучин дээврийг хаана
   web/public/data/plan_trees.geojson   мод: ногоон байгууламжид тархаасан + гудамжны мод
 Бүгд схем (концепц) — ТААМАГЛАЛ: зорчих хэсгийн өргөн, модны нягтрал."""
 import json, math
+import shapely
 import numpy as np, pandas as pd, rasterio
 from scipy import ndimage as ndi
 from scipy.spatial import Delaunay
@@ -25,7 +26,7 @@ with rasterio.open(ROOT / "data/dtm_5m.tif") as s: G = s.read(1); TG = s.transfo
 def ground(x, y):
     c = (np.asarray(x) - TG.c) / TG.a - 0.5; r = (np.asarray(y) - TG.f) / TG.e - 0.5
     return ndi.map_coordinates(G, [r, c], order=1, mode="nearest")
-F = rd("scen_features"); S = rd("scen_streets"); Z = rd("scen_zones"); u = rd("units")[["blk", "phase", "redev", "geometry"]]
+F = rd("plan_features"); S = rd("plan_streets"); Z = rd("plan_zones"); B = rd("boundary").union_all()      # A, B хоёр талбай
 ox, oy = TR.transform(*rd("boundary").union_all().centroid.coords[0])
 
 # ── 1) барилга ──
@@ -56,47 +57,40 @@ for r in F[F.kind == "bld"].itertuples():
             mx, my = TR.transform(c[:, 0], c[:, 1]); L = np.hypot(np.diff(c[:, 0]), np.diff(c[:, 1]))
             rings.append({"xy": np.round(np.c_[mx - ox, my - oy], 2).ravel().tolist(), "len": np.round(L, 2).tolist()})
         g = ground(np.array(bp)[:, 0], np.array(bp)[:, 1]); mx, my = TR.transform(pts[:, 0], pts[:, 1])
-        blds.append({"s": r.scen, "z": r.zone, "p": int(r.phase) if r.phase == r.phase else 1, "role": r.role, "fl": int(r.floors), "com": int(r.com),
+        blds.append({"s": r.scen, "t": r.site, "role": r.role, "fl": int(r.floors), "com": int(r.com),
                      "g0": round(float(np.percentile(g, 80)), 2), "gb": round(float(g.min()) - 0.8, 2), "rings": rings,
                      "pts": np.round(np.c_[mx - ox, my - oy], 2).ravel().tolist(), "tri": tri.ravel().astype(int).tolist()})
 (OUT / "plans.json").write_text(json.dumps({"origin": [ox, oy], "floorH": 3.2, "b": blds}, separators=(",", ":")), encoding="utf8")
 
-# ── 2) бүсийн суурь (ээлжээр) ──
-phase_areas = u.loc[u.redev & (u.phase > 0), ["phase", "geometry"]].dissolve("phase").reset_index()
-uz = gpd.overlay(Z.loc[Z.zone == "ger", ["zone", "zid", "geometry"]], phase_areas, how="intersection", keep_geom_type=True)
-vz = Z[Z.zone == "vacant"].assign(phase=0)
-gnd = pd.concat([uz[["zone", "phase", "geometry"]], vz[["zone", "phase", "geometry"]]]).dissolve(["zone", "phase"]).reset_index()
-gnd["geometry"] = gnd.geometry.buffer(0.6).buffer(-0.6)
+# ── 2) төлөвлөх талбайн суурь ──
+SITE_IDS = sorted(Z.site.unique())
+gnd = gpd.GeoDataFrame({"kind": "plan", "site": SITE_IDS}, geometry=[Z[Z.site == k].union_all().buffer(0.6).buffer(-0.6).simplify(0.4) for k in SITE_IDS], crs=CRS)
 def web(gdf, name):
     geo = gdf.to_crs(4326)
+    geo["geometry"] = shapely.transform(geo.geometry.values, lambda xy: np.round(xy, 7))
     invalid = ~geo.is_valid
     if invalid.any():
         geo.loc[invalid, "geometry"] = geo.loc[invalid, "geometry"].buffer(0)
     assert geo.is_valid.all() and not geo.is_empty.any(), name
-    (WEB / f"{name}.geojson").write_text(geo.to_json(drop_id=True, na="null"), encoding="utf8")
+    assert not geo.has_z.any(), name
+    (WEB / f"{name}.geojson").write_text(geo.to_json(drop_id=True, na="null", separators=(",", ":")), encoding="utf8")
     return len(geo)
 
 # ── 3) зам: зорчих хэсэг + явган зам ──
-rows = []; BLD = {sc: unary_union(list(F[(F.kind == "bld") & (F.scen == sc)].geometry)) for sc in F.scen.unique()}
-setbacks = {sc: g.buffer(1) for sc, g in BLD.items()}
-phase_limits = phase_areas.set_index("phase").geometry
-for (sc, zone, zid), d in S.groupby(["scen", "zone", "zid"]):
-    zg = Z[(Z.zone == zone) & (Z.zid == zid)].union_all()
+rows = []; BLD = {key: unary_union(list(d.geometry)) for key, d in F[F.kind == "bld"].groupby(["scen", "site"])}
+setbacks = {key: g.buffer(1) for key, g in BLD.items()}
+for (sc, site), d in S.groupby(["scen", "site"]):
     car = unary_union([g.buffer(CARR[c] / 2, cap_style="flat") for g, c in zip(d.geometry, d.cls) if c != "inner"] or [Polygon()])
     inn = unary_union([g.buffer(CARR[c] / 2, cap_style="flat") for g, c in zip(d.geometry, d.cls) if c == "inner"] or [Polygon()])
     p = P["scenario"][sc]
     reserve = {key: p.get("street", p.get("streetOut" if key == "perimeter" else "streetIn", value)) for key, value in RESV.items()}
     walk = unary_union([g.buffer(reserve[c] / 2 - 0.8, cap_style="flat") for g, c in zip(d.geometry, d.cls)]).difference(car.buffer(0.01))
     for kind, geom in (("road", car), ("shared", inn.difference(car)), ("walk", walk.difference(inn))):
-        geom = geom.intersection(zg).difference(setbacks[sc])
-        if geom.is_empty: continue
-        # ээлжээр хуваана (нэгжийн ээлж)
-        for ph, ug in phase_limits.items() if zone == "ger" else [(0, zg)]:
-            q = geom.intersection(ug)
-            # Хэсгийн хилтэй давхардсан шугам, цэгээс болж талбайг бүхэлд нь хаяхгүй.
-            if q.geom_type == "GeometryCollection":
-                q = unary_union([part for part in q.geoms if part.area > 0])
-            if not q.is_empty and q.area > 4: rows.append(dict(scen=sc, zone=zone, phase=int(ph), kind=kind, geometry=q))
+        # Шинэ гудамж одоогийн замын тэнхлэгт хүрч уулзана; барилгын суурьтай давхцахгүй.
+        geom = geom.intersection(B).difference(setbacks[sc, site])
+        if geom.geom_type == "GeometryCollection":
+            geom = unary_union([part for part in geom.geoms if part.area > 0])
+        if not geom.is_empty and geom.area > 4: rows.append(dict(scen=sc, site=site, kind=kind, geometry=geom))
 roads = gpd.GeoDataFrame(rows, crs=CRS); roads = roads[roads.geom_type.isin(["Polygon", "MultiPolygon"])]
 
 # ── 4) мод ──
@@ -114,9 +108,9 @@ trees = []
 for r in F[F.kind == "green"].itertuples():
     for x, y in scatter(r.geometry, TREE_M2.get(r.role, 130), 5.0):
         con = r.role == "slope" or rng.random() < 0.18          # энгэрт голдуу шилмүүст (шинэс)
-        trees.append(dict(scen=r.scen, zone=r.zone, phase=int(r.phase) if r.phase == r.phase else 1, sp="con" if con else ("pop" if rng.random() < 0.5 else "dec"),
+        trees.append(dict(scen=r.scen, site=r.site, sp="con" if con else ("pop" if rng.random() < 0.5 else "dec"),
                           h=round(float(rng.uniform(4.5, 7) if r.role in ("court", "yard") else rng.uniform(5, 9.5)), 1), rot=int(rng.uniform(0, 360)), geometry=Point(x, y)))
-ROAD = {sc: roads[(roads.scen == sc) & (roads.kind != "walk")].union_all() for sc in F.scen.unique()}
+ROAD = {key: d.union_all() for key, d in roads[roads.kind != "walk"].groupby(["scen", "site"])}
 for r in S[S.cls != "inner"].itertuples():        # гудамжны мод: зорчих хэсгийн хоёр талд
     off = CARR[r.cls] / 2 + 2.2; step = 16.0 if r.cls in ("collector", "perimeter") else 24.0
     for ln in (r.geometry.geoms if r.geometry.geom_type == "MultiLineString" else [r.geometry]):
@@ -126,13 +120,12 @@ for r in S[S.cls != "inner"].itertuples():        # гудамжны мод: з�
             for seg in (o.geoms if hasattr(o, "geoms") else [o]):
                 for dd in np.arange(step * rng.uniform(.3, .7), seg.length, step):
                     p = seg.interpolate(dd)
-                    if ROAD[r.scen].distance(p) > 1.2 and BLD[r.scen].distance(p) > 2.5:
-                        trees.append(dict(scen=r.scen, zone=r.zone, phase=int(r.phase) if r.phase == r.phase else 1, sp="pop", h=round(float(rng.uniform(6, 8.5)), 1), rot=int(rng.uniform(0, 360)), geometry=p))
+                    if ROAD[r.scen, r.site].distance(p) > 1.2 and BLD[r.scen, r.site].distance(p) > 2.5:
+                        trees.append(dict(scen=r.scen, site=r.site, sp="pop", h=round(float(rng.uniform(6, 8.5)), 1), rot=int(rng.uniform(0, 360)), geometry=p))
 trees = gpd.GeoDataFrame(trees, crs=CRS)
-zu = {(z, i): g for z, i, g in zip(Z.zone, Z.zid, Z.geometry)}
-trees = trees[trees.within(Z.union_all())]
+trees = trees[trees.within(B)]
 n = {"ground": web(gnd, "scen_ground"), "roads": web(roads, "plan_roads"), "trees": web(trees, "plan_trees")}
-print(f"барилга {len(blds)} · {n} · мод/хувилбар {trees.groupby('scen').size().to_dict()} · зам га {roads.groupby(['scen', 'kind']).apply(lambda d: round(d.area.sum() / 1e4, 1)).to_dict()} · plans.json {(OUT / 'plans.json').stat().st_size / 1e6:.1f} МБ")
+print(f"барилга {len(blds)} · {n} · мод/хувилбар {trees.groupby(['scen', 'site']).size().to_dict()} · зам га {roads.groupby(['scen', 'site', 'kind']).apply(lambda d: round(d.area.sum() / 1e4, 1)).to_dict()} · plans.json {(OUT / 'plans.json').stat().st_size / 1e6:.1f} МБ")
 
 # ── 5) шинэ барилгын ханын давтагдах зураг (цайвар суурь; өнгийг оройн өнгөөр үржүүлнэ) ──
 from PIL import Image, ImageDraw

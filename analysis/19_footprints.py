@@ -1,4 +1,8 @@
-"""Audit active footprints and overlay their actual area with the parcel inventory."""
+"""Audit plan footprints against retained objects and overlay their actual area with the parcel inventory.
+
+05_scenarios.py-ийн дараа. Талбай (A, B) бүрийн шинэ барилгыг үлдэх барилга, гэр, чөлөөлөхгүй нэгж талбар, үерийн зурвастай
+тулгаж, ажлын давхарга болон вэбийн тоймлосон геометр хоёрыг шалгана. Гаралт (A талбай): web/src/config/planFootprints.json
+— загвар → хэсэг → суурийн талбай [≤1 давхрын шалгуураар чөлөөлөх, ≤2 давхраар, эрх шалгах, бусад, талбаргүй сул газар], м²."""
 import json
 import geopandas as gpd
 import numpy as np
@@ -6,75 +10,82 @@ import shapely as s
 from common import WEB, ROOT, CRS, rd
 from retention import retained_parcels
 
+SITE_CAP = {"A": 0, "B": 1}      # 05_scenarios.py-тэй ижил: талбайд чөлөөлөх ангиллын (clr) дээд хязгаар
 
-def audit(features, streets, obstacles, later):
+
+def audit(features, streets, obstacles, tolerance=.0001):
+    """tolerance: зөвшөөрөх давхцал, м² (вэбийн файл 1e-7°-аар бөөрөнхийлөгдсөн)."""
     new = features[features.kind == "bld"]
-    for geom in obstacles:
-        assert new.intersection(geom).area.sum() < .0001
-    for phase, dependency in later.items():
-        for layer in (new, streets):
-            rows = layer[(layer.phase <= phase) | (layer.zone == "vacant")]
-            assert not rows.intersects(dependency).any(), ("later phase conflict", phase)
-    for name, group in new.groupby("scen"):
-        assert group.area.sum() - group.union_all().area < .0001, name
+    for site, geoms in obstacles.items():
+        part = new[new.site == site]
+        assert len(part), site
+        for name, geom in geoms.items():
+            assert part.intersection(geom).area.sum() < tolerance, (site, name)
+        # Шинэ гудамжны зорчих хэсэг үлдэх барилга дайрахгүй.
+        lanes = streets[(streets.site == site) & (streets.cls != "existing")]
+        assert not lanes.intersects(geoms["buildings"]).any(), (site, "street through a retained building")
+    for (name, site), group in new.groupby(["scen", "site"]):
+        assert group.area.sum() - group.union_all().area < tolerance, (name, site)
 
 
 def main():
     parcels, b, g, kept, u, hz, features, streets = map(rd, (
         "parcels", "buildings", "gers", "keep_buildings", "units",
-        "hazard", "scen_features", "scen_streets"))
+        "hazard", "plan_features", "plan_streets"))
+    land = json.loads((ROOT / "web/src/config/planLand.json").read_text(encoding="utf8"))["sites"]
+    clr = gpd.read_file(WEB / "parcels.geojson", ignore_geometry=True)
+    assert np.array_equal(clr.pid, parcels.pid)
+    flood = hz[hz.kind == "flood"].union_all()
+    obstacles = {site: {
+        "buildings": b[~b.bid.isin(land[site]["gone"]["b"])].union_all(),
+        "gers": g[~g.gid.isin(land[site]["gone"]["g"])].buffer(3).union_all(),
+        "parcels": parcels[(clr.clr > cap).values].union_all(),
+        "flood": flood,
+    } for site, cap in SITE_CAP.items()}
+    audit(features, streets, obstacles)
+    audit(gpd.read_file(WEB / "plans.geojson").to_crs(CRS),
+          gpd.read_file(WEB / "plan_streets.geojson").to_crs(CRS), obstacles, tolerance=1.0)
     red = retained_parcels(parcels, b, g, kept)
-    redev = set(u.loc[u.redev.astype(bool), "blk"])
-    stay = b[b.bid.isin(kept.bid) | ~b.blk.isin(redev) | ~b.ug.isin(["house","aux"])]
-    obstacles = [red.union_all(), stay.union_all(), hz[hz.kind == "flood"].union_all(),
-                 g[~g.blk.isin(redev)].buffer(3).union_all()]
-    later = {}
-    for phase in [1,2]:
-        pending = set(u.loc[u.redev.astype(bool) & (u.phase > phase), "blk"])
-        later[phase] = s.union_all([b[b.blk.isin(pending)].union_all(),
-            g[g.blk.isin(pending)].buffer(3).union_all(),
-            parcels[parcels.blk.isin(pending) & parcels.grp.isin(["ger","amin"])].union_all()])
-    audit(features, streets, obstacles, later)
-    audit(gpd.read_file(WEB/"plans.geojson").to_crs(CRS),
-          gpd.read_file(WEB/"plan_streets.geojson").to_crs(CRS), obstacles, later)
     inventory = json.loads((WEB / "screening.json").read_bytes())["assets"]
-    p = {a["id"]: a for a in inventory if a["k"]=="p"}
-    assert {i for i, a in p.items() if a["c1"]==2} == set(red.pid)
+    p = {a["id"]: a for a in inventory if a["k"] == "p"}
+    assert {i for i, a in p.items() if a["c1"] == 2} == set(red.pid)
+
     def category(pid):
         a = p[pid]
-        if a["c2"]==2 or not a["charge"] or a["blk"] not in redev:
+        if a["c2"] == 2 or not a["charge"]:
             return 4
-        return 1 if a["c1"]==0 else 2 if a["c2"]==0 else 3
+        return 1 if a["c1"] == 0 else 2 if a["c2"] == 0 else 3
 
     # Intersect exact UTM polygons in priority order. Never add overlapping claims twice.
     parcels["cat"] = parcels.pid.map(category)
-    occupied = parcels[parcels.cat==4].union_all()
+    occupied = parcels[parcels.cat == 4].union_all()
     masks = []
-    for i in (3,2,1):
-        part = parcels[parcels.cat==i].union_all().difference(occupied)
+    for i in (3, 2, 1):
+        part = parcels[parcels.cat == i].union_all().difference(occupied)
         occupied = occupied.union(part)
-        masks.insert(0,part)
-    footprints = features[features.kind=="bld"].copy()
+        masks.insert(0, part)
+    footprints = features[(features.kind == "bld") & (features.site == "A")].copy()
     area = footprints.area.to_numpy()
-    values = np.zeros((len(area),5))
+    values = np.zeros((len(area), 5))
     for i, geom in enumerate(masks):
-        values[:,i] = footprints.intersection(geom).area
-    values[:,3] = area - values.sum(axis=1)
-    assert values[:,3].min() > -.001
-    reserve = footprints.zone.values=="vacant"
-    values[reserve,4] = footprints.loc[reserve].difference(parcels.union_all()).area
-    values[reserve,3] -= values[reserve,4]
-    assert values[:,3].min() > -.001
-    assert np.allclose(values.sum(axis=1),area)
-    footprints[["one","two","review","other","vacant"]] = values.clip(min=0)
+        values[:, i] = footprints.intersection(geom).area
+    values[:, 3] = area - values.sum(axis=1)
+    assert values[:, 3].min() > -.001
+    # Сул хэсгийн талбаргүй газар дээрх суурийг тусад нь тоолно.
+    reserve = footprints.blk.isin(u.loc[u.utype == "vacant", "blk"]).values
+    values[reserve, 4] = footprints.loc[reserve].difference(parcels.union_all()).area
+    values[reserve, 3] -= values[reserve, 4]
+    assert values[:, 3].min() > -.001
+    assert np.allclose(values.sum(axis=1), area)
+    footprints[["one", "two", "review", "other", "vacant"]] = values.clip(min=0)
     result = {}
     for name, group in footprints.groupby("scen"):
-        by_unit = group.groupby("blk")[["one","two","review","other","vacant"]].sum().round(3)
-        result[name] = {str(int(k)):row.tolist() for k,row in by_unit.iterrows()}
-        print(name,len(group), (by_unit.sum()/10000).round(3).to_list())
-    (ROOT/"web/src/config/planFootprints.json").write_text(
-        json.dumps(result,allow_nan=False,separators=(",",":")),encoding="utf8")
-    print("Verified", len(footprints), "footprints across five scenarios")
+        by_unit = group.groupby("blk")[["one", "two", "review", "other", "vacant"]].sum().round(3)
+        result[name] = {str(int(k)): row.tolist() for k, row in by_unit.iterrows()}
+        print(name, len(group), (by_unit.sum() / 10000).round(3).to_list())
+    (ROOT / "web/src/config/planFootprints.json").write_text(
+        json.dumps(result, allow_nan=False, separators=(",", ":")), encoding="utf8")
+    print("Verified", int((features.kind == "bld").sum()), "footprints across five plans and two sites")
 
 
 if __name__ == "__main__":

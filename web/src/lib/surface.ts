@@ -2,7 +2,8 @@
 // бага зэрэг доошлуулж, захыг дэлхийн өндрийн загвартай уусгана.
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export type SurfaceClear = null | { maxPhase: number; vacant: boolean };
+/** Хувилбарын горим: сонгосон талбайн (zone.bin: 1-ийн бит = A, 2-ын бит = B) төлөвлөх газарт хуучин барилгын өндрийг хасна. null = одоогийн байдал. */
+export type SurfaceClear = "A" | "B" | null;
 /** Серверийн 3D mesh-ийн хамрах талбай: хүрээ + хилийн полигон (EPSG:3857), газрыг доошлуулах хэмжээ (м) */
 export type MeshHole = { ext: number[]; rings: number[][][]; drop: number };
 let holeMask: { key: string; mask: Uint8Array } | null = null;
@@ -54,6 +55,7 @@ export async function createTerrainLayer(mesh?: MeshHole, clear: SurfaceClear = 
   const { m, base, w: W8 } = d;
   const zone = mesh && clear ? await (zoneP ??= bin("/surface/zone.bin").then(b => new Uint8Array(b))) : null;
   const kMid = m.lo / m.mid, zw = m.nx * kMid, zh = m.ny * kMid;
+  const bit = clear === "B" ? 2 : 1;
   const worldCache = new Map<string, Promise<Any>>();
   const hole = mesh ? rasterHole(mesh, m, zw, zh) : null;
   const inMesh = (x: number, y: number) => {
@@ -67,8 +69,7 @@ export async function createTerrainLayer(mesh?: MeshHole, clear: SurfaceClear = 
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
       const x = zx + i, y = zy + j;
       if (x < 0 || y < 0 || x >= zw || y >= zh) continue;
-      const phase = zone[y * zw + x] & 127;
-      if (phase > 0 && (phase === 4 ? clear.vacant : phase <= clear.maxPhase)) return true;
+      if (zone[y * zw + x] & bit) return true;
     }
     return false;
   };

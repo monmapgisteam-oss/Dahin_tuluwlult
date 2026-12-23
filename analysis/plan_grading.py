@@ -1,11 +1,18 @@
-"""05_scenarios-ийн дараа. Нэг блокийг нэг түвшинд тэгшлэхэд ухах, дүүргэх хэмжээ."""
+"""05_scenarios-ийн дараа. Блокийг дэнжлэн тэгшлэхэд ухах, дүүргэх хэмжээ.
+
+Блок бүрийг тухайн загварын блокийн хэмжээтэй (params.json → scenario.<загвар>.blockW × blockH) дэнжид хувааж,
+дэнж бүрийг ухалт = дүүргэлт байх өөрийн түвшинд тэгшилнэ (05_scenarios.py барилгыг мөн энэ хэмжээгээр хэсэглэж байрлуулдаг).
+Бүхэл блокийг нэг түвшинд тэгшилбэл налуу газарт бодит бус их хэмжээ гарна."""
 import json
+import math
 
 import numpy as np
 import rasterio
 import shapely
 
-from common import ROOT, CRS, rd
+from shapely.affinity import rotate
+
+from common import ROOT, CRS, P, rd
 
 
 def balance(lot, heights, transform):
@@ -26,8 +33,33 @@ def balance(lot, heights, transform):
         return None
     pad = np.average(z, weights=area)
     diff = (z - pad) * area
-    return dict(level=round(pad, 2), cut=round(float(diff.clip(min=0).sum()), 2),
-                fill=round(float(-diff.clip(max=0).sum()), 2))
+    return pad, float(area.sum()), float(diff.clip(min=0).sum()), float(-diff.clip(max=0).sum())
+
+
+def terraces(lot, width, depth):
+    """Блокийн урт тэнхлэгийн дагуу width × depth орчим хэмжээтэй дэнжүүд."""
+    r = list(lot.minimum_rotated_rectangle.exterior.coords)
+    a, b = max(((r[i], r[i + 1]) for i in range(4)), key=lambda e: math.dist(*e))
+    angle, origin = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])), lot.centroid
+    flat = rotate(lot, -angle, origin=origin)
+    x0, y0, x1, y1 = flat.bounds
+    nx, ny = max(1, round((x1 - x0) / width)), max(1, round((y1 - y0) / depth))
+    if nx * ny == 1:
+        return [lot]
+    cells = [shapely.box(x0 + i * (x1 - x0) / nx, y0 + j * (y1 - y0) / ny, x0 + (i + 1) * (x1 - x0) / nx, y0 + (j + 1) * (y1 - y0) / ny)
+             for i in range(nx) for j in range(ny)]
+    parts = [rotate(c.intersection(flat), angle, origin=origin) for c in cells]
+    return [p for p in parts if p.area > 0.5]
+
+
+def grade(lot, scen, heights, transform):
+    size = P["scenario"][scen]
+    pads = [balance(part, heights, transform) for part in terraces(lot, size["blockW"], size["blockH"])]
+    if any(p is None for p in pads):
+        return None
+    area = sum(p[1] for p in pads)
+    return dict(level=round(sum(p[0] * p[1] for p in pads) / area, 2), cut=round(sum(p[2] for p in pads), 2),
+                fill=round(sum(p[3] for p in pads), 2), pads=len(pads))
 
 
 def main():
@@ -37,10 +69,11 @@ def main():
     with rasterio.open(ROOT / "data/dtm_5m.tif") as src:
         assert src.crs.to_epsg() == CRS and src.transform.is_rectilinear
         heights = src.read(1, masked=True).filled(np.nan)
-        output = {int(l.lot): balance(l.geometry, heights, src.transform) for l in lots.itertuples()}
+        output = {int(l.lot): grade(l.geometry, l.scen, heights, src.transform) for l in lots.itertuples()}
     filename = ROOT / "web/src/config/planGrading.json"
     filename.write_text(json.dumps(output, separators=(",", ":"), allow_nan=False), encoding="utf8")
-    print(f"DTM {sum(r is not None for r in output.values())}/{len(output)} блок")
+    done = [r for r in output.values() if r is not None]
+    print(f"DTM {len(done)}/{len(output)} блок · дэнж {sum(r['pads'] for r in done)} · ухалт {sum(r['cut'] for r in done) / lots.area.sum():.2f} м³/м²")
 
 
 if __name__ == "__main__":

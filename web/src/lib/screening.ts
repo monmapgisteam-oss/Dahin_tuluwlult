@@ -42,13 +42,13 @@ export function countStructures(assets: Asset[], rows: Pick<Unit, "blk">[]) {
   return counts;
 }
 
-export function withRelocation(units: Unit[], assets: Asset[]): Unit[] {
+export function withRelocation(units: Unit[], assets: Asset[], skip = (a: Asset) => a.c2 === 2 || a.fl === 2): Unit[] {
   // The existing plan and its traffic model cover ger blocks. Only low dwellings
   // that are actually removed contribute to households, rent and demolition.
   const groups = new Map<number, Asset[]>();
   for (const asset of assets) {
     // чөлөөлөх боломжгүй (улаан) барилга, талбар нүүлгэлт, зардалд орохгүй — ийм барилгатай талбар, наалдсан хэсэг ч мөн адил
-    if (asset.c2 === 2 || asset.fl === 2) continue;
+    if (skip(asset)) continue;
     const group = groups.get(asset.blk) ?? [];
     group.push(asset); groups.set(asset.blk, group);
   }

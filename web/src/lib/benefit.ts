@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { P } from "./config";
 import { floorsOf, inScope, type ScenOpt } from "./model";
+import { planHa } from "./planLand";
 import { nf } from "./format";
 import { useApp, type Data, type Row } from "./store";
 
@@ -93,7 +94,7 @@ export function meanDistance(t: Timepoint, key: Service) {
 // Бүх хувилбарт ижил хурд хэрэглэнэ. Зайд замын тойролт аль хэдийн орсон.
 export function walkMinutes(t: Timepoint, key: Service) {
   const metres = meanDistance(t, key);
-  return metres == null ? null : metres / P.scenario.local15.walkMPerMin;
+  return metres == null ? null : metres / P.scenario.local20.walkMPerMin;
 }
 export function greenPerPerson(t: Timepoint) {
   return t.green == null || t.pop === 0 ? null : t.green / t.pop;
@@ -168,7 +169,7 @@ export function sumImpacts(units: Iterable<UnitBenefit>, projectGreen?: [number,
 
 export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: Radius,
   pubOnly: boolean, inputs: Rates, survey: Survey | null | undefined): Benefit {
-  const feats = data.feats.filter(f => f.scen === scen.id && inScope(f, scen));
+  const feats = data.feats.filter(f => inScope(f, scen));
   const planned = feats.filter(f => f.kind === "bld" && f.role === "res");
   const fac: NewFac[] = [];
   for (const f of feats) {
@@ -189,14 +190,10 @@ export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: R
   });
   const units = new Map<number, UnitBenefit>();
   for (const row of rows) {
-    const scope = (row.redev && row.phase <= scen.maxPhase) || (row.utype === "vacant" && scen.useVacant);
+    // Төлөвлөх талбайтай хэсэг. Нүүх өрхийг доор сууц тус бүрээр (planLand.json → sites.<талбай>.gone.d) тоолно.
     const g = valid?.green[row.blk];
     const unit = emptyImpact(g?.[0] ?? row.green_m2, g?.[1] ?? null);
-    if (scope && row.redev) {
-      unit.removedHh = row.hh_low;
-      unit.movingGers = row.n_ger;
-    }
-    units.set(row.blk, { ...unit, scope: !!scope, blk: row.blk });
+    units.set(row.blk, { ...unit, scope: planHa(scen.site, row.blk) > 0, blk: row.blk });
   }
   function add(u: Impact, when: "before" | "after", pop: number, index: number, existing?: Data["dw"][number]) {
     const walk = valid?.walks[index];
@@ -231,7 +228,8 @@ export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: R
     if (low) u.lowHh += w.pop / P.pop.hhSize;
     if (w.kind === "ger") u.gerHh += w.pop / P.pop.hhSize;
     add(u, "before", w.pop, i, w);
-    if (!u.removedHh || w.keep || !low) add(u, "after", w.pop, i, w);
+    if (w.gone?.[scen.site]) { u.removedHh += w.pop / P.pop.hhSize; if (w.kind === "ger") u.movingGers++; }
+    else add(u, "after", w.pop, i, w);
   });
   planned.forEach((f, i) => {
     const u = units.get(f.blk);
@@ -387,7 +385,7 @@ export function useBenefit(): Benefit | null {
   const { data, rows, scen, inds, pubOnly, section, prepView } = useApp();
   const inputs = useRates();
   const key = section === "prep" && prepView === "benefit" ?
-    [scen.id, scen.maxPhase, Number(scen.useVacant)].join(".") : null;
+    scen.id + "." + scen.site : null;
   const [loaded, setLoaded] = useState<{ key: string; value: Survey | null } | null>(null);
   useEffect(() => {
     if (!key) return;

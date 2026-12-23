@@ -59,8 +59,9 @@ if (!isMainThread) {
     parentPort.postMessage({ key, cfg });
   });
 } else {
-  const keys = shift ? PLAN_IDS.flatMap(id=>[20,40].map(p=>id+"_3@"+p)) :
-    ["now", ...[3, 2, 1].flatMap(p => ["", "_v"].flatMap(v => PLAN_IDS.map(id => id + "_" + p + v)))];
+  // Түлхүүр: хувилбар.талбай (A = сул ба чөлөөлж болох, B = нягтлах газрыг нэмсэн) — lib/traffic/sim.ts trafficKey
+  const plans = ["A", "B"].flatMap(site => PLAN_IDS.map(id => id + "." + site));
+  const keys = shift ? plans.flatMap(key=>[20,40].map(p=>key+"@"+p)) : ["now", ...plans];
   const queue = [...keys];
   const done = new Map();
   const save = () => {

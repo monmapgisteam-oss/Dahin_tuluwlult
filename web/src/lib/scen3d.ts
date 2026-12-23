@@ -1,9 +1,9 @@
 // Хувилбарын шинэ барилгын 3D загвар: цонхтой фасад, 1-р давхрын үйлчилгээ, хавтгай дээвэр (analysis/10_scen3d.py → /scen3d/bld.json).
-// Давхрын тохируулга, сул талбайн сонголт өөрчлөгдөх бүрд вэб дээр дахин угсарна (суурийн түвшин DTM-ээс).
+// Давхрын тохируулга өөрчлөгдөх бүрд вэб дээр дахин угсарна (суурийн түвшин DTM-ээс).
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-type SB = { s: string; z: string; p: number; role: string; fl: number; com: number; g0: number; gb: number; rings: { xy: number[]; len: number[] }[]; pts: number[]; tri: number[] };
+type SB = { s: string; /** талбай: A | B */ t: string; role: string; fl: number; com: number; g0: number; gb: number; rings: { xy: number[]; len: number[] }[]; pts: number[]; tri: number[] };
 type Data = { origin: [number, number]; floorH: number; b: SB[] };
-export type ScenOpt3 = { id: string; maxPhase: number; useVacant: boolean; floorDelta: number };
+export type ScenOpt3 = { id: string; site: string; floorDelta: number };
 
 const SHOP_H = 4.2;
 const TINT: Record<string, number[][]> = {
@@ -29,7 +29,7 @@ export async function buildScenMesh(o: ScenOpt3): Promise<Any | null> {
   const [ox, oy] = d.origin; let nv = 0, k = 0;
   const vert = (x: number, y: number, z: number, u: number, v: number, c: number[]) => { P.push(x + ox, y + oy, z); U.push(u, v); C.push(c[0], c[1], c[2], 255); return nv++; };
   for (const b of d.b) {
-    if (b.s !== o.id || !(b.z === "ger" ? b.p <= o.maxPhase : o.useVacant)) continue;
+    if (b.s !== o.id || b.t !== o.site) continue;
     k++;
     const fl = b.role === "res" ? Math.max(2, b.fl + o.floorDelta) : b.fl, com = Math.min(b.com, fl - 1);
     const z1 = b.g0 + com * SHOP_H, top = z1 + (fl - com) * d.floorH + 0.5;

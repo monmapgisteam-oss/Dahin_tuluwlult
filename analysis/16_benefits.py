@@ -1,4 +1,4 @@
-"""Хувилбар, ээлж бүрийн алхах зай ба ногоон талбай. 05, 06, хувилбаруудын экспортын дараа ажиллуулна.
+"""Хувилбар бүрийн алхах зай ба ногоон талбай. 05, 06, хувилбаруудын экспортын дараа ажиллуулна.
 
 Сууцны дарааллыг вебийн эх файлаас авна. Веб нь үлдэх өрх, хүн ам, үйлчилгээний
 радиусыг өөрөө сонгоно. Гаралт нь зай, талбайн нэгтгэл бөгөөд хувийн бүртгэл агуулахгүй.
@@ -11,9 +11,8 @@ import geopandas as gpd
 import numpy as np
 import shapely as sh
 from scipy.sparse import csr_matrix
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
-from shapely.ops import nearest_points
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,38 +45,23 @@ def plan_layer(name, source, columns):
     """Замын уулзвар, барилгын суурийг GeoJSON-д тоймлохоос өмнөх геометрээр бодно."""
     raw = layer(name)
     web = gpd.read_file(WEB / (source + ".geojson"), ignore_geometry=True)
-    if "site" in web:   # вэбд A, B хоёр талбай; шинжилгээний давхарга A талбай, одоогийн гудамжгүй
-        web = web[(web.site == "A") & (web.get("cls", "") != "existing")].reset_index(drop=True)
+    if "cls" in web:   # вэбийн файлд одоогийн гудамж давхар бий; сүлжээнд одоогийн замыг roads-оос авна
+        web = web[web.cls != "existing"].reset_index(drop=True)
     if len(web) != len(raw) or any(not np.array_equal(raw[k], web[k]) for k in columns):
         raise ValueError(f"{name} and {source}.geojson differ. Run the plan export again.")
     return raw
 
 
-def network(roads, core=None, streets=None, avoid=None):
-    """Одоогийн сүлжээ эсвэл шинэ гудамжаар туслах замыг сольсон сүлжээг үүсгэнэ."""
+def network(roads, streets=None):
+    """Одоогийн бүх зам + шинэ гудамж. Шинэ гудамжны үзүүр одоогийн замын тэнхлэг дээр уулзвар үүсгэнэ."""
     kept = roads.geometry.to_numpy().copy()
-    if core is not None:
-        remove = (roads.cls != "arterial").to_numpy() & sh.intersects(kept, core)
-        kept[remove] = sh.difference(kept[remove], core)
-    old = sh.union_all(kept)
-    new = sh.union_all(streets.geometry.to_numpy()) if streets is not None else sh.MultiLineString()
-    links = []
-    # Шинэ гудамжны сул үзүүрийг 13_traffic.py шиг хамгийн ойр 30 м дотор холбоно.
-    # Зөвхөн мухар төгсгөлийг авч уулзваруудаас хиймэл товчлол нэмэхгүй.
-    edges = sh.get_parts(new)
-    if len(edges):
-        ends = np.concatenate([sh.get_point(edges, 0), sh.get_point(edges, -1)])
-        _, first, counts = np.unique(sh.get_coordinates(ends).round(1), axis=0,
-                                     return_index=True, return_counts=True)
-        dead_ends = ends[first[counts == 1]]
-    else:
-        dead_ends = []
-    for pt in dead_ends:
-        if pt.geom_type == "Point" and 0 < pt.distance(old) <= 30:
-            link = sh.LineString(nearest_points(pt, old))
-            if avoid is None or not len(avoid.query(link, predicate="intersects")):
-                links.append(link)
-    graph = sh.union_all([old, new, *links])
+    new = sh.get_parts(streets.geometry.to_numpy()) if streets is not None else np.array([], dtype=object)
+    if len(new):
+        ends = np.concatenate([sh.get_point(new, 0), sh.get_point(new, -1)])
+        hit, road = sh.STRtree(kept).query(ends, predicate="dwithin", distance=0.05)
+        for e, r in zip(hit, road):
+            kept[r] = sh.snap(kept[r], ends[e], 0.06)
+    graph = sh.union_all([*kept, *new])
     coords, chain = sh.get_coordinates(sh.segmentize(lines(graph), 8), return_index=True)
     xy, node = np.unique(coords.round(1), axis=0, return_inverse=True)
     node = node.ravel()
@@ -88,7 +72,15 @@ def network(roads, core=None, streets=None, avoid=None):
     order = np.argsort(length)
     _, pos = np.unique((np.minimum(i, j) * len(xy) + np.maximum(i, j))[order], return_index=True)
     idx = order[pos]
-    return cKDTree(xy), i[idx], j[idx], length[idx]
+    tree = cKDTree(xy)
+    if len(new):
+        # Шинэ гудамж бүр одоогийн сүлжээний гол хэсэгтэй холбогдсон байх ёстой.
+        _, label = connected_components(csr_matrix((np.ones(len(idx)), (i[idx], j[idx])), shape=(len(xy), len(xy))), directed=False)
+        gap, at = tree.query(sh.get_coordinates(sh.line_interpolate_point(new, 0.5, normalized=True)))
+        loose = (label[at] != np.bincount(label).argmax()) | (gap > 4.1)
+        if loose.any():
+            raise ValueError(f"{int(loose.sum())} new streets are not connected to the existing road network.")
+    return tree, i[idx], j[idx], length[idx]
 
 
 def distances(graph, facilities, destinations):
@@ -124,12 +116,11 @@ def main():
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     units, boundary = layer("units"), layer("boundary").union_all()
-    zones = layer("scen_zones")
+    zones = layer("plan_zones")
     roads, fac = layer("roads"), layer("facilities")
     green = layer("green").union_all().intersection(boundary)
-    source = ("plans", "plan_streets") if (WEB / "plans.geojson").exists() else ("scen", "scen_streets")
-    feats = plan_layer("scen_features", source[0], ["scen", "zone", "kind", "role", "lot", "blk", "phase", "area"])
-    streets = plan_layer("scen_streets", source[1], ["scen", "zone", "cls", "blk", "phase"])
+    feats = plan_layer("plan_features", "plans", ["scen", "site", "kind", "role", "lot", "blk", "area"])
+    streets = plan_layer("plan_streets", "plan_streets", ["scen", "site", "cls", "blk"])
     # Хүн ам, давхрын нягтшил веб дээр өөрчлөгдөх тул зөвхөн зайг бичнэ.
     dw = json.loads((WEB / "dwellings.json").read_text(encoding="utf8"))
     points = np.array([r[:2] for r in dw["rows"]])
@@ -142,16 +133,6 @@ def main():
             or not feats.blk.isin(units.blk).all() or not streets.blk.isin(units.blk).all()):
         raise ValueError("Unmatched or duplicate analysis units in the access calculation.")
     old_homes = sh.get_coordinates(dwellings.geometry)
-    buildings = layer("buildings")
-    held = buildings.bid.isin(layer("keep_buildings").bid) | ~buildings.ug.isin(["house", "aux"])
-    gers = layer("gers")
-    phase_limits = {}
-    for phase in (1, 2, 3):
-        blocks = units[(units.redev == 1) & (units.phase <= phase)]
-        limit = zones[zones.zone == "ger"].union_all().intersection(blocks.union_all().buffer(14))
-        retained = buildings[held | ~buildings.blk.isin(blocks.blk)].geometry.buffer(2)
-        ger_sites = gers[~gers.blk.isin(blocks.blk)].geometry.buffer(4)
-        phase_limits[phase] = limit, np.concatenate([retained.to_numpy(), ger_sites.to_numpy()])
     by_type = {
         "bus": fac.ftype == "bus", "kinder": fac.ftype == "kinder",
         "school": fac.ftype == "school", "health": fac.ftype == "health",
@@ -159,43 +140,39 @@ def main():
         "healthfam": (fac.ftype == "health") & (fac["sub"] == "өрхийн"),
     }
     sources = {k: sh.get_coordinates(fac[cond].geometry) for k, cond in by_type.items()}
-    for plan in args.plan or feats.scen.unique():
+    written = set()
+    for plan, site in [(p, s) for p in args.plan or feats.scen.unique() for s in sorted(zones.site.unique())]:
         if plan not in feats.scen.values:
             raise ValueError(plan)
-        for phase in (1, 2, 3):
-            for vacant in (0, 1):
-                def select(rows):
-                    active = ((rows.zone == "ger") & (rows.phase <= phase)) | ((rows.zone == "vacant") & bool(vacant))
-                    return rows[(rows.scen == plan) & active]
-
-                f, st = select(feats), select(streets)
-                bld = f[f.kind == "bld"]
-                new_homes = sh.get_coordinates(bld[bld.role == "res"].geometry.centroid)
-                pts = np.vstack((old_homes, new_homes))
-                proposed = dict(sources)
-                for kind in ("school", "kinder"):
-                    new_fac = sh.get_coordinates(bld[bld.role == kind].geometry.centroid)
-                    proposed[kind] = np.vstack((sources[kind], new_fac))
-                    if kind == "school":
-                        proposed["schoolpub"] = np.vstack((sources["schoolpub"], new_fac))
-                active, protected = phase_limits[phase]
-                if vacant:
-                    active = active.union(zones[zones.zone == "vacant"].union_all())
-                footprint = bld.geometry.make_valid().union_all()
-                avoid = sh.STRtree(np.concatenate([protected, bld.geometry.buffer(2).to_numpy()]))
-                graph = network(roads, active.buffer(-5), st, avoid)
-                walks = distances(graph, proposed.values(), pts)
-                # Ногоон талбайн давхцал, хадгалах гадарга, шинээр барилга суух газрыг нэг удаа тоолно.
-                planned = f[f.kind == "green"].geometry.make_valid().union_all()
-                after = green.difference(active).union(planned).difference(footprint).intersection(boundary)
-                by_blk = {str(int(r.blk)): [round(r.geometry.intersection(g).area, 1) for g in (green, after)]
-                          for r in units.itertuples()}
-                result = dict(cols=list(proposed), dwellings=len(old_homes), order=row_order(points, f),
-                              walks=walks, green=by_blk,
-                              greenB=round(green.area, 1), greenA=round(after.area, 1))
-                key = f"{plan}.{phase}.{vacant}"
-                (OUT / f"{key}.json").write_text(json.dumps(result, separators=(",", ":")), encoding="utf8")
-                print(key, len(walks), "green", result["greenA"], flush=True)
+        f, st = feats[(feats.scen == plan) & (feats.site == site)], streets[(streets.scen == plan) & (streets.site == site)]
+        ground = zones[zones.site == site].union_all()
+        bld = f[f.kind == "bld"]
+        if not len(bld) or not len(st):
+            raise ValueError(f"{plan}.{site}: empty plan")
+        new_homes = sh.get_coordinates(bld[bld.role == "res"].geometry.centroid)
+        pts = np.vstack((old_homes, new_homes))
+        proposed = dict(sources)
+        for kind in ("school", "kinder"):
+            new_fac = sh.get_coordinates(bld[bld.role == kind].geometry.centroid)
+            proposed[kind] = np.vstack((sources[kind], new_fac))
+            if kind == "school":
+                proposed["schoolpub"] = np.vstack((sources["schoolpub"], new_fac))
+        footprint = bld.geometry.make_valid().union_all()
+        walks = distances(network(roads, st), proposed.values(), pts)
+        # Ногоон талбайн давхцал, хадгалах гадарга, шинээр барилга суух газрыг нэг удаа тоолно.
+        planned = f[f.kind == "green"].geometry.make_valid().union_all()
+        after = green.difference(ground).union(planned).difference(footprint).intersection(boundary)
+        by_blk = {str(int(r.blk)): [round(r.geometry.intersection(g).area, 1) for g in (green, after)]
+                  for r in units.itertuples()}
+        result = dict(cols=list(proposed), dwellings=len(old_homes), order=row_order(points, f),
+                      walks=walks, green=by_blk,
+                      greenB=round(green.area, 1), greenA=round(after.area, 1))
+        (OUT / f"{plan}.{site}.json").write_text(json.dumps(result, separators=(",", ":")), encoding="utf8")
+        written.add(f"{plan}.{site}")
+        print(plan, site, len(walks), "green", result["greenA"], flush=True)
+    if not args.plan:      # хуучин нэршлийн (ээлж, нөөц газраар ялгасан) файлыг үлдээхгүй
+        for path in OUT.glob("*.json"):
+            if path.stem not in written: path.unlink()
 
 
 if __name__ == "__main__":
