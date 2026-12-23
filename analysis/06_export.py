@@ -4,6 +4,7 @@ import json, shutil
 import numpy as np, pandas as pd, geopandas as gpd
 from shapely import set_precision
 from common import *
+from sansar_context import export_context
 
 WEB.mkdir(parents=True, exist_ok=True); GIS.mkdir(parents=True, exist_ok=True)
 B = rd("boundary"); BG = B.union_all()
@@ -56,6 +57,8 @@ n["buildings"] = web(bld, "buildings", ["bid", "ug", "name", "floors", "fl_known
 n["gers"] = web(gers, "gers", ["gid", "blk", "redev"])
 n["facilities"] = web(fac, "facilities", ["fac_id", "ftype", "name", "sub", "src", "inside"])
 n["roads"] = web(roads, "roads", ["hw", "cls", "name"])
+if (ROOT / "data/dsm_1m.tif").exists():
+    export_context(BG)
 n["green"] = web(green, "green", ["kind", "name", "src"])
 n["hazard"] = web(hz, "hazard"); n["flow"] = web(flow, "flow")
 n["scen"] = web(F, "scen", ["scen", "zone", "zid", "kind", "role", "floors", "com", "lot", "blk", "phase", "slope", "area"])

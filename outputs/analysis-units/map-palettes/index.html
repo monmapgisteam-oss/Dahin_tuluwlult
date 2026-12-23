@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="mn">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Төслийн тойм · Газрын зургийн өнгө</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090f1b;color:#eff5fa;font:15px/1.4 "Segoe UI",sans-serif}
+main{max-width:1650px;margin:auto;padding:clamp(10px,2vw,32px)}
+header,nav,label{display:flex;align-items:center;gap:10px}
+header{justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:clamp(17px,2vw,22px);margin:0;letter-spacing:-.3px}
+nav{flex-wrap:wrap}
+label{position:relative;cursor:pointer;border:1px solid #2d405e;border-radius:10px;padding:9px 15px;color:#c2cfe1;background:#101c30;font-weight:600}
+label:hover{background:#172841}
+label:has(:checked){border-color:#75dace;color:white;background:#193439}
+label:has(:focus-visible){outline:2px solid white;outline-offset:3px}
+input{position:absolute;opacity:0;width:1px;height:1px}
+b{font-weight:700;color:#fff}
+span{display:flex;overflow:hidden;border-radius:4px}
+i{width:10px;height:18px}
+section{display:grid}
+a{grid-area:1/1;visibility:hidden;display:block}
+img{width:100%;height:auto;display:block;border-radius:14px}
+main:has(#A:checked) .A,main:has(#B:checked) .B,main:has(#C:checked) .C{visibility:visible}
+footer{font-size:13px;color:#a3b5c9;margin-top:14px}
+@media(min-width:1100px) and (min-height:620px){main{max-width:min(1626px,calc(195vh - 220px));padding:18px 24px}}
+@media(max-width:800px){nav{gap:6px}label{font-size:13px;padding:7px;gap:6px}i{width:5px;height:13px}span{display:none}h1{margin:6px 0}}
+</style>
+<main>
+<header>
+<h1>Газрын зургийн өнгө</h1>
+<nav aria-label="Өнгөний хувилбар">
+<label><input id="A" type="radio" name="palette" checked><b>A</b> Цэнхэр саарал <span aria-hidden="true"><i style="background:#93bada"></i><i style="background:#457cad"></i><i style="background:#4ca9a7"></i><i style="background:#ffffff"></i></span></label>
+<label><input id="B" type="radio" name="palette"><b>B</b> Элсэн шаргал <span aria-hidden="true"><i style="background:#d9be94"></i><i style="background:#77a0af"></i><i style="background:#83a58e"></i><i style="background:#455461"></i></span></label>
+<label><input id="C" type="radio" name="palette"><b>C</b> Бараан хөх <span aria-hidden="true"><i style="background:#497f93"></i><i style="background:#4272c0"></i><i style="background:#54af9c"></i><i style="background:#e1f0ff"></i></span></label>
+</nav>
+</header>
+<section>
+<a class="A" href="map-A.png" target="_blank" rel="noopener"><img width="1578" height="808" src="map-A.png" alt="A · Цэнхэр саарал · Төслийн тойм"></a>
+<a class="B" href="map-B.png" target="_blank" rel="noopener"><img width="1578" height="808" src="map-B.png" alt="B · Элсэн шаргал · Төслийн тойм"></a>
+<a class="C" href="map-C.png" target="_blank" rel="noopener"><img width="1578" height="808" src="map-C.png" alt="C · Бараан хөх · Төслийн тойм"></a>
+</section>
+<footer>Зураг дээр дарж бүтэн хэмжээгээр үзнэ үү.</footer>
+</main>
+</html>

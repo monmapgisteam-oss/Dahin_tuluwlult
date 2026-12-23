@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { read, registerProject } from "./project-modules.mjs";
 
 const hooks = registerProject();
-const { clearanceQty } = await import("../src/lib/clearance.ts");
+const { CLEARANCE, clearanceQty } = await import("../src/lib/clearance.ts");
 const { landBudget } = await import("../src/lib/landBudget.ts");
 const { relocCost, relocQty } = await import("../src/lib/model.ts");
 const { DEFAULT_COST } = await import("../src/lib/cost.ts");
@@ -16,6 +16,21 @@ const geo=key=>read("../public/data/"+key+".geojson").features.map(f=>f.properti
 const units=geo("units"), buildings=geo("buildings"), gers=geo("gers");
 const {assets}=read("../public/data/screening.json");
 const ger=units.filter(u=>u.redev);
+test("site comparison totals match the two map masks and the extra review area", () => {
+  const features = geo("cleared");
+  const get = (key, kind) => features.find(f => f.key === key && f.kind === kind);
+  const { total, A, B, added } = CLEARANCE;
+  assert.ok(0 < A && A <= B && B <= total);
+  assert.ok(Math.abs(total - read("../public/data/meta.json").areaHa) <= .05);
+  for (const key of ["A", "B"]) {
+    const free = get(key, "free");
+    assert.ok(Math.abs(free.area_ha - CLEARANCE[key]) < .006);
+    assert.ok(Math.abs(free.share - CLEARANCE[key] / total) < .00006);
+    assert.ok(Math.abs(get(key, "mask").area_ha + CLEARANCE[key] - total) < .006);
+  }
+  assert.ok(Math.abs((get("B", "review")?.area_ha ?? 0) - added) < .006);
+});
+
 test("small residential units remain distinct from commercial and industrial sites",()=>{
   const byName=new Map(units.map(u=>[u.name,u]));
   const f=byName.get("F-02"), b=byName.get("B-10");

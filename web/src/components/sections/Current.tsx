@@ -3,8 +3,8 @@ import { useMemo } from "react";
 import { useApp, metricScore, weightedScore } from "@/lib/store";
 import { useSuitState } from "@/lib/suitStore";
 import { baseline } from "@/lib/baseline";
-import { CATS, IND, SCORE_LEVELS, UTYPE, P, type Cat, type Indicator } from "@/lib/config";
-import { levelOf, normFor, normText, passes, scoreColor, scoreInk, scoreLabel } from "@/lib/score";
+import { CATS, IND, CURRENT_LEVELS, UTYPE, P, type Cat, type Indicator } from "@/lib/config";
+import { levelOf, normFor, normText, passes, currentGrade, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
 import { Flag, Pass, Section, Stack, tip, Links } from "../ui";
 import { BaselineScope, BaselineTraffic, UrbanBasis, WalkingAccess } from "./CurrentDetails";
@@ -46,14 +46,14 @@ export default function Current() {
   const assessed = checks.filter(({ ok }) => ok != null);
   const score = weightedScore(scope, r => metricScore(r, metric));
   const measuredHa = scope.reduce((sum, r) => sum + (metricScore(r, metric) != null ? r.area_ha : 0), 0);
-  const levels = SCORE_LEVELS.map((L, i) => ({ key: L.label, label: L.label, color: L.color,
+  const levels = CURRENT_LEVELS.map((L, i) => ({ key: L.label, label: L.label, color: L.color,
     value: scope.reduce((s, r) => levelOf(metricScore(r, metric)) === i ? s + r.area_ha : s, 0) }));
   return (
     <>
       <Section title={title} right={tab === "hazard" && <span className="chip warn" {...tip(data.meta.terrain.source)}>{data.meta.terrain.hasDsm ? "DSM" : "Түр DEM 30 м"}</span>}>
         <BaselineScope scope={scope} />
         <>
-        <ScoreGauge score={score} onPick={key => setMetric(key === "cat:" + tab ? "score" : key)} groups={CATS.map((c) => ({
+        <ScoreGauge score={score} colorOf={s => currentGrade(s).color} onPick={key => setMetric(key === "cat:" + tab ? "score" : key)} groups={CATS.map((c) => ({
           key: "cat:" + c.key, label: c.short, value: weightedScore(scope, (r) => r.sc.cats[c.key]), active: tab === c.key,
         }))} />
         <details>
@@ -108,18 +108,18 @@ export default function Current() {
         <Section title={`Хэсэг ${sel.name} · ${UTYPE[sel.utype].label}`} right={<button className="link" onClick={() => setSelected(null)}>✕</button>}>
           <div className="kpis three"><div className="kpi"><div className="kpiLabel">Талбай</div><div className="kpiVal">{nf(sel.area_ha, 2)}<span className="kpiUnit">га</span></div></div>
             <div className="kpi"><div className="kpiLabel">Өрх / хүн</div><div className="kpiVal">{nf(sel.hh)}<span className="kpiUnit">/ {nf(sel.pop)}</span></div></div>
-            <div className="kpi"><div className="kpiLabel">Оноо</div><div className="kpiVal"><i className="sw" style={{ background: scoreColor(sel.sc.score) }} />{nf(sel.sc.score, 0)}</div></div></div>
+            <div className="kpi"><div className="kpiLabel">Оноо</div><div className="kpiVal"><i className="sw" style={{ background: currentGrade(sel.sc.score).color }} />{nf(sel.sc.score, 0)}</div></div></div>
           <table className="tbl"><tbody>{inds.filter((i) => !i.ref).map((ind) => {
             const eff = normFor(ind, sel.utype, dn), v = base.raw[ind.id], s = sel.sc.parts[ind.id];
             return <tr key={ind.id}><td>{IND[ind.id].short}</td><td className="r num">{nf(v, ind.decimals)} {IND[ind.id].unit}</td><td className="r num dim">{normText(eff, IND[ind.id].unit)}</td>
-              <td className="r"><span className="scoreTag" style={{ background: scoreColor(s), color: scoreInk(s) }}>{s == null ? "—" : nf(s, 0)}</span></td></tr>;
+              <td className="r"><span className="scoreTag" style={{ background: currentGrade(s).color, color: currentGrade(s).ink }}>{s == null ? "—" : nf(s, 0)}</span></td></tr>;
           })}</tbody></table>
         </Section>)}
       <Section title="Хэсгийн эрэмбэ (муугаас)">
         <div className="rank">{list.slice(0, 40).map(({ r, s }, i) => (
           <button key={r.blk} className={selected === r.blk ? "on" : ""} onClick={() => setSelected(selected === r.blk ? null : r.blk)}>
             <span className="num dim">{i + 1}</span><span>{r.name}</span><span className="dim">{UTYPE[r.utype].label}</span><span className="num dim">{nf(r.area_ha, 1)} га</span>
-            <span className="scoreTag" style={{ background: scoreColor(s), color: scoreInk(s) }} {...tip(scoreLabel(s))}>{s == null ? "—" : nf(s, 0)}</span>
+            <span className="scoreTag" style={{ background: currentGrade(s).color, color: currentGrade(s).ink }} {...tip(scoreLabel(s))}>{s == null ? "—" : nf(s, 0)}</span>
           </button>))}</div>
       </Section>
       </>

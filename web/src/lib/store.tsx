@@ -27,6 +27,7 @@ type Ctx = {
   screen: Screen; setScreen: (s: Screen) => void;
   focus: Focus; setFocus: (a: Focus) => void;
   suitFilter: SuitFilter; setSuitFilter: (a: SuitFilter) => void;
+  cleared: "A" | "B" | null; setCleared: (k: "A" | "B" | null) => void;
   data: Data | null; err: string | null;
   section: Section; setSection: (s: Section) => void;
   metric: string; setMetric: (m: string) => void;          // 'score' | 'cat:<key>' | үзүүлэлтийн id
@@ -76,6 +77,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>(INIT_SCREEN);
   const [focus, setFocus] = useState<Focus>(null);
   const [suitFilter, setSuitFilter] = useState<SuitFilter>(null);
+  const [cleared, setCleared] = useState<"A" | "B" | null>("A");   // Талбай сонгох: чөлөөлсөн газрын хувилбар
   const [err, setErr] = useState<string | null>(null);
   const [section, changeSection] = useState<Section>("overview");
   const [metric, setMetric] = useState("score");
@@ -191,14 +193,14 @@ export function Provider({ children }: { children: ReactNode }) {
       return { ...old, [group]: keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key] };
     });
   };
-  const clearFilters = () => { setFilters(EMPTY_FILTERS); setSelected(null); setScreen({ ...screen, status: null }); };
+  const clearFilters = () => { setFilters(EMPTY_FILTERS); setSelected(null); setScreen({ ...screen, status: null, lot: null }); };
   const setSection = (s: Section) => {
-    if (s !== section) { setFilters(EMPTY_FILTERS); setFocus(null); setSuitFilter(null); setScreen({ ...screen, status: null }); }
+    if (s !== section) { setFilters(EMPTY_FILTERS); setFocus(null); setSuitFilter(null); setScreen({ ...screen, status: null, lot: null }); }
     changeSection(s);
   };
   const go = (s: Section, v?: PrepView, b?: BenefitId) => { if (v) setPrepView(v); if (b) setBenefit(b); setSection(s); };
   const reset = () => { clearFilters(); setInds(INDICATORS); setDn(P.densityNorm); setCost(DEFAULT_COST); };
-  return <C.Provider value={{ screen, setScreen, focus, setFocus, suitFilter, setSuitFilter, data, err, section, setSection, metric, setMetric, selected, setSelected, selectOnMap, focusRequest,
+  return <C.Provider value={{ screen, setScreen, focus, setFocus, suitFilter, setSuitFilter, cleared, setCleared, data, err, section, setSection, metric, setMetric, selected, setSelected, selectOnMap, focusRequest,
     filters, toggleFilter, clearFilters, visibleRows, vacantMap, households, parcelCounts, setParcelCounts,
     inds, setInds, dn, setDn, cost, setCost, scen, setScen, prepView, setPrepView, benefit, setBenefit, go, pubOnly, setPubOnly, rows, overall, reset }}>{children}</C.Provider>;
 }

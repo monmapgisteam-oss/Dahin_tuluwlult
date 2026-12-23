@@ -129,6 +129,7 @@ select option { background: var(--surface); color: var(--ink); }
 .shell > .map { grid-area: map; position: relative; display: flex; min-width: 0; min-height: 0; margin: 0 var(--gap-tile) var(--gap-tile) 0; border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--shadow-tile); background: var(--sunken); isolation: isolate; }
 .shell > .map::after { content: ''; position: absolute; inset: 0; z-index: 30; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px var(--glass-rim); }
 .mapWrap, .mapView { position: absolute; inset: 0; }
+.mapWrap { container: map / inline-size; }
 .mapWrap:fullscreen { background: var(--bg); }
 .mapLoad { position: absolute; inset: 0; z-index: 12; display: grid; place-items: center; background: var(--sunken); color: var(--ink-2); font-size: 12.5px; }
 .esri-view .esri-view-surface:focus::after, .esri-view .esri-view-surface--touch-none:focus::after { outline: none !important; }
@@ -157,7 +158,7 @@ select option { background: var(--surface); color: var(--ink); }
 .panelHead { display: flex; align-items: center; gap: 11px; flex: none; min-height: 56px; padding: 10px 14px 10px 19px; border-bottom: 1px solid var(--line); }
 .panelIcon { color: var(--ui-ink); display: grid; place-items: center; flex-shrink: 0; }
 [data-design="A"] .panelIcon { padding: 6px; border-radius: 9px; background: color-mix(in srgb, var(--ui) 18%, transparent); }
-.panelTitle { margin: 0; font-size: 19px; font-weight: 610; letter-spacing: -.5px; line-height: 1.2; color: var(--ink); }
+.panelTitle { margin: 0; font-size: 11px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; line-height: 1.2; color: var(--ink); }
 .panelToggle { display: grid; place-items: center; margin-left: auto; color: var(--ink-3); width: 32px; height: 32px; border-radius: 8px; flex: none; }
 .panelToggle:hover { color: var(--ui-ink); background: var(--glass-2-hover); }
 .panelHead:has(.panelToggle[aria-expanded="false"]) { padding: 0; justify-content: center; border: 0; }
@@ -424,6 +425,7 @@ label.row.chk { cursor: pointer; }
 .layerCat .rowName small { display: block; margin-top: 3px; white-space: normal; color: var(--ink-2); font-size: 10.5px; line-height: 1.45; }
 .layerCat .row > span:last-child { display: flex; margin-left: auto; }
 .swatch { flex: none; display: inline-block; width: 16px; height: 12px; border: 1.5px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 38%, transparent); }
+:root:not([data-theme="dark"]) .swatch.area { border-color: color-mix(in srgb, var(--c) 75%, #2a5071); }
 .swatch.line { height: 0; border-width: 2px 0 0; border-radius: 0; background: none; }
 .swatch.dot { width: 10px; height: 10px; margin: 0 3px; border-radius: 50%; background: var(--c); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 .opHeadBtns { display: flex; align-items: center; gap: 6px; }
@@ -467,22 +469,6 @@ label.row.chk { cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 /* Тохиромжийн загвар */
-.suitModels { display: grid; padding: 4px 10px; background: var(--surface-2); border-radius: 12px; border: 1px solid var(--line); }
-.suitModel { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(70px, 28%) 38px; align-items: center; column-gap: 8px; font-size: 12.5px; padding: 9px 3px; }
-.suitModel + .suitModel { border-top: 1px solid var(--line); }
-.suitModel.on { background: color-mix(in srgb, var(--ui) 12%, transparent); border-radius: 6px; }
-.suitModel > span { color: var(--ink); }
-.suitModel > span small { display: block; font-size: 11px; color: var(--ink-3); }
-.suitModel > input { width: 100%; accent-color: var(--ui); }
-.suitModel > b { text-align: right; font-weight: 600; }
-.suitEye { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 7px; border: 1px solid var(--glass-line-2); background: transparent; color: var(--ink-3); cursor: pointer; }
-.suitEye[aria-pressed='true'] { color: var(--ink); border-color: var(--ui); background: color-mix(in srgb, var(--ui) 22%, transparent); }
-.suitEye:disabled { opacity: .35; cursor: default; }
-.suitRamp { display: flex; align-items: center; gap: 4px; margin: 0 4px 10px; font: 10.5px var(--font-num); color: var(--ink-3); }
-.suitRamp i { flex: 1; height: 8px; border-radius: 2px; }
-.suitRow { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr); gap: 8px; align-items: center; margin: 0 4px 10px; font-size: 12px; color: var(--ink-2); }
-.suitRow select { min-width: 0; width: 100%; padding: 5px 8px; font-size: 12px; color: var(--ink); background: var(--glass-sunken); border: 1px solid var(--glass-line-2); border-radius: 8px; }
-.suitBtns { display: flex; gap: 6px; }
 .suitSrc { margin: 8px 4px 0; font-size: 10.5px; color: var(--ink-3); }
 .suitCell { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-num); }
 .suitCell i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
@@ -506,7 +492,7 @@ label.row.chk { cursor: pointer; }
 @container (max-width: 429px) {
   .panel .panelBody:not([hidden]) { padding-inline: 11px; }
   .panelHead { gap: 9px; padding-inline: 13px 10px; }
-  .panelTitle { font-size: 17px; }
+  .panelTitle { font-size: 11px; }
   .panelBody > .kpis:not(.two, .three) .kpi { gap: 2px 8px; padding: 8px 10px; }
   .kpis.three .kpi { padding: 9px 7px; align-content: start; }
   .kpis.three .kpiLabel { font-size: 11.5px; }
@@ -522,9 +508,6 @@ label.row.chk { cursor: pointer; }
   .panel .tbl :is(th,td):first-child { padding-left: 6px; }
   .panel .tbl :is(th,td):last-child { padding-right: 6px; }
   .panel .pass { font-size: 10.5px; padding-inline: 4px; gap: 3px; }
-  .suitRow + .row { flex-wrap: wrap; }
-  .suitBtns { flex: 1; }
-  .suitBtns .btn { white-space: nowrap; flex: 1; }
   .seg button { min-width: 27px; }
 }
 
@@ -544,8 +527,8 @@ label.row.chk { cursor: pointer; }
 .ovStructures .bldHead { grid-column: 1 / -1; font-size: 13px; color: var(--ink); }
 .ovStructures > button { min-width: 0; gap: 7px; font-size: 12px; line-height: 1.25; }
 .ovStructures > button b { margin-left: auto; color: var(--ink); font-variant-numeric: tabular-nums; }
-.ovStructures > button i { width: 9px; height: 9px; border: 0; background: #a6b4be; }
-.ovStructures .gerDot { border-radius: 50%; }
+.ovStructures > button i { width: 9px; height: 9px; border-color: rgb(42 80 113 / .36); background: #fff; }
+.ovStructures .gerDot { border-radius: 50%; background: #a6b4be; }
 .ovStructures > button[aria-pressed=true] i { background: var(--accent); }
 .ovStructures > button[aria-pressed=true] b { color: inherit; }
 .ovStructures > button[aria-pressed=true]::after { content: none; }
@@ -561,6 +544,50 @@ label.row.chk { cursor: pointer; }
 .mapLegendToggle { position: absolute; left: 72px; bottom: 14px; z-index: 8; display: flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: var(--r-lg); font-size: 11.5px; font-weight: 600; color: var(--ink-2);
   background: var(--glass-map); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-line-2); box-shadow: var(--glass-hi), var(--shadow-float); }
 .mapLegendToggle:hover { color: var(--ink); }
+.scoreMapTitle, .scoreMapKey {
+  position: absolute; z-index: 8; display: flex; align-items: center;
+  color: #18314b; background: rgb(255 255 255 / .98);
+  border: 1px solid rgb(101 133 164 / .22); border-radius: 16px;
+  box-shadow: 0 6px 20px rgb(30 48 70 / .09), 0 1px 3px rgb(40 65 80 / .03);
+  font-variant-numeric: tabular-nums;
+}
+.scoreMapTitle { top: 20px; left: 24px; padding: 12px 18px 12px 14px; gap: 12px; pointer-events: none; max-width: calc(50% - 94px); }
+.scoreMapTitle > span { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 13px; background: #236e63; color: #fff; font-size: 19px; font-weight: 700; }
+.scoreMapTitle b { display: block; font-size: clamp(15px, 1.55cqw, 23px); line-height: 1.2; letter-spacing: -.035em; }
+.scoreMapTitle small, .scoreMapKey small { display: block; color: #5c7084; margin-top: 3px; font-size: clamp(11px, 1cqw, 14px); font-weight: 500; line-height: 1.25; }
+.scoreMapKey { bottom: clamp(24px, 2.4cqw, 38px); left: 50%; transform: translateX(-50%); width: clamp(790px, 84%, 1280px); max-width: calc(100% - 38px); padding: clamp(10px, 1.1cqw, 17px) 8px; }
+.scoreMapKey ul { display: grid; grid-template-columns: repeat(5, 1fr) 1.18fr; flex: 1; list-style: none; margin: 0; padding: 0; }
+.scoreMapKey li { display: flex; align-items: center; gap: clamp(7px, .8cqw, 12px); padding: 0 clamp(8px, 1.4cqw, 22px); white-space: nowrap; }
+.scoreMapKey li + li { border-left: 1px solid #e0e7ee; }
+.scoreMapKey li i { width: clamp(13px, 1.4cqw, 21px); height: clamp(28px, 2.5cqw, 38px); border-radius: 5px; box-shadow: inset 0 0 0 1px rgb(25 42 62 / .06); }
+.scoreMapKey b { font-size: clamp(12px, 1.16cqw, 17px); line-height: 1.25; letter-spacing: -.02em; font-weight: 650; }
+.scoreMapKey .mapLegendHide { display: grid; place-items: center; flex: none; width: 26px; height: 28px; padding: 0; border-radius: 7px; background: transparent; color: #60758b; }
+.scoreMapKey .mapLegendHide:hover { background: #e8eff6; }
+.scoreMapScale { position: absolute; right: 30px; top: 26px; display: flex; align-items: center; gap: 20px; z-index: 6; pointer-events: none; color: #4e637b; font-size: 14px; font-weight: 650; text-shadow: 0 1px 3px #fff, 0 0 6px #fff; }
+.scoreMapScale span { text-align: center; white-space: nowrap; }
+.scoreMapScale span::after { content: ""; display: block; height: 6px; margin-top: 4px; border: solid currentColor; border-width: 0 2px 2px; }
+.scoreMapScale button { pointer-events: auto; padding: 0 4px; background: none; color: inherit; font-size: 13px; font-weight: 700; text-shadow: inherit; }
+.scoreMapScale svg { display: block; }
+.mapLegend.scoreMapExtra { bottom: clamp(98px, 9cqw, 130px); max-height: calc(100% - 224px); }
+@container map (max-width: 800px) {
+  .scoreMapKey { max-width: calc(100% - 98px); left: auto; right: 16px; transform: none; }
+  .scoreMapKey ul { grid-template-columns: repeat(2, 1fr) 1.16fr; row-gap: 10px; }
+  .scoreMapKey li:nth-child(4) { border-left: 0; }
+  .scoreMapTitle { top: 14px; left: 14px; padding: 9px 12px; border-radius: 12px; }
+  .scoreMapTitle > span { display: none; }
+  .mapLegend.scoreMapExtra { bottom: 144px; max-height: calc(100% - 236px); }
+}
+@container map (max-width: 530px) {
+  .scoreMapScale { display: none; }
+  .scoreMapKey { padding: 8px 4px; max-width: calc(100% - 78px); right: 8px; }
+  .scoreMapKey ul { grid-template-columns: 1fr 1.1fr; row-gap: 7px; }
+  .scoreMapKey li { gap: 5px; padding: 0 5px; }
+  .scoreMapKey li:nth-child(odd) { border-left: 0; }
+  .scoreMapKey li i { width: 8px; }
+  .scoreMapKey small { font-size: 10px; }
+  .scoreMapTitle { display: none; }
+  .mapLegend.scoreMapExtra { bottom: 174px; max-height: calc(100% - 242px); }
+}
 
 .floodProbe {
   position: absolute; z-index: 6; pointer-events: none; padding: 5px 9px;
@@ -622,3 +649,172 @@ label.row.chk { cursor: pointer; }
   .clrRows button { gap: 8px; grid-template-columns: 8px 1fr auto 36px; font-size: 12.5px; min-height: 30px; }
   .clrRows em { font-size: 11.5px; }
 }
+
+/* Талбай сонгох · нийт талбайд эзлэх хувь */
+.clrOpts { --choice: #0b8278; display: grid; gap: 8px; }
+[data-theme="dark"] .clrOpts { --choice: #60d9cb; }
+.clrOpts button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px;
+  padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface);
+  text-align: left; color: var(--ink-2); font-variant-numeric: tabular-nums;
+}
+.clrOpts button:hover { border-color: color-mix(in srgb, var(--choice) 50%, var(--line)); }
+.clrOpts button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--choice) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--choice) 75%, var(--line));
+}
+.clrOptT { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12.5px; font-weight: 530; }
+.clrOptT i { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--ink-3); border-radius: 50%; }
+.clrOpts [aria-pressed=true] .clrOptT i { border-color: var(--choice); background: radial-gradient(circle, var(--choice) 43%, transparent 48%); }
+.clrOpts b { font-size: 16px; letter-spacing: -.25px; text-align: right; }
+.clrOpts b small { color: var(--ink-2); font-size: 12px; font-weight: 500; }
+.clrTrack { margin-left: 22px; display: flex; height: 6px; border-radius: 5px; background: var(--track); overflow: hidden; }
+.clrTrack i + i { border-left: 2px solid var(--surface); }
+.clrShare { text-align: right; font-size: 12px; }
+.clrAdded { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 1px 0 0 22px; font-size: 11.5px; }
+.clrAdded i { width: 8px; height: 8px; border-radius: 2px; }
+.clrOpts .clrAdded strong { color: var(--warn); font-weight: 600; }
+@container (max-width: 405px) {
+  .clrOpts button { padding: 8px; column-gap: 6px; }
+  .clrOptT { font-size: 12px; }
+}
+
+/* Самбарын дээд табууд гүйлгэхэд байрандаа үлдэнэ */
+.panelBody > .segTabs { position: sticky; top: -13px; z-index: 6; background: linear-gradient(var(--glass-sunken), var(--glass-sunken)), var(--surface); box-shadow: 0 -14px 0 var(--surface), 0 6px 12px -8px rgb(0 0 0 / .45); }
+[data-design="C"] .panelBody > .segTabs { top: -8px; }
+
+/* Газрын зураг дээр дарсан объектын карт — баруун дээд буланд */
+.mapAssetCard { position: absolute; top: 14px; right: 14px; z-index: 9; width: min(358px, calc(100% - 88px)); max-height: calc(100% - 28px); overflow-y: auto; scrollbar-width: thin;
+  padding: 11px 14px 13px; border-radius: var(--r-lg); border: 1px solid var(--glass-line-2); background: color-mix(in srgb, var(--surface) 76%, var(--glass-map));
+  backdrop-filter: var(--glass-blur); box-shadow: var(--glass-hi), var(--shadow-float); font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mapAssetCard header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.mapAssetCard h3 { margin: 0; font-size: 15px; letter-spacing: -.25px; line-height: 1.3; }
+.mapAssetCard h3 span { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.mapAssetCard header button { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--ink-2); background: var(--track); }
+.mapAssetCard header button:hover { color: var(--ink); background: var(--line-strong); }
+.assetStatus { padding: 8px 10px 8px 26px; border-radius: 9px; background: color-mix(in srgb, var(--state) 10%, transparent); }
+.assetStatus strong { position: relative; font-size: 13px; font-weight: 650; }
+.assetStatus strong::before { content: ""; position: absolute; top: .35em; left: -16px; width: 8px; height: 8px; border-radius: 50%; background: var(--state); }
+.assetStatus p { margin: 3px 0 0; font-size: 12px; color: color-mix(in srgb, var(--ink) 45%, var(--ink-2)); }
+.mapAssetCard dl, .mapAssetCard dd { margin: 0; }
+.mapAssetCard dt, .assetUnlinked { color: var(--ink-2); }
+.mapAssetCard dd { font-weight: 600; }
+.assetMetrics { display: grid; grid-template-columns: 1.2fr 1fr; padding: 12px 0; border-bottom: 1px solid var(--line-strong); gap: 10px; }
+.assetMetrics > div + div { padding-left: 14px; border-left: 1px solid var(--line-strong); }
+.assetMetrics dt, .assetMetrics small { font-size: 11.5px; color: var(--ink-2); font-weight: 450; }
+.mapAssetCard .assetMetrics dd { margin-top: 2px; font-size: 15px; }
+.assetRows { display: grid; gap: 6px; padding-top: 10px; }
+.assetRows > div { display: flex; justify-content: space-between; gap: 14px; }
+.assetRows dt { flex-shrink: 0; max-width: 58%; }
+.assetRows dd { text-align: right; }
+.assetCounts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px 10px; }
+.assetCounts span { padding: 1px 6px; border-radius: 5px; background: var(--track); }
+.assetChecks { margin-top: 8px; font-size: 12px; }
+.assetChecks summary { color: var(--ui-ink); cursor: pointer; }
+.assetChecks ul { margin: 8px 12px; padding-left: 15px; color: var(--ink-2); }
+.mapAssetCard .assetTotals { margin-top: 10px; border-top: 1px solid var(--line-strong); }
+.assetTotals > div:last-child dt { color: var(--ink); font-weight: 600; }
+@container map (max-width: 864px) {
+  .mapAssetCard { top: 62px; max-height: calc(100% - 76px); }
+}
+@container map (max-width: 390px) {
+  .mapAssetCard { right: 8px; width: calc(100% - 78px); padding: 9px 10px; }
+  .mapAssetCard h3 { font-size: 14px; }
+  .assetStatus { padding-left: 21px; }
+  .assetMetrics { grid-template-columns: 1.35fr 1fr; gap: 7px; }
+  .assetMetrics > div + div { padding-left: 9px; }
+  .assetRows > div { gap: 6px; }
+}
+
+/* Үерийн симуляци (Бөөрөлжүүтээс): газрын зураг + баруун самбарыг хамарна (.shell-ийн 2-р мөр, 2–3-р багана) */
+.floodOverlay{--flood-side:var(--panel);grid-row:2;grid-column:2 / 4;z-index:20;position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--bg)}
+.floodOverlay[hidden]{display:none}
+/* Гарчиг + Үер/Тоосжилт: баруун самбарын (тохиргоо) дээд хэсэгт; самбарын дотор доошоо шахна */
+.floodOverlayBar{position:absolute;top:0;right:0;width:var(--flood-side);height:88px;z-index:2;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:10px 12px;font-size:13px;border-bottom:1px solid var(--line)}
+.floodOverlayBar .segTabs{margin:0}
+.floodOverlay .flood-app aside.panel.left{padding-top:88px}
+/* Environment-ийн flood-app (components/flood.css, үг үсэгчлэн) нь .panel, .btn, .legend зэрэг ерөнхий нэртэй —
+   энэ төслийн ерөнхий дүрэм дотогш нь халихаас сэргийлж буцаана */
+.flood-app aside.panel{grid-area:auto;overflow:hidden}
+.flood-app aside.panel.left{border-left:0}
+.flood-app .panel .btn{min-height:0;line-height:inherit;white-space:nowrap;font-size:13px}
+.flood-app .panel .btn.primary{font-size:14px}
+.flood-app .panel h3.sub{font-size:10.5px;font-weight:600;color:var(--muted)}
+.flood-app .panel .muted{color:var(--muted);font-size:inherit;line-height:inherit}
+.flood-app .tag{margin-left:0;font-style:normal}
+.flood-app .legend{display:block;justify-content:normal;gap:0;margin-top:0}
+.flood-app canvas.chart{margin-bottom:0}
+/* Самбарын байр солих (хэрэглэгч 2026-11-19): тохиргоо баруун талд (төслийн бусад хэсэгтэй адил), үр дүн зүүн талд */
+.flood-app aside.panel.left{order:3;border-right:0;border-left:1px solid var(--line)}
+.flood-app main.mapwrap{order:2}
+.flood-app aside.panel.right{order:1;border-left:0;border-right:1px solid var(--line)}
+/* Симуляцийн баруун (тохиргоо) багана нь төслийн баруун самбартай ижил өргөн (--panel), зүүн ирмэгээс чирж өөрчилнө.
+   ⚠ .flood-app дотор --panel нь өнгө тул өргөнийг --flood-side-аар дамжуулна. */
+@media (min-width:1201px){.floodOverlay .flood-app{grid-template-columns:340px minmax(0,1fr) var(--flood-side)}}
+.floodSideFrame{position:absolute;top:0;right:0;bottom:0;width:var(--flood-side);pointer-events:none;z-index:3}
+.floodSideFrame .panelResize{pointer-events:auto}
+.floodOverlayBody{flex:1;min-height:0}
+
+/* ===== Үерийн симуляцийг төслийн загвартай нэгтгэх (хэрэглэгч 2026-12-23: "өөр систем рүү орж буй мэдрэмж") =====
+   Дэвсгэр, самбарын хавтан, карт, сегмент товч, үсгийг үндсэн самбартай ижил болгоно. */
+/* Үерийн симуляци ҮНДСЭН газрын зураг (хэрэгсэл, давхаргатай) дээр зурагдана (хэрэглэгч 2026-12-23):
+   давхарга нь тунгалаг, зөвхөн хоёр самбар нь дарагдана; үндсэн газрын зураг зүүн самбарын дараагаас эхэлнэ. */
+.floodOverlay { background: transparent; pointer-events: none; }
+.floodOverlay .floodOverlayBar, .floodOverlay .flood-app aside.panel, .floodOverlay .floodSideFrame .panelResize { pointer-events: auto; }
+.floodOverlay .flood-app main.mapwrap { background: transparent; border: 0; box-shadow: none; pointer-events: none; overflow: visible; }
+.floodOverlay .flood-app main.mapwrap :is(#mapStack, .maptools, .loading) { display: none; }
+.floodOverlay .flood-app main.mapwrap .modebar { pointer-events: auto; left: 72px; }
+.shell:has(> .floodOverlay:not([hidden])) > .map { margin-left: calc(340px + var(--gap-tile)); }
+.shell:has(> .floodOverlay:not([hidden])) :is(.mapLegend, .mapLegendToggle) { display: none; }
+.floodOverlay .flood-app {
+  --panel: #0a1424; --card: #142035; --field: rgb(0 0 0 / .34); --line: #283954; --line2: #3a4f72;
+  --text: #f1f5f9; --muted: #95a9c6; --accent: #4f8cff; --accent-ink: #041230; --accent-soft: rgb(79 140 255 / .15);
+  --glass: rgb(10 20 36 / .92);
+  --button-accent-color: rgb(79 140 255 / .3); --button-accent-fill: rgb(79 140 255 / .15); --button-accent-text: #93bdff;
+  --button-accent-hover: rgb(79 140 255 / .22); --button-accent-active: rgb(79 140 255 / .28);
+  background: transparent; gap: var(--gap-tile); padding: 0 var(--gap-tile) var(--gap-tile) 0; font-family: var(--font-sans);
+}
+:root[data-theme="light"] .floodOverlay .flood-app {
+  --panel: #f2f6fc; --card: #ffffff; --field: rgb(18 24 26 / .045); --line: #dae3ef; --line2: #b9c8dc;
+  --text: #12181a; --muted: #5a6d85; --accent: #2563d9; --accent-ink: #ffffff; --accent-soft: rgb(37 99 217 / .1);
+  --glass: rgb(255 255 255 / .92);
+  --button-accent-color: rgb(37 99 217 / .3); --button-accent-fill: rgb(37 99 217 / .12); --button-accent-text: #1b4fb3;
+  --button-accent-hover: rgb(37 99 217 / .18); --button-accent-active: rgb(37 99 217 / .24);
+}
+/* Самбар, газрын зураг: үндсэн самбартай ижил дугуйрсан хавтан */
+.floodOverlay .flood-app aside.panel, .floodOverlay .flood-app aside.panel.left, .floodOverlay .flood-app aside.panel.right {
+  border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-tile); background: var(--panel);
+}
+[data-theme="dark"] .floodOverlay .flood-app aside.panel { background: linear-gradient(155deg, #101e33, #0a1424 50%, #0c1626); }
+.floodOverlay .flood-app main.mapwrap { border: 1px solid var(--line); border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--shadow-tile); }
+.floodOverlay .floodOverlayBar { top: 0; right: var(--gap-tile); width: calc(var(--flood-side) - var(--gap-tile)); border-bottom-color: var(--line); }
+.floodOverlay .floodSideFrame { right: var(--gap-tile); }
+/* Карт: самбарын хэсэг (.sec)-тэй ижил */
+.floodOverlay .flood-app .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; }
+.floodOverlay .flood-app .card.bare { background: none; border: 0; padding: 0; }
+.floodOverlay .flood-app h2, .floodOverlay .flood-app .card.simple h2, .floodOverlay .flood-app .card.step h2, .floodOverlay .flood-app .statcard h2 {
+  font-size: 15.5px; font-weight: 610; letter-spacing: -.3px; text-transform: none; color: var(--text); line-height: 1.3; margin-bottom: 11px;
+}
+/* Сегмент, урьдчилсан сонголт: үндсэн .seg-тэй ижил */
+.floodOverlay .flood-app .seg { background: var(--field); border: 1px solid var(--line); border-radius: 11px; padding: 4px; gap: 4px; }
+.floodOverlay .flood-app .seg button { border: 0; border-radius: 8px; color: var(--muted); }
+.floodOverlay .flood-app .seg button:hover:not(.on) { background: rgb(255 255 255 / .07); color: var(--text); }
+.floodOverlay .flood-app :is(.seg, .seg.small, #domain) button.on, .floodOverlay .flood-app .presets button.on, .floodOverlay .flood-app button.chip.on, .floodOverlay .flood-app .panel.right #bldBtn.on {
+  background: var(--button-accent-fill); color: var(--button-accent-text); border-color: transparent; font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--button-accent-color);
+}
+.floodOverlay .flood-app .presets button { background: var(--field); border-color: var(--line); border-radius: 10px; }
+.floodOverlay .flood-app .presets button.on b { color: var(--button-accent-text); }
+.floodOverlay .flood-app .mono, .floodOverlay .flood-app .clock, .floodOverlay .flood-app .alerts time { font-family: var(--font-num); }
+.floodOverlayBar > b { font-size: 11px; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
+/* «Нэмэлт тохиргоо»: төслийн ерөнхий details загвар давхардаж өндөр, хоёр сумтай болж байсныг засна */
+.floodOverlay .flood-app details.adv-card { padding: 0; margin: 0; }
+.floodOverlay .flood-app details.adv-card > summary { padding: 7px 12px; min-height: 0; }
+.floodOverlay .flood-app details.adv-card > summary::before { display: none; }
+.floodOverlay .flood-app details.adv-card > summary h2 { font-size: 12.5px; font-weight: 600; letter-spacing: 0; margin: 0; }
+.floodOverlay .flood-app details.adv-card > summary::after { font-size: 14px; line-height: 1; }
+.floodOverlay .flood-app details.adv-card[open] > summary { margin-bottom: 0; }
+.floodOverlay .flood-app details.adv-card > :not(summary) { margin: 10px 12px 12px; width: calc(100% - 24px); }
+/* Үерийн тохиргооны самбар: үндсэн самбарын гарчиг, табуудын ДООРООС эхэлж, түүнтэй нэг хавтан мэт харагдана */
+.floodOverlay .flood-app aside.panel.left { padding-top: 0; margin-top: var(--flood-top, 120px); margin-left: var(--gap-tile);
+  border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: none; }

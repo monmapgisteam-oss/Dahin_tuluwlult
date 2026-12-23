@@ -28,17 +28,19 @@ export function Switch({ on, set, label }: { on: boolean; set: (v: boolean) => v
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`tg ${on ? "on" : ""}`} onClick={() => set(!on)} />;
 }
 
-export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode, setMode, filtering, defs, layers, setLayers, opacity, setOpacity, labels, setLabels, onHome, measuring }: {
+export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode, setMode, filtering, defs, layers, setLayers, opacity, setOpacity, labels, setLabels, onHome, measuring, showScale }: {
   getView: () => Any; wrap: RefObject<HTMLDivElement | null>; mods: RefObject<MapMods>; ready: boolean; busy: boolean; tick: number;
   mode: Mode; setMode: (m: Mode) => void; filtering: boolean; defs: LayerDef[];
   layers: Record<string, boolean>; setLayers: (l: Record<string, boolean>) => void;
   opacity: Record<string, number>; setOpacity: (o: Record<string, number>) => void;
   labels: boolean; setLabels: (v: boolean) => void; onHome: () => void; measuring: RefObject<boolean>;
+  showScale: boolean;
 }) {
   const [panel, setPanel] = useState<PanelKey>(null);
   const [tool, setTool] = useState<"distance" | "area" | null>(null);
   const [fs, setFs] = useState(false);
   const [rot, setRot] = useState(0);
+  const [scale, setScale] = useState<{ width: number; label: string }>();
   const baseHost = useRef<HTMLDivElement>(null), measHost = useRef<HTMLDivElement>(null);
   const toggle = (k: Exclude<PanelKey, null>) => setPanel(panel === k ? null : k);
   const onCount = defs.filter((d) => layers[d.k]).length;
@@ -77,9 +79,21 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
     const v = getView(), w = mods.current.watch;
     if (!ready || !v || !w) return;
     const h = w(() => v.viewpoint?.rotation, (r: number) => setRot(r ?? 0), { initial: true });
-    return () => h.remove();
+    // Convert Web Mercator resolution to ground metres at the view centre.
+    const bar = showScale && v.type === "2d" ? w(
+      () => v.resolution * Math.cos(v.center.latitude * Math.PI / 180),
+      (m: number) => {
+        if (!(m > 0) || !Number.isFinite(m)) return;
+        const limit = 128 * m;
+        const unit = 10 ** Math.floor(Math.log10(limit));
+        const length = unit * (limit >= 5 * unit ? 5 : limit >= 2 * unit ? 2 : 1);
+        const width = Math.round(length / m);
+        const label = length >= 1000 ? `${length / 1000} км` : `${length} м`;
+        setScale(prev => prev?.width === width && prev.label === label ? prev : { width, label });
+      }, { initial: true }) : null;
+    return () => { h.remove(); bar?.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, tick]);
+  }, [ready, tick, showScale]);
 
   const zoom = (d: number) => { const v = getView(); if (v) v.goTo({ zoom: v.zoom + d }, { duration: 260 }).catch(() => {}); };
   const north = () => { const v = getView(); if (v) v.goTo(v.type === "3d" ? { heading: 0 } : { rotation: 0 }, { duration: 400 }).catch(() => {}); };
@@ -91,6 +105,15 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
 
   return (
     <>
+      {showScale && scale && <div className="scoreMapScale">
+        <span style={{ width: scale.width }}>{scale.label}</span>
+        <button type="button" onClick={north} aria-label="Хойд зүг рүү эргүүлэх" style={{ transform: `rotate(${rot}deg)` }}>
+          Х<svg viewBox="0 0 24 30" width="20" height="25" aria-hidden="true">
+            <path fill="currentColor" d="M12 2 22 28 12 22 2 28Z" />
+            <path fill="#fff" opacity=".56" d="M12 2 12 22 2 28Z" />
+          </svg>
+        </button>
+      </div>}
       <div className="dimsBar" role="tablist" aria-label="Харагдац">
         {(["2d", "3d"] as Mode[]).map((d) => <button key={d} role="tab" aria-selected={mode === d} disabled={!ready || busy} className={mode === d ? "dimOn" : ""} onClick={() => setMode(d)}>{d.toUpperCase()}</button>)}
       </div>

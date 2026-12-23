@@ -1,6 +1,6 @@
 "use client";
 
-import { CATS, HH, IND, SCORE_LEVELS, UTYPE } from "@/lib/config";
+import { CATS, HH, IND, SCORE_LEVELS, CURRENT_LEVELS, UTYPE } from "@/lib/config";
 import { nf } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import styles from "./PanelFilter.module.css";
@@ -69,9 +69,9 @@ export function PanelFilter({ open, setOpen }: { open: boolean; setOpen: (open: 
             <fieldset key={key}>
               <legend>{title}</legend>
               <div className={styles.options}>
-                {choices[key].map((c) => (
+                {choices[key].map((c, index) => (
                   <button key={c.key} aria-pressed={filters[key].includes(c.key)} onClick={() => toggleFilter(key, c.key)}>
-                    <i style={{ background: c.color }} aria-hidden="true" />{c.label}
+                    <i style={{ background: key === "levels" && section === "current" ? CURRENT_LEVELS[index].color : c.color }} aria-hidden="true" />{c.label}
                   </button>
                 ))}
               </div>

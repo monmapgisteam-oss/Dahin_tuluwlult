@@ -35,26 +35,34 @@ export const IND: Record<string, { name: string; short: string; unit: string; no
   flood: { name: "Үерийн замд өртөх талбай", short: "Үерийн зам", unit: "%", norm: "Урсацын хуримтлалын шугамын зурваст орох талбайн хувь — 0%", flag: "ТААМАГЛАЛ" },
 };
 
+// Онооны 5 түвшин — зөөлөн өнгө (ногооноос улаан)
 export const SCORE_LEVELS = [
-  { min: 85, max: 101, label: "Маш сайн", color: "#16a34a", ink: "#06150b" },
-  { min: 65, max: 85, label: "Сайн", color: "#a3d84a", ink: "#1a1205" },
-  { min: 45, max: 65, label: "Дунд", color: "#facc15", ink: "#1a1205" },
-  { min: 25, max: 45, label: "Муу", color: "#f59e0b", ink: "#1a1205" },
-  { min: 0, max: 25, label: "Маш муу", color: "#b91c1c", ink: "#ffffff" },
+  { min: 85, max: 101, label: "Маш сайн", color: "#4f9d69", ink: "#06150b" },
+  { min: 65, max: 85, label: "Сайн", color: "#9cc97a", ink: "#1a1205" },
+  { min: 45, max: 65, label: "Дунд", color: "#ead27e", ink: "#1a1205" },
+  { min: 25, max: 45, label: "Муу", color: "#e8a96c", ink: "#1a1205" },
+  { min: 0, max: 25, label: "Маш муу", color: "#cf6b62", ink: "#1a0605" },
 ] as const;
 export const NO_DATA = "#64748b";
 
-export const HH: Record<string, readonly [string, string]> = {
-  ger: ["Гэр", "#c97d55"], house: ["Байшин", "#bf9440"],
-  apt: ["Орон сууц", "#5f93d6"], mixedres: ["Үйлчилгээтэй орон сууц", "#958ad6"],
-};
+// Current conditions use the same score breaks as the other analyses.
+const currentColors = ["#167966", "#69b7a2", "#f3d58d", "#eaa37b", "#c65d61"];
+export const CURRENT_LEVELS = SCORE_LEVELS.map((level, index) => ({
+  ...level, color: currentColors[index], ink: index === 0 ? "#ffffff" : "#101722",
+}));
+export const CURRENT_UNSCORED = { label: "Оноогүй", color: "#cdd4d9", ink: "#243748" };
+
 export const UTYPE: Record<string, { label: string; color: string; norm: string }> = {
-  ger: { label: "Гэр хороолол", color: "#c97d55", norm: "Хашаатай амины сууц" },
-  apt: { label: "Орон сууц", color: "#5f93d6", norm: "Олон давхар орон сууц" },
-  mixed: { label: "Үйлчилгээ, холимог", color: "#958ad6", norm: "Олон төрлийн барилгажилт" },
-  industrial: { label: "Үйлдвэр, агуулах", color: "#b49a55", norm: "Үйлдвэрлэл, агуулах зонхилсон" },
-  public: { label: "Нийгэм, олон нийт", color: "#3aa588", norm: "Нийгэм, олон нийтийн" },
-  vacant: { label: "Сул талбай", color: "#7d8886", norm: "—" },
+  ger: { label: "Гэр хороолол", color: "#93bada", norm: "Хашаатай амины сууц" },
+  apt: { label: "Орон сууц", color: "#457cad", norm: "Олон давхар орон сууц" },
+  mixed: { label: "Үйлчилгээ, холимог", color: "#777cab", norm: "Олон төрлийн барилгажилт" },
+  industrial: { label: "Үйлдвэр, агуулах", color: "#8494a6", norm: "Үйлдвэрлэл, агуулах зонхилсон" },
+  public: { label: "Нийгэм, олон нийт", color: "#4ca9a7", norm: "Нийгэм, олон нийтийн" },
+  vacant: { label: "Сул талбай", color: "#c0ccda", norm: "—" },
+};
+export const HH: Record<string, readonly [string, string]> = {
+  ger: ["Гэр", UTYPE.ger.color], house: ["Байшин", "#6a98b8"],
+  apt: ["Орон сууц", UTYPE.apt.color], mixedres: ["Үйлчилгээтэй орон сууц", UTYPE.mixed.color],
 };
 // Газрын зураг дээр барилгын 10 зориулалтыг (ug) 5 бүлгээр тодруулна.
 export const BLD_GROUP = {
@@ -65,8 +73,8 @@ export type BuildingGroup = keyof typeof BLD_GROUP;
 export type StructureGroup = BuildingGroup | "ger";
 export type BuildingStyle = StructureGroup | "all" | "outline";
 export const BUILDING_COLORS = {
-  "2d": { base: "#ffffff", dim: "#b7c3cb", active: "#22d8f5" },
-  "3d": { base: "#ffffff", dim: "#cfd4d8", active: "#14c6ea" },
+  "2d": { base: "#ffffff", dim: "#c4cad0", active: "#22d8f5" },
+  "3d": { base: "#ffffff", dim: "#d3d8dc", active: "#14c6ea" },
 };
 const USE: Record<string, [string, BuildingGroup]> = {
   house: ["Амины / гэр хорооллын сууц", "house"], aux: ["Туслах (гараж, амбаар)", "aux"],

@@ -8,35 +8,108 @@ import { clearanceQty } from "@/lib/clearance";
 import { useApp } from "@/lib/store";
 import { Flag, Kpi, Section, tip } from "../ui";
 
-function Reason({ a, assets }: { a: Asset; assets: Asset[] }) {
-  const { screen, setSelected, cost, rows, prepView, scen } = useApp();
+const buildingNames: Record<string, string> = {
+  house: "Амины байшин", aux: "Туслах барилга", other: "Зориулалт тодорхойгүй барилга",
+};
+
+const structureLabels: Record<string, string> = {
+  ger: "гэр", house: "байшин", aux: "туслах барилга", apt: "орон сууцны барилга",
+  mixedres: "үйлчилгээтэй орон сууц", commercial: "үйлчилгээний барилга", industrial: "үйлдвэр, агуулах",
+  public: "нийтийн барилга", edu: "боловсролын барилга", health: "эрүүл мэндийн барилга",
+};
+
+const registryNotes: Record<string, string> = {
+  "Хилийн давхцал": "Газрын хил давхцсан.",
+  "Зориулалт, давхрыг нягтлах": "Барилгын зориулалт, давхрын тоог шалгана.",
+  "Бусад зориулалт": "Газрын зориулалтыг шалгана.",
+  "Эрхийн төлөв": "Газрын эрхийн төлвийг шалгана.",
+  "Холбогдсон объектгүй": "Талбарт бүртгэлтэй гэр, барилга алга.",
+  "Давхардсан бүртгэл": "Давхардсан бүртгэлтэй.",
+  "Чөлөөлөх боломжгүй барилгатай": "Талбарт үлдээх барилга бий.",
+};
+
+function clearanceReason(a: Asset, cls: number) {
+  if (cls === 0 || a.k === "g") return "";
+  if (a.k === "p") return cls === 2 ? "Талбарт үлдээх барилга бий." : "";
+  if (cls === 2 && a.c2 !== 2) return "Үлдээх барилгатай залгаа хэсэг.";
+  if (cls === 1 && (a.kind === "house" || a.kind === "aux")) return "Залгаа барилгатай нь хамт шалгана.";
+  if (cls === 1) return "";
+  if ((a.floors ?? 0) >= 3) return "Гурав ба түүнээс олон давхар барилгыг үлдээнэ.";
+  if (a.kind === "commercial") return "600 м² ба түүнээс том үйлчилгээний барилгыг үлдээнэ.";
+  return "Энэ зориулалтын барилгыг төлөвлөлтөд хэвээр үлдээнэ.";
+}
+
+function AssetDetails({ a, assets }: { a: Asset; assets: Asset[] }) {
+  const { screen, setFocus, cost, rows, prepView, scen } = useApp();
   const lot = a.k === "p" ? a : assets.find(x => x.k === "p" && x.id === a.pid);
   const related = lot ? assets.filter(x=>x===lot || x.pid===lot.id) : [a];
   const plan = prepView === "cost" || screen.planOnly;
   const scope = rows.filter(r=>(!plan || r.redev) && r.phase<=scen.maxPhase);
   const q = clearanceQty(scope,related,scen.maxPhase);
   const rc = relocCost(q,cost);
-  const kept = related.filter(x=>x.k==="b" && x.c1===2).length;
-  const title = a.k === "g" ? "Гэр" : a.k === "p" ? "Талбар" : BLD_USE[a.kind]?.label ?? "Барилга";
-  const cls = clearOf(a), state = STATES[cls];
-  const reason = a.k === "g" ? "Гэр — зөөвөрлөх боломжтой" : a.k === "b" ? (cls === 2 ? "Хадгалах барилга" : `${a.floors} давхар`)
-    : cls === 2 ? "Зөвхөн хадгалах барилгатай" : cls === 1 ? "2 давхар эсвэл хадгалах барилгатай" : "Гэр, 1 давхар барилгатай эсвэл хоосон";
-  return <Section title={title + " №" + a.id} right={<button className="link" onClick={() => setSelected(null)}>Хаах</button>}>
-    <ul className="notes"><li><i className="sw" style={{background:state.c}} />{state.l} · {reason}</li>
-      {lot?.why && <li>Бүртгэлийн анхааруулга · {lot.why}</li>}
-      {a.k === "b" && <li>{a.floors} давхар · {a.src} · нийт {nf(a.area, 1)} м²</li>}
-      {lot && <li>Талбар №{lot.id} · {nf(lot.area, 1)} м² · {lot.right} · {lot.status}</li>}
-    </ul>
-    <table className="tbl"><tbody>
-      <tr><td>{lot?"Талбар дахь":"Сонгосон"} гэр / байшин / туслах</td><td className="r num">{nf(q.gers)} / {nf(q.houses)} / {nf(related.filter(x=>x.kind==="aux" && x.c1!==2).length)}</td></tr>
-      <tr><td>Хадгалах барилга</td><td className="r num">{nf(kept)}</td></tr>
-      <tr><td>Өртөг тооцсон газар</td><td className="r num">{nf(q.landOwn+q.landPoss,1)} м²</td></tr>
-      <tr className="tot"><td>{lot?"Талбарын":"Объектын"} тооцоо · {nf(q.hh)} өрх</td><td className="r num">{rc.total>0 ? mnt(rc.total*cost.rate) : "Хамаарахгүй"}</td></tr>
-    </tbody></table>
-  </Section>;
+  // Count physical structures on the lot independently of the relocation estimate.
+  const structures = related.filter(x => x.k !== "p");
+  const kept = structures.filter(x => x.k === "b" && clearOf(x) === 2).length;
+  const counts = new Map<string, number>();
+  for (const x of structures) {
+    const label = structureLabels[x.kind] ?? "бусад барилга";
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  const title = a.k === "g" ? "Гэр" : a.k === "p" ? "Нэгж талбар" : buildingNames[a.kind] ?? BLD_USE[a.kind]?.label ?? "Барилга";
+  const cls = clearOf(a);
+  const reason = clearanceReason(a, cls);
+  const notes = (lot?.why?.split(" · ") ?? []).map(key => registryNotes[key] ?? key).filter(note => note && note !== reason);
+  const review = cls === 1 && !reason;
+  const message = review ? notes.join(" ") || "Барилгын зориулалт, давхрын тоог шалгана." : reason;
+  const inScope = related.some(x => scope.some(r => r.blk === x.blk));
+  const showContents = a.k === "p" || structures.length > 1;
+  return <section className="mapAssetCard" aria-label={`${title} №${a.id}`}>
+    <header>
+      <h3>{title} <span>№{a.id}</span></h3>
+      <button type="button" aria-label="Хаах" title="Хаах" onClick={() => setFocus(null)}>
+        <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
+      </button>
+    </header>
+    <div className="assetStatus" style={{ "--state": STATES[cls].c } as CSSProperties}>
+      <strong>{cls === 1 ? "Чөлөөлөх эсэхийг нягтална" : STATES[cls].l}</strong>
+      {message && <p>{message}</p>}
+    </div>
+    {a.k === "b" && <dl className="assetMetrics">
+      <div><dt>Барилгын нийт талбай</dt><dd>{nf(a.area, 1)} м²</dd></div>
+      <div><dt>Давхрын тоо</dt><dd>{nf(a.floors)} {a.src && <small>({a.src})</small>}</dd></div>
+    </dl>}
+    {lot ? <dl className="assetRows">
+      <div><dt>{a.k === "p" ? "Газрын талбай" : `Нэгж талбар №${lot.id}`}</dt><dd>{nf(lot.area, 1)} м²</dd></div>
+      <div><dt>{lot.right ? lot.right[0].toUpperCase() + lot.right.slice(1) + " эрх" : "Газрын эрх"}</dt><dd>{lot.status || "Тодорхойгүй"}</dd></div>
+      {showContents && counts.size > 0 && <div><dt>Талбар дээр</dt><dd className="assetCounts">
+        {Array.from(counts, ([label, n]) => <span key={label}>{nf(n)} {label}</span>)}
+      </dd></div>}
+      {showContents && kept > 0 && <div><dt>Үүнээс үлдээх барилга</dt><dd>{nf(kept)}</dd></div>}
+    </dl> : <p className="assetUnlinked">Нэгж талбартай холбогдоогүй</p>}
+    {!review && notes.length > 0 && <details className="assetChecks">
+      <summary>Талбарын бүртгэлээс шалгах ({notes.length})</summary>
+      <ul>{notes.map(note => <li key={note}>{note}</li>)}</ul>
+    </details>}
+    <dl className="assetRows assetTotals">
+      <div><dt>{lot ? "Талбараас нүүх өрх" : "Нүүх өрх"}</dt><dd>{!inScope ? "Тооцоонд ороогүй" : q.hh ? `${nf(q.hh)} өрх` : "Байхгүй"}</dd></div>
+      {prepView === "cost" && <>
+        {q.landOwn + q.landPoss > 0 && <div><dt>Олговор тооцсон газар</dt><dd>{nf(q.landOwn + q.landPoss, 1)} м²</dd></div>}
+        <div><dt>{lot ? "Талбарын нийт зардал" : "Нийт зардал"}</dt><dd>{rc.total > 0 ? mnt(rc.total * cost.rate) : "Тооцоогүй"}</dd></div>
+      </>}
+    </dl>
+  </section>;
 }
 
-const chartLabels = ["Боломжтой", "Нягтлах", "Хадгалах"];
+/** Газрын зураг дээр дарсан барилга, талбар, гэрийн карт (нүүлгэлтийн горимд) */
+export function MapAssetCard() {
+  const { data, focus } = useApp();
+  const assets = data?.inventory.assets;
+  const a = assets && focus ? assets.find((x) => x.k === focus.k && x.id === focus.id) : undefined;
+  if (!a || !assets) return null;
+  return <AssetDetails key={a.k + a.id} a={a} assets={assets} />;
+}
+
+const chartLabels = ["Боломжтой", "Нягтлах", "Боломжгүй"];
 const chartTypes = {
   parcel: { title: "Нэгж талбар", unit: "талбар", icon: "M3 5 13 3l8 4v12l-10 2-8-4zM3 12l9-2 9 4M13 3l-1 7-1 11" },
   building: { title: "Барилга", unit: "барилга", icon: "M2 21h20M4 21V5l9-3v19M13 9l7 3v9M8 8v1m0 3v1m0 3v1m8-2v2" },
@@ -84,16 +157,10 @@ export function Screening({ assets }: { assets: Asset[]; grid?: Float32Array }) 
   const { data, screen, setScreen, setSelected, focus, prepView } = useApp();
   const count = (k: Asset["k"]) => STATES.map((_, i) => assets.filter(a => a.k === k && clearOf(a) === i).length);
   const parcels = count("p"), buildings = count("b");
-  const selected = assets.find(a => a.k === focus?.k && a.id === focus.id);
   const update = (p: Partial<typeof screen>) => { setSelected(null); setScreen({...screen, ...p}); };
   const pick = (i: number) => update({ status: screen.status === i ? null : i });
   return <>
-    {selected && data && <Reason a={selected} assets={data.inventory.assets} />}
     <Section title="Чөлөөлөх боломж" right={<Flag f="ТААМАГЛАЛ" />}>
-      {prepView === "reloc" && <div className="row"><span className="kpiLabel">Хамрах хүрээ</span><div className="seg">
-        <button className={!screen.planOnly ? "on" : ""} onClick={()=>update({planOnly:false})}>Бүх хэсэг</button>
-        <button className={screen.planOnly ? "on" : ""} onClick={()=>update({planOnly:true})}>Хувилбар</button>
-      </div></div>}
       <div className="clrPies">
         <ClearPie kind="parcel" counts={parcels} picked={screen.status} pick={pick} />
         <ClearPie kind="building" counts={buildings} picked={screen.status} pick={pick} />

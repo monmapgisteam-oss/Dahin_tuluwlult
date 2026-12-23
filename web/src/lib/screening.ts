@@ -4,9 +4,9 @@ import { EXCL_FLOOD, EXCL_SLOPE, OK_MIN, levelIdx } from "./suit";
 
 // Нүүлгэлтийн өнгө — давхраар (analysis/15_screening.py → fl / газрын зургийн clr талбар)
 export const STATES = [
-  { l: "Чөлөөлөх боломжтой", c: "#36b38a", d: "Гэр, 1 давхар байшин, туслах барилга" },
-  { l: "Нягтлах · 2 давхар", c: "#e6b647", d: "Нураах боломжтой ч бүтэц, үнэлгээ, нөхөн олговрыг тус бүрд нь тохирно" },
-  { l: "Хадгалах · нураахгүй", c: "#d85656", d: "3+ давхар, орон сууц, сургууль, эмнэлэг, төрийн, 600 м²-аас том үйлчилгээ" },
+  { l: "Чөлөөлөх боломжтой", c: "#36b38a", d: "Гэр, 1–2 давхар байшин, туслах барилга" },
+  { l: "Нягтлах · үйлчилгээ, үйлдвэр", c: "#e6b647", d: "Үйлчилгээ, үйлдвэр, ангилалгүй нам барилга — нарийвчлан нягтална" },
+  { l: "Чөлөөлөх боломжгүй", c: "#d85656", d: "3+ давхар, орон сууц, сургууль, эмнэлэг, төрийн, 600 м²-аас том үйлчилгээ" },
 ];
 export type AssetKey = "b" | "g" | "p";
 export type Asset = {
@@ -17,8 +17,15 @@ export type Asset = {
 export type Inventory = { assets: Asset[]; keepDid: number[]; cells: number };
 export type Focus = { k: AssetKey; id: number } | null;
 export type SuitFilter = { block?: number; level: number; kind: "land" | "g" | "b" | "house"; ids: number[] } | null;
-export type Screen = { cap: 1 | 2; status: number | null; planOnly: boolean };
-export const INIT_SCREEN: Screen = { cap: 1, status: null, planOnly: false };
+export type Screen = { cap: 1 | 2; status: number | null; planOnly: boolean; lot: string | null };
+export const INIT_SCREEN: Screen = { cap: 1, status: null, planOnly: false, lot: null };
+/** Нүүлгэх · газрын эрх, талбарын төлөвөөр газрын зургийг шүүх: "right:o|p", "status:v|c|o" */
+export function lotMatch(a: Asset, key: string) {
+  const [kind, v] = key.split(":");
+  if (kind === "right") return v === "o" ? a.right === "өмчлөх" : a.right === "эзэмших" || a.right === "ашиглах";
+  const cancel = a.status === "Цуцлагдсан" || a.status === "Хугацаа дууссан";
+  return v === "v" ? a.status === "Хүчинтэй" : v === "c" ? cancel : a.status !== "Хүчинтэй" && !cancel;
+}
 export const stateOf = (a: Asset, cap: 1 | 2) => cap === 1 ? a.c1 : a.c2;
 /** Нүүлгэлтийн өнгө: 0 ногоон, 1 шар, 2 улаан */
 export const clearOf = (a: Asset) => a.fl ?? a.c2;
@@ -40,7 +47,8 @@ export function withRelocation(units: Unit[], assets: Asset[]): Unit[] {
   // that are actually removed contribute to households, rent and demolition.
   const groups = new Map<number, Asset[]>();
   for (const asset of assets) {
-    if (asset.c2 === 2) continue;
+    // чөлөөлөх боломжгүй (улаан) барилга, талбар нүүлгэлт, зардалд орохгүй — ийм барилгатай талбар, наалдсан хэсэг ч мөн адил
+    if (asset.c2 === 2 || asset.fl === 2) continue;
     const group = groups.get(asset.blk) ?? [];
     group.push(asset); groups.set(asset.blk, group);
   }
@@ -50,8 +58,9 @@ export function withRelocation(units: Unit[], assets: Asset[]): Unit[] {
     const dwellings = a.filter(x => x.k === "g" || x.kind === "house");
     const sumArea = (kind: string) => a.reduce((s, x) => s + (x.k === "b" && x.kind === kind ? x.area! : 0), 0);
     const land = lots.reduce((s, x) => s + x.charge!, 0);
-    // шар (2 давхар барилгатай) талбарыг нураана, газрын нэмэгдэл олговортой
-    const land2f = lots.reduce((s, x) => s + (clearOf(x) === 1 ? x.charge! : 0), 0);
+    // 2 давхар байшинтай талбарыг нураана — газрын нэмэгдэл олговортой
+    const lots2f = new Set(a.filter(x => x.k === "b" && x.kind === "house" && (x.floors ?? 1) >= 2).map(x => x.pid));
+    const land2f = lots.reduce((s, x) => s + (lots2f.has(x.id) ? x.charge! : 0), 0);
     const own = lots.reduce((s, x) => s + (x.right === "өмчлөх" ? x.charge! : 0), 0);
     return { ...u, n_parcel: lots.length, n_valid: lots.filter(x => x.status === "Хүчинтэй").length,
       n_cancel: lots.filter(x => x.status === "Цуцлагдсан" || x.status === "Хугацаа дууссан").length,

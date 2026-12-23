@@ -1,5 +1,5 @@
 // Оноолт — Сэлбэ порталын `analysis/score.ts`-тэй ижил логик (analysis/common.py-д мөн адил).
-import { P, SCORE_LEVELS, NO_DATA, type Indicator, type Cat } from "./config";
+import { P, SCORE_LEVELS, NO_DATA, CURRENT_LEVELS, CURRENT_UNSCORED, type Indicator, type Cat } from "./config";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (v: number, a: number, b: number) => (b === a ? (v >= a ? 1 : 0) : (v - a) / (b - a));
@@ -71,6 +71,7 @@ export function scoreUnit(raw: Record<string, number | null>, utype: string, ind
 }
 
 export const levelOf = (s: number | null | undefined) => (s == null || !Number.isFinite(s) ? -1 : SCORE_LEVELS.findIndex((L) => Math.round(s) >= L.min && Math.round(s) < L.max));
+export const currentGrade = (s: number | null | undefined) => CURRENT_LEVELS[levelOf(s)] ?? CURRENT_UNSCORED;
 export const scoreColor = (s: number | null | undefined) => { const i = levelOf(s); return i < 0 ? NO_DATA : SCORE_LEVELS[i].color; };
 export const scoreInk = (s: number | null | undefined) => { const i = levelOf(s); return i < 0 ? "#fff" : SCORE_LEVELS[i].ink; };
 export const scoreLabel = (s: number | null | undefined) => { const i = levelOf(s); return i < 0 ? "Өгөгдөлгүй" : SCORE_LEVELS[i].label; };

@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
-import { P, SCORE_LEVELS } from "@/lib/config";
+import { HH, P, SCORE_LEVELS } from "@/lib/config";
 import { scoreColor, scoreLabel } from "@/lib/score";
 import { MODELS, OK_MIN, levelIdx, paint } from "@/lib/suit";
 import { setSuitImage, useSuitState } from "@/lib/suitStore";
 import { landBudget, type LandGroup } from "@/lib/landBudget";
 import { LandSummary } from "./LandSummary";
 import { useSiteSuit } from "@/lib/siteSuit";
-import { clearanceQty } from "@/lib/clearance";
+import { CLEARANCE, clearanceQty } from "@/lib/clearance";
 import { clearOf } from "@/lib/screening";
 import { Screening, Exposure } from "./SiteObjects";
 import SelbeReference from "./SelbeReference";
@@ -18,8 +18,35 @@ import { mnt, nf, usdM } from "@/lib/format";
 import { Flag, Kpi, Num, Section, Stack, Tabs, tip } from "../ui";
 import Benefits from "./Benefits";
 
+function ClearanceOptions() {
+  const { cleared, setCleared } = useApp();
+  const { A, total, added, baseColor, reviewColor } = CLEARANCE;
+  return <Section title="Талбайн хувилбарууд" right={<span className="muted">Бүх төсөл · {nf(total, 1)} га</span>}>
+    <div className="clrOpts" role="group" aria-label="Газрын зурагт харуулах талбай">
+      {(["A", "B"] as const).map(key => {
+        const active = cleared === key;
+        const area = CLEARANCE[key];
+        return <button key={key} type="button" aria-pressed={active} onClick={() => setCleared(active ? null : key)}
+          title={active ? "Дахин дарж тохиромжийн зурагт буцах" : "Газрын зурагт харуулах"}>
+          <span className="clrOptT">
+            <i aria-hidden="true" />
+            {key === "A" ? "Сул болон чөлөөлж болох газар" : "Нягтлах газрыг нэмбэл"}
+          </span>
+          <b>{nf(area, 1)} <small>га</small></b>
+          <span className="clrTrack" aria-hidden="true">
+            <i style={{ width: `${100 * A / total}%`, background: baseColor }} />
+            {key === "B" && <i style={{ width: `${100 * added / total}%`, background: reviewColor }} />}
+          </span>
+          <span className="clrShare">{nf(100 * area / total)}%</span>
+          {key === "B" && <span className="clrAdded"><i style={{ background: reviewColor }} />Үйлчилгээ, үйлдвэр зэрэг <strong>+{nf(added, 1)} га</strong></span>}
+        </button>;
+      })}
+    </div>
+  </Section>;
+}
+
 export default function Prep() {
-  const { data, rows, visibleRows, filters, toggleFilter, cost, setCost, scen, selected, setSelected, prepView: tab, setPrepView: setTab, go, screen, suitFilter, setSuitFilter, setFocus } = useApp();
+  const { data, rows, visibleRows, filters, toggleFilter, cost, setCost, scen, selected, setSelected, prepView: tab, setPrepView: setTab, go, screen, setScreen, suitFilter, setSuitFilter, setFocus } = useApp();
   const [{ W, T }, setSuit] = useSuitState();
   const candidates = useMemo(() => visibleRows.filter(r=>r.site != null && (r.redev ? r.phase<=scen.maxPhase : true)), [visibleRows,scen.maxPhase]);
   const [choice, choose] = useState<LandGroup | null>(null);
@@ -69,6 +96,26 @@ export default function Prep() {
   const sq = useMemo(() => (data ? scenQty(data.feats, data.streets, rows, scen, cost) : null), [data, rows, scen, cost]);
   if (!data || !sq) return null;
   const selectedName = selected == null ? null : rows.find(r=>r.blk===selected)?.name;
+  // газрын эрх / талбарын төлөвөөр газрын зургийг шүүх (дахин дарвал цуцална)
+  const lotPicked = screen.lot ? [screen.lot] : [];
+  const pickLot = (k: string) => setScreen({ ...screen, lot: screen.lot === k ? null : k });
+  // газрын бүтэц: олговортой талбар / бусад талбар / талбаргүй (өнгөний шүүлтээс үл хамаарна)
+  // нүүлгэх таб: сонгосон өнгөний (анхдагч — чөлөөлөх боломжтой) нэгж талбарын талбай ба түүн дээрх байшин, гэр
+  const clrSel = (() => {
+    const cls = screen.status ?? 0, inSel = (x: { blk: number }) => selected == null || x.blk === selected;
+    const lots = inventory.filter((x) => x.k === "p" && clearOf(x) === cls && inSel(x));
+    const houses = inventory.filter((x) => x.k === "b" && x.kind === "house" && clearOf(x) === cls && inSel(x));
+    return { name: ["Чөлөөлөх боломжтой талбай", "Нягтлах талбай", "Чөлөөлөх боломжгүй талбай"][cls], ha: lots.reduce((s, x) => s + (x.area ?? 0), 0) / 1e4, lots: lots.length,
+      houses: houses.length, houses2: houses.filter((x) => (x.floors ?? 1) >= 2).length, gers: inventory.filter((x) => x.k === "g" && clearOf(x) === cls && inSel(x)).length };
+  })();
+  const land = (() => {
+    const vis = new Set(visibleRows.map((r) => r.blk));
+    const lots = data.inventory.assets.filter(x => x.k === "p" && (selected != null ? x.blk === selected : vis.has(x.blk)));
+    const comp = lots.reduce((s, x) => s + (x.charge ?? 0), 0) / 1e4, all = lots.reduce((s, x) => s + (x.area ?? 0), 0) / 1e4;
+    const nLots = lots.filter((x) => (x.charge ?? 0) > 0).length;
+    const total = selected != null ? (rows.find(r => r.blk === selected)?.area_ha ?? all) : visibleRows.length === rows.length ? data.meta.areaHa : visibleRows.reduce((s, r) => s + r.area_ha, 0);
+    return { total, comp, lots: nLots, other: Math.max(0, all - comp), free: Math.max(0, total - all) };
+  })();
   const candHa = cand.reduce((s, r) => s + r.area_ha, 0), candMean = cand.reduce((s, r) => s + (r.site ?? 0) * r.area_ha, 0) / (candHa || 1);
   return (
     <>
@@ -76,30 +123,38 @@ export default function Prep() {
       {siteErr && <p className="statusErr" role="alert">{siteErr}</p>}
       {(tab === "reloc" || tab === "cost") && <Screening assets={inventory} grid={site?.final} />}
       {tab === "reloc" && screen.status!==2 && (<>
-        <div className="kpiLabel">{selectedName ?? (screen.planOnly?"Хувилбарын хүрээ":"Бүх хэсэг")} · Чөлөөлөлт</div>
-        <div className="kpis">
-          <Kpi label="Газрын талбай" value={nf((q.landOwn+q.landPoss)/1e4, 2)} unit="га" sub={`${q.units} хэсэг`} />
-          <Kpi label="Талбар" icon="parcel" value={nf(q.parcels)} />
-          <Kpi label="Нүүх боломжит өрх" value={nf(q.hh)} sub={`~${nf(q.pop)} хүн`} />
-          <Kpi label="Талбаргүй" value={nf(q.untitled)} tone={q.untitled ? "warn" : undefined} />
-        </div>
-        <Section title="Сууцны төрөл"><Stack segs={[{ key: "g", label: "Гэр", value: q.gers, color: "#c97d55" }, { key: "h", label: "Байшин", value: q.houses, color: "#bf9440" }]} /></Section>
-        <Section title="Газрын эрх (га)"><Stack fmt={(v) => `${nf(v / 1e4, 1)} га`} segs={[{ key: "o", label: "Өмчлөх", value: q.landOwn, color: "#e09a5e" }, { key: "p", label: "Эзэмших / ашиглах", value: q.landPoss, color: "#958ad6" }]} /></Section>
-        <Section title="Нэгж талбарын төлөв"><Stack segs={[{ key: "v", label: "Хүчинтэй", value: q.valid, color: "#3aa588" }, { key: "c", label: "Цуцлагдсан / хугацаа дууссан", value: q.cancel, color: "#d07070" }, { key: "o", label: "Бусад (шинэчлэх, төсөл)", value: Math.max(0, q.parcels - q.valid - q.cancel), color: "#7d8886" }]} /></Section>
+        <Section title={`${selectedName ?? "Төсөл"} · ${clrSel.name}`}>
+          <div className="kpis">
+            <Kpi label={clrSel.name} icon="parcel" value={nf(clrSel.ha, 2)} unit="га" sub={`нийт ${nf(land.total, 1)} га-гийн ${nf(clrSel.ha / land.total * 100, 0)}%`} />
+            <Kpi label="Нэгж талбар" value={nf(clrSel.lots)} sub="энэ газар дээрх" />
+            <Kpi label="Байшин" value={nf(clrSel.houses)} sub={`үүнээс 2 давхар ${nf(clrSel.houses2)}`} />
+            <Kpi label="Гэр" value={nf(clrSel.gers)} />
+          </div>
+        </Section>
+        <Section title="Сууцны төрөл"><Stack segs={[{ key: "g", label: "Гэр", value: q.gers, color: HH.ger[1] }, { key: "h", label: "Байшин", value: q.houses, color: HH.house[1] }]} /></Section>
+        <Section title="Газрын эрх (га)"><Stack fmt={(v) => `${nf(v / 1e4, 1)} га`} picked={lotPicked} onPick={(k) => pickLot(k)} pickHint="Газрын зурагт шүүх" segs={[{ key: "right:o", label: "Өмчлөх", value: q.landOwn, color: "#e09a5e" }, { key: "right:p", label: "Эзэмших / ашиглах", value: q.landPoss, color: "#958ad6" }]} /></Section>
+        <Section title="Нэгж талбарын төлөв"><Stack picked={lotPicked} onPick={(k) => pickLot(k)} pickHint="Газрын зурагт шүүх" segs={[{ key: "status:v", label: "Хүчинтэй", value: q.valid, color: "#3aa588" }, { key: "status:c", label: "Цуцлагдсан / хугацаа дууссан", value: q.cancel, color: "#d07070" }, { key: "status:o", label: "Бусад (шинэчлэх, төсөл)", value: Math.max(0, q.parcels - q.valid - q.cancel), color: "#7d8886" }]} /></Section>
         <Section title="Буулгалтын урьдчилсан тоо"><table className="tbl"><tbody>
           <tr><td>Сууцны байшин</td><td className="r num">{nf(q.houses)} ш</td><td className="r num">{nf(q.houseM2)} м²</td></tr>
-          <tr><td className="dim">· үүнээс 2 давхар</td><td className="r num">{nf(q.houses2)} ш</td><td className="r num dim">{nf(q.land2F / 1e4, 2)} га газар</td></tr>
+          <tr><td className="dim">· үүнээс 2 давхар</td><td className="r num">{nf(q.houses2)} ш</td><td className="r num dim">—</td></tr>
           <tr><td>Туслах барилга</td><td className="r num">—</td><td className="r num">{nf(q.auxM2)} м²</td></tr>
           <tr><td>Гэр</td><td className="r num">{nf(q.gers)} ш</td><td className="r num">{nf(q.gers * P.pop.gerFootM2)} м²</td></tr>
         </tbody></table></Section>
       </>)}
-      {screen.status===2 && (tab==="cost" || tab==="reloc") && <div className="suitSrc">Хадгалах объект · Нүүлгэлтгүй</div>}
+      {screen.status===2 && (tab==="cost" || tab==="reloc") && <div className="suitSrc">Чөлөөлөх боломжгүй объект · Нүүлгэлтгүй</div>}
       {tab === "cost" && screen.status!==2 && (<>
         <div className="kpiLabel">{selectedName ?? "Гэр хороолол"} · {nf(q.parcels)} талбар · {nf(q.hh)} өрх</div>
         <div className="kpis two">
           <Kpi label="Чөлөөлөлтийн зардал" value={rc.total?mnt(rc.total * cost.rate):"—"} sub={rc.total?usdM(rc.total):"Тооцох объект алга"} />
           <Kpi label="Нэг өрхөд" value={q.hh ? mnt(rc.total / q.hh * cost.rate) : "—"} sub={`${nf(rc.inKindHh)} өрх байраар солино`} />
         </div>
+        <Section title={`${selectedName ?? "Төсөл"} · газрын олговор`} right={<span className="muted">нийт {nf(land.total, 1)} га</span>}>
+          <Stack fmt={(v) => `${nf(v, 1)} га`} segs={[
+            { key: "comp", label: "Олговортой чөлөөлөх", value: land.comp, color: "#36b38a" },
+            { key: "other", label: "Бусад нэгж талбар", value: land.other, color: "#8a939c" },
+            { key: "free", label: "Талбаргүй газар", value: land.free, color: "#c9d0d6" }]} />
+          <p className="muted small">Олговортой: гэр хороолол, амины сууцны {nf(land.lots)} нэгж талбар. Бусад: орон сууц, үйлчилгээ, төрийн, чөлөөлөх боломжгүй талбар. Талбаргүй: гудамж, сул, бүртгэлгүй газар — олговоргүй.</p>
+        </Section>
         <Section title="Олговрын хувилбар" right={<Flag f="ТААМАГЛАЛ" />}>
           <table className="tbl"><thead><tr><th>Байраар солих</th><th className="r">Өрх</th><th className="r">Сууц, м²</th><th className="r">Зардал, ₮</th></tr></thead>
             <tbody>{Array.from(new Set([0,cost.inKindShare,100])).map(share=>{
@@ -127,6 +182,7 @@ export default function Prep() {
         <SelbeReference q={sq} rc={rc} />
       </>)}
       {tab === "site" && (<>
+        <ClearanceOptions />
         {!site && !siteErr && <p className="muted">{candidates.length ? "Талбайг тооцож байна…" : "Шүүлтэд тохирох газар алга."}</p>}
         {budget && <LandSummary budget={budget} filter={suitFilter?null:choice} pick={n=>{setSuitFilter(null);setSelected(null);choose(n)}} />}
         {site && <Exposure assets={inventory} grid={site.final} slope={site.slope} depth={site.depth} areas={areas} onPick={()=>choose(null)} title="Гэр хороолол ба нөөц газар" />}

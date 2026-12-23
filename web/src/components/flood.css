@@ -1,0 +1,453 @@
+/* ---------------------------------------------------------------------------
+   ҮЕРИЙН СИМУЛЯЦИ — АППЫН ЗАГВАР (2026-10-09-нд iframe-ээс хөрвүүлсэн)
+
+   ⚠⚠ БҮХ дүрэм `.flood-app`-аар хязгаарлагдсан: апп платформын хуудсан дотор
+   шууд суудаг тул `.panel`, `.card`, `.btn`, `.legend` зэрэг ерөнхий нэр
+   платформын бусад хэсэгт ХАЛИХ ёсгүй. Шинэ дүрэм нэмэхдээ угтварыг мартахгүй.
+   ⚠ Анимацийн нэр `flood-spin`, `flood-pulse` — Tailwind-ийн `spin`, `pulse`-тэй
+   ижил нэртэй бол аль нэг нь нөгөөгөө дарна.
+   ⚠ Өнгөний хувьсагч `.flood-app` дээр (платформын `--line` тунгалаг бөгөөд
+   диаграм canvas-д хатуу hex хэрэгтэй) — `lib/flood/chart.js` canvas-аас уншина.
+   Гэрэл горим нь платформын `:root[data-theme="light"]`-ийг дагана.
+   ⚠ Платформын дизайн дүрэм (сүүдэр, булан, фонт) энд ХАМААРАХГҮЙ — өөр хүний
+   бүтээл, хэрэглэгчийн шийдвэрээр загвар нь хэвээр.
+   --------------------------------------------------------------------------- */
+
+/* ⚠ Бөөрөлжүүт (2026-11-19, хэрэглэгч: "cyan bish hureen ulbar shar"): өнгө нь энэ төслийн токен
+   (app/workspace.css): гол өнгө --data (#0c7c6f / #34d0ae), дэвсгэр --bg/--surface, бичвэр --ink.
+   Диаграм (chart.js) canvas-аас уншдаг тул color-mix биш ХАТУУ hex — зураас нь --line-ийг
+   (#1e293b 14% / #cbd5e1 13%) дэвсгэр дээр хольсон утга. Бороо (--rain), ус нь цэнхэр хэвээр (утгатай өнгө). */
+/* 2026-12-10: харанхуй горим платформын шинэ номин ногоон/оюу токенийг дагана (workspace.css) — хатуу hex нь тэдгээрийн утга */
+/* Дахин төлөвлөлт: харанхуй горимын өнгийг төслийн шөнийн хар + цэнхэр сэдэвт тааруулсан */
+.flood-app {
+  --bg: #05070d;
+  --panel: #0b1020;
+  --card: #111830;
+  --field: #151d38;
+  --line: #1c2540;
+  --line2: #2c3a60;
+  --text: #f1f5f9;
+  --muted: #8ea2bd;
+  --accent: #4f8cff;
+  --accent-ink: #041230;
+  --accent-soft: rgba(79, 140, 255, .14);
+  --rain: #93a9ff;
+  --warn: #fab219;
+  --danger: #e07068;
+  --speed: #c792ff;
+  --glass: rgba(11, 16, 32, .92);
+  --shadow: 0 12px 28px #0005;
+  color-scheme: dark;
+}
+:root[data-theme="light"] .flood-app {
+  --bg: #f2f6f5;
+  --panel: #f2f6f5;
+  --card: #ffffff;
+  --field: #e8efed;
+  --line: #d5e2e1;
+  --line2: #b9cbc8;
+  --text: #13262a;
+  --muted: #66807f;
+  --accent: #0c7c6f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(12, 124, 111, .1);
+  --rain: #4f6bdb;
+  --warn: #d9860b;
+  --danger: #b13d3d;
+  --speed: #8a4fd6;
+  --glass: rgba(255, 255, 255, .92);
+  --shadow: 0 12px 28px rgb(41 76 96 / 12%);
+  color-scheme: light;
+}
+
+.flood-app * { box-sizing: border-box; }
+.flood-app [hidden] { display: none !important; }
+.flood-app { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.55 var(--font-sans); -webkit-font-smoothing: antialiased; }
+.flood-app button, .flood-app input, .flood-app select { font: inherit; color: inherit; }
+.flood-app { display: grid; grid-template-columns: 340px minmax(0, 1fr) 340px; height: 100%; }
+
+/* ---------- side panels ---------- */
+.flood-app .panel { background: var(--panel); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.flood-app .panel.left { border-right: 1px solid var(--line); }
+.flood-app .panel.right { border-left: 1px solid var(--line); }
+.flood-app .scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+  scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.flood-app .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.flood-app h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--muted); margin: 0 0 12px;
+  display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.flood-app .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; flex: none;
+  background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 0; }
+
+/* ⚠ Платформд толгой нуугдсан (index.html `hidden`) — `display:flex` нь `hidden`-ийг дардаг тул энд ч заавал */
+
+.flood-app .hint { color: var(--muted); font-size: 11.5px; margin: 8px 0 0; }
+.flood-app .hint b { color: var(--text); font-weight: 600; }
+.flood-app .hint.center { text-align: center; margin-top: 6px; font-size: 11px; }
+.flood-app .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; line-height: 1.6; }
+
+/* ---------- form controls ---------- */
+.flood-app .field { margin-top: 12px; }
+.flood-app .field > label { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.flood-app .field > label b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.flood-app input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }
+.flood-app input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 4px;
+  background: linear-gradient(var(--accent), var(--accent)) 0 / var(--p, 50%) 100% no-repeat, var(--line2); }
+.flood-app input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; margin-top: -6px;
+  background: var(--card); border: 3px solid var(--accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.flood-app input[type=range]::-moz-range-track { height: 4px; border-radius: 4px; background: var(--line2); }
+.flood-app input[type=range]::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--accent); }
+.flood-app input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--card); border: 3px solid var(--accent); }
+.flood-app .check { display: flex; gap: 9px; align-items: flex-start; margin-top: 12px; cursor: pointer; line-height: 1.35; }
+.flood-app .check input { accent-color: var(--accent); margin: 2px 0 0; width: 15px; height: 15px; flex: none; }
+.flood-app .check small { display: block; color: var(--muted); font-size: 11px; }
+.flood-app .seg { display: flex; background: var(--field); border: 1px solid var(--line); border-radius: var(--r); padding: 3px; gap: 2px; }
+.flood-app .seg button { flex: 1 1 0; min-width: 0; background: none; border: 1px solid transparent; color: var(--muted); padding: 5px 5px; border-radius: 6px;
+  font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flood-app .seg button:hover { color: var(--text); }
+.flood-app .seg button.on { border-color: var(--button-accent-color); background: var(--button-accent-fill); color: var(--button-accent-text); font-weight: 600; }
+.flood-app .seg.small button { font-size: 11.5px; padding: 5px 4px; white-space: normal; line-height: 1.25; overflow: visible; }
+.flood-app .seg.vertical { flex-direction: column; }
+.flood-app .seg.vertical button { flex: none; padding: 5px 11px; }
+.flood-app .select { width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: var(--r); padding: 8px 10px; cursor: pointer; }
+.flood-app .btn { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 9px 12px;
+  font-weight: 600; cursor: pointer; }
+.flood-app .btn:hover { border-color: var(--accent); }
+.flood-app .btn.primary { background: var(--button-accent-fill); color: var(--button-accent-text); border-color: var(--button-accent-color); font-size: 14px; }
+.flood-app .btn.primary:hover:not(:disabled) { background: var(--button-accent-hover); }
+.flood-app .btn.primary:active:not(:disabled) { background: var(--button-accent-active); }
+.flood-app .btn.primary.running { background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: var(--warn); color: var(--button-accent-text); }
+.flood-app .btn.primary.running:hover:not(:disabled) { background: color-mix(in srgb, var(--warn) 20%, transparent); }
+.flood-app .btn.primary.running:active:not(:disabled) { background: color-mix(in srgb, var(--warn) 26%, transparent); }
+.flood-app .btn.ghost { background: none; border-style: dashed; color: var(--muted); font-weight: 500; }
+.flood-app .btn.ghost:hover { color: var(--accent); }
+.flood-app .btn.wide { width: 100%; margin-top: 12px; }
+.flood-app .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.flood-app .presets button { background: var(--field); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px;
+  font-size: 11.5px; cursor: pointer; }
+.flood-app .presets button:hover { border-color: var(--accent); }
+.flood-app .presets button.on { background: var(--button-accent-fill); border-color: var(--button-accent-color); color: var(--button-accent-text); font-weight: 600; }
+.flood-app .hyeto-box { margin-top: 12px; background: var(--field); border-radius: var(--r); padding: 8px 8px 8px; }
+.flood-app .hyeto-box .hint { margin: 4px 4px 0; }
+.flood-app canvas.hyeto { width: 100%; height: 96px; display: block; }
+.flood-app canvas.chart { width: 100%; height: 130px; display: block; margin-top: 12px; }
+.flood-app .inflows { list-style: none; margin: 8px 0 0; padding: 0; }
+.flood-app .inflows li { display: grid; grid-template-columns: 1fr 76px 24px; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; }
+.flood-app .inflows input { width: 100%; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.flood-app .inflows button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; }
+.flood-app .inflows button:hover { color: var(--danger); }
+
+/* run bar (always visible at the bottom of the left panel) */
+.flood-app .runbar { border-top: 1px solid var(--line); padding: 12px; background: var(--panel); }
+.flood-app .progress { height: 4px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 10px; }
+.flood-app .progress div { height: 100%; width: 0; background: var(--accent); transition: width .2s linear; }
+.flood-app .runrow { display: grid; grid-template-columns: 1fr 48px; gap: 8px; }
+.flood-app .runrow .btn { padding: 6px 12px; line-height: 1.3; }
+/* эхлүүлэх мөр нам (хэрэглэгч 2026-10-12: "eneni undriig bagasga") — ~44 → ~32px */
+.flood-app .runrow .btn.primary { font-size: 13px; }
+.flood-app #reset { font-size: 17px; padding: 0; }
+
+/* ---------- stat tiles ---------- */
+.flood-app .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.flood-app .tiles.three { grid-template-columns: repeat(3, 1fr); }
+.flood-app .tile { background: var(--field); border-radius: var(--r); padding: 8px 10px; min-width: 0; }
+/* Шошго ТОМ ҮСГЭЭР, 10.5px (11.5 болгоод буцааж 1px багасгасан); тоо 19 → 16px (хэрэглэгч 2026-10-12).
+   ⚠ Том үсгээр "УСАНД АВТСАН ТАЛБАЙ", "УРСГАЛЫН ДЭЭД ХУРД" 120px-д багтахгүй тул
+   ТАСЛАХГҮЙ, мөрөө залгана; шошго ХОЁР МӨРИЙН өндөртэй тул бүх тоо нэг шугамд эгнэнэ. */
+.flood-app .tile span { display: block; font-size: 10.5px; line-height: 1.25; min-height: 2.5em; margin-bottom: 2px; text-transform: uppercase; color: var(--muted); }
+.flood-app .tile b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.2px; }
+.flood-app .tiles.three .tile b { font-size: 16px; }
+.flood-app .tile i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 3px; }
+.flood-app .tile.accent { background: var(--accent-soft); }
+/* Хавтан бүр ХҮРЭЭТЭЙ (хэрэглэгч 2026-10-12). Онцолсон (`accent`) хавтан ХЭРЭГЛЭХГҮЙ —
+   "Усанд автсан талбай" ганцаараа сонгогдсон мэт харагдаж байв. */
+.flood-app .tile { border: 1px solid var(--line2); }
+.flood-app .tile.accent b { color: var(--accent); }
+
+/* ---------- map ---------- */
+.flood-app .mapwrap { position: relative; min-width: 0; }
+.flood-app #mapStack, .flood-app .view { position: absolute; inset: 0; }
+.flood-app .view[hidden] { display: none; }
+.flood-app .esri-view { --esri-view-outline-color: transparent; }
+.flood-app .esri-view .esri-view-surface--inset-outline:focus::after { outline: none !important; }
+.flood-app .glass { background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow); backdrop-filter: blur(8px); }
+.flood-app .loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent); z-index: 5; color: var(--muted); }
+.flood-app .loading.hide { display: none; }
+.flood-app .loading.error { color: var(--danger); }
+.flood-app .spin { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: flood-spin 1s linear infinite; }
+@keyframes flood-spin { to { transform: rotate(360deg); } }
+.flood-app .clock { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.flood-app .clock small { color: var(--muted); font-size: 12px; margin-left: 5px; }
+.flood-app .tag { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; font-weight: 600; }
+.flood-app .tag.hist { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.flood-app .maptools { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.flood-app .maptools .seg { border-radius: 10px; }
+.flood-app .viewmode button { flex: none; font-weight: 700; padding: 6px 15px; font-size: 13px; overflow: visible; text-overflow: clip; }
+.flood-app .modebar { position: absolute; left: 12px; bottom: 26px; z-index: 2; display: flex; flex-direction: column; gap: 8px; max-width: calc(100% - 150px); }
+.flood-app .modebar .seg { border-radius: 10px; overflow-x: auto; }
+.flood-app .modebar .seg button { flex: none; padding: 5px 9px; }
+/* Таних тэмдэг ДЭВСГЭРГҮЙ (хэрэглэгч 2026-10-12) — зураг дээр шууд сууна тул бичвэр цагаан,
+   бараан сүүдэртэй: ямар ч суурь зураг, горимд уншигдана. */
+.flood-app .legend { padding: 4px 2px; font-size: 11px; color: #fff; align-self: flex-start;
+  text-shadow: 0 0 3px rgba(0,0,0,.9), 0 1px 2px rgba(0,0,0,.8); }
+.flood-app .legend .bar { box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.flood-app .legend .bar { height: 10px; width: 260px; max-width: 100%; border-radius: 3px; margin: 6px 0 3px; }
+.flood-app .legend .ticks { display: flex; justify-content: space-between; width: 260px; max-width: 100%; }
+.flood-app .legend .cls { display: flex; gap: 10px; flex-wrap: wrap; }
+.flood-app .legend .cls span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--c); margin-right: 4px; vertical-align: -1px; }
+.flood-app .tooltip { position: absolute; z-index: 3; pointer-events: none; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow);
+  border-radius: 7px; padding: 5px 9px; font-size: 11.5px; white-space: nowrap; transform: translate(14px, 14px); }
+/* Хөвөгч самбар (app.js updateTooltip) — барилга ба устай нүд НЭГ загвар (`rich`, хэрэглэгч 2026-10-12):
+   том үсэгт гарчиг, доор нь нэр · утга мөрүүд, утга баруун тийш эгнэнэ. */
+.flood-app .tooltip.rich { display: grid; gap: 5px; padding: 9px 11px; min-width: 190px; border-radius: var(--r); }
+.flood-app .tooltip.rich[hidden] { display: none; }
+.flood-app .tooltip.rich .ttl { font-size: 10.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+  padding-bottom: 5px; margin-bottom: 1px; border-bottom: 1px solid var(--line); }
+.flood-app .tooltip.rich .cls { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; }
+.flood-app .tooltip.rich i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--line2); flex: none; }
+.flood-app .tooltip.rich .kv { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--muted); }
+.flood-app .tooltip.rich .kv b { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* ArcGIS widgets */
+.flood-app .esri-ui-corner .esri-component { box-shadow: var(--shadow) !important; }
+.flood-app .esri-attribution { font-size: 10px; }
+
+@media (max-width: 1200px) {
+  .flood-app { grid-template-columns: 300px minmax(0, 1fr); }
+  .flood-app .panel.right { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+  .flood-app { overflow-y: auto; grid-template-rows: 100% auto; }
+  .flood-app .panel.right .scroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+}
+@media (max-width: 760px) {
+  .flood-app { grid-template-columns: 1fr; grid-template-rows: 65vh auto auto; }
+  .flood-app .mapwrap { order: -1; }
+  .flood-app .modebar { max-width: calc(100% - 24px); }
+}
+
+/* ---------- alerts ---------- */
+@keyframes flood-pulse { 50% { box-shadow: 0 0 0 5px rgba(247, 131, 172, .15); } }
+.flood-app .alerts { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow-y: auto; }
+.flood-app .alerts li { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12px; }
+.flood-app .alerts li:first-child { border-top: 0; }
+.flood-app .alerts li.empty { display: block; color: var(--muted); }
+.flood-app .alerts .dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; background: var(--accent); }
+.flood-app .alerts time { color: var(--muted); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 10.5px; }
+
+.flood-app .runbar .summary .stale { display: block; margin-top: 6px; color: var(--warn); }
+.flood-app #reset.attn { border-color: var(--warn); color: var(--warn); animation: flood-pulse 1.6s ease-in-out infinite; }
+
+.flood-app .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.flood-app .btnrow .btn { padding: 8px 6px; font-size: 12px; }
+.flood-app #areaInfo[hidden] { display: none; }
+.flood-app #areaInfo .note { display: block; margin-top: 4px; color: var(--warn); }
+.flood-app #areaInfo .tip2 { display: block; margin-top: 4px; }
+.flood-app .chip { border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.flood-app button.chip.on { border: 1px solid var(--button-accent-color); background: var(--button-accent-fill); color: var(--button-accent-text); }
+.flood-app button.chip.on:hover:not(:disabled) { background: var(--button-accent-hover); }
+.flood-app button.chip.on:active:not(:disabled) { background: var(--button-accent-active); }
+
+/* ---------- explanations ---------- */
+.flood-app .chart-head { display: flex; align-items: center; margin-top: 14px; font-size: 12.5px; text-transform: uppercase; }   /* том үсгээр — хэрэглэгч 2026-10-12 */
+.flood-app .chart-head + canvas.chart { margin-top: 6px; }
+.flood-app details.adv { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.flood-app details.adv summary { cursor: pointer; color: var(--muted); font-size: 12px; list-style: none; display: flex; align-items: center; }
+.flood-app details.adv summary::-webkit-details-marker { display: none; }
+.flood-app details.adv summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.flood-app details.adv[open] summary::before { transform: rotate(90deg); }
+
+/* ---------- simplified scenario panel ---------- */
+.flood-app .card.step h2 { font-size: 12.5px; color: var(--text); letter-spacing: .6px; margin-bottom: 12px; }
+.flood-app .card.step .num { width: 22px; height: 22px; font-size: 12px; background: var(--accent); color: var(--accent-ink); border-radius: 7px; }
+.flood-app .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.flood-app .presets button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border-radius: 10px;
+  padding: 8px 10px; background: var(--field); border: 1px solid var(--line); cursor: pointer; }
+.flood-app .presets button b { font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.flood-app .presets button span { font-size: 11px; color: var(--muted); }
+.flood-app .presets button .drops { color: var(--rain); letter-spacing: -1px; font-size: 10px; }
+.flood-app .presets button:hover { border-color: var(--accent); }
+.flood-app .presets button.on { background: var(--button-accent-fill); border-color: var(--button-accent-color); }
+.flood-app .presets button.on b { color: var(--button-accent-text); }
+.flood-app .presets button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.flood-app .check.toggle { padding: 10px 12px; background: var(--field); border-radius: var(--r); margin-top: 12px; align-items: center; }
+.flood-app .check.toggle input { margin: 0; }
+.flood-app details.adv-card > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.flood-app details.adv-card > summary::-webkit-details-marker { display: none; }
+.flood-app details.adv-card > summary h2 { margin: 0; }
+.flood-app details.adv-card > summary::after { content: "›"; color: var(--muted); font-size: 16px; transform: rotate(90deg); transition: transform .15s; }
+.flood-app details.adv-card[open] > summary::after { transform: rotate(-90deg); }
+.flood-app details.adv-card[open] > summary { margin-bottom: 4px; }
+.flood-app .runbar .summary { margin: 0 0 8px; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.flood-app .runbar .summary b { color: var(--text); font-weight: 600; }
+
+/* ---------- minimal scenario panel ---------- */
+.flood-app .card.simple { padding: 12px 14px; }
+.flood-app .card.bare { background: none; border: 0; padding: 0; }
+/* Борооны карт нягт (хэрэглэгч 2026-10-08): гарчиггүй, зай бага */
+.flood-app .card.rain { padding: 10px 12px; }
+.flood-app .card.rain .hint[hidden] { display: none; }
+.flood-app .card.rain .presets { gap: 4px; }
+.flood-app .card.rain .presets button { padding: 4px 5px; gap: 0; }
+.flood-app .card.rain .presets button span { font-size: 10px; white-space: nowrap; letter-spacing: -0.2px; }
+.flood-app .card.rain .field { margin-top: 8px; }
+.flood-app .card.rain .field + .field { margin-top: 0; }
+.flood-app .card.rain .field > label { margin-bottom: 0; }
+.flood-app .card.rain .field > label > span:first-child { text-transform: uppercase; font-size: 11px; }   /* "БОРООНЫ ЭРЧИМ", "ҮРГЭЛЖЛЭХ ХУГАЦАА" — хэрэглэгч 2026-10-12 */
+/* гараас бичих утга (app.js editable) */
+.flood-app .val-edit { cursor: text; padding: 0 3px; border-radius: 4px; border-bottom: 1px dashed var(--line2); }
+.flood-app .val-edit:hover { background: var(--accent-soft); }
+.flood-app .val-edit:has(input) { padding: 0; border-bottom: 0; background: none; }
+.flood-app .val-input { width: 52px; padding: 1px 4px; font: inherit; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--text); background: var(--field); border: 1px solid var(--accent); border-radius: 4px; outline: none; }
+.flood-app .val-input::-webkit-inner-spin-button { margin-left: 2px; }
+.flood-app .card.simple h2 { color: var(--text); font-size: 12px; margin-bottom: 10px; }
+.flood-app .card.simple .field { margin-top: 10px; }
+/* Жишээ хувилбар: 3 багана, багана агуулгаасаа ӨРГӨСӨХГҮЙ (minmax 0) — урьд нь "Жишиг"-ийн урт дэд
+   мөр (nowrap) эхний баганыг тэлж, гурав дахь багана самбараас хальж тасардаг байв (хэрэглэгч 2026-10-09).
+   `soil` өгсөн хувилбар (`wide`) бүтэн мөр эзэлнэ: нэр зүүнд, тохиргоо баруунд нэг эгнээнд. */
+.flood-app .presets { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.flood-app .presets button { padding: 6px 7px; border-radius: 8px; gap: 1px; min-width: 0; }
+.flood-app .presets button b { font-size: 11.5px; }
+.flood-app .presets button span { font-size: 10.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.flood-app .presets button .drops { display: none; }
+.flood-app .presets button:last-child:nth-child(odd) { grid-column: auto; }
+.flood-app .presets button.wide, .flood-app .presets button.wide:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; }
+.flood-app .card.rain .presets button.wide { padding: 5px 8px; }
+.flood-app h3.sub { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 16px 0 2px; font-weight: 600; }
+.flood-app details.adv-card h3.sub:first-of-type { margin-top: 10px; }
+.flood-app .runbar .summary { font-size: 11.5px; margin-bottom: 8px; }
+.flood-app .speedrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11.5px; color: var(--muted); }
+.flood-app .speedrow .seg { flex: 1; }
+.flood-app .speedrow .seg button { padding: 4px 2px; }
+.flood-app .speedrow .muted b { color: var(--text); }
+.flood-app .speedrow[hidden] { display: none; }
+
+/* Газрын зургаас зүүн самбарт шилжсэн удирдлага (хэрэглэгч 2026-10-08) */
+.flood-app .progress[hidden] { display: none; }
+.flood-app .timebox { margin-bottom: 10px; }
+.flood-app .timehead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.flood-app .timebox .clock { font-size: 15px; }
+.flood-app .timebox input { width: 100%; }
+.flood-app .viewcard { display: flex; flex-direction: column; gap: 8px; }
+.flood-app .viewcard h2 { margin-bottom: 2px; }
+.flood-app .seg.wrap { flex-wrap: wrap; }
+.flood-app .seg.wrap button { flex: 1 1 30%; }
+/* албан нэршил урт тул товчны бичвэр тасрахгүй */
+.flood-app #speedSeg button, .flood-app #mode button { white-space: nowrap; }
+/* Товч бүр ХҮРЭЭТЭЙ (хэрэглэгч 2026-10-12: "buttonii hureeg haruul") — хөрсний чийг,
+   дүрслэлийн горим, усны хэлбэр, борооны хуваарилалт зэрэг .seg.small бүгд. Гадна
+   хайрцгийн хүрээ, дэвсгэр ХАСАГДСАН — зөвхөн товчнууд хүрээтэй. */
+.flood-app .seg.small, .flood-app #domain { gap: 4px; border: 0; background: none; padding: 0; }
+.flood-app .seg.small button, .flood-app #domain button { border: 1px solid var(--line2); }
+.flood-app #domain button { padding: 6px; }
+/* Сонгогдсон нь "Жишиг" хувилбарын товч шиг (хэрэглэгч 2026-10-12): цул дүүргэлт биш
+   бүдэг туяа + accent хүрээ, бичвэр нь гэрэл горимд хар, бараан горимд цагаан. */
+.flood-app .seg.small button:hover, .flood-app #domain button:hover { border-color: var(--accent); }
+.flood-app .seg.small button.on, .flood-app #domain button.on { background: var(--button-accent-fill); border-color: var(--button-accent-color); color: var(--button-accent-text); font-weight: 600; }
+.flood-app :is(.seg, .presets) button.on:hover:not(:disabled), .flood-app #domain button.on:hover:not(:disabled) { background: var(--button-accent-hover); }
+.flood-app :is(.seg, .presets) button.on:active:not(:disabled), .flood-app #domain button.on:active:not(:disabled) { background: var(--button-accent-active); }
+/* Дүрслэлийн горим 2 · 2 · 1 (хэрэглэгч 2026-10-12): гүн | хурд, аюул | дээд гүн, үер хүрэх хугацаа ганцаараа. */
+.flood-app #mode { display: grid; grid-template-columns: 1fr 1fr; }
+/* Бөөрөлжүүт: «Үер хүрэх хугацаа» хасагдсан тул 4 товч 2×2 (сүүлчийнх бүтэн мөр биш) */
+/* "Үерт өртсөн барилга" товч — баруун самбарын үр дүнгийн картад, хур тунадасны дээр */
+.flood-app .panel.right #bldBtn { display: block; width: 100%; margin: 0; background: var(--field); border: 1px solid var(--line); text-align: left; }
+.flood-app .panel.right #bldBtn.on { border-color: var(--button-accent-color); background: var(--button-accent-fill); color: var(--button-accent-text); }
+.flood-app .panel.right #bldBtn.on:hover:not(:disabled) { background: var(--button-accent-hover); }
+.flood-app .panel.right #bldBtn.on:active:not(:disabled) { background: var(--button-accent-active); }
+.flood-app .panel.right #bldBtn { text-transform: uppercase; }   /* хэрэглэгч 2026-10-12 */
+/* 2D/3D зургийн ДЭЭД ГОЛД, нам (хэрэглэгч 2026-10-08); суурь зургийн цуглуулга Esri-ийн виджет, баруун дээд буланд.
+   (Товшилтын горимын мэдэгдэл .clickmode 2026-10-12-нд устсан.) */
+.flood-app .viewmode { padding: 2px; }
+.flood-app .viewmode button { padding: 2px 13px; font-size: 12px; line-height: 1.3; }
+/* Тархалтын явцын диаграм 190px (хэрэглэгч 2026-10-12: эхлээд "dooshoo sunga" → самбарын ёроол
+   хүртэл 274px болсныг "undriig bagasga"). Карт агуулгынхаа өндөртэй. */
+.flood-app .panel.right canvas.chart { height: 190px; }
+.flood-app .chartcard > .chart-head:first-child { margin-top: 0; }
+/* "Хур тунадас", "Үер" гарчиг тод (харанхуйд цагаан; гэрэлд --text бараан — цагаан бол уусна). */
+.flood-app .statcard h2 { color: var(--text); }   /* тусдаа картын гарчиг */
+.flood-app .panel.right .alerts { max-height: 260px; }
+
+/* Үр дүнгийн самбар: тоо, нэгж, графикийн тодорхой дараалал. DOM-ийн id-уудыг App шинэчилнэ. */
+.flood-app .panel.floodResults .floodResultsScroll {
+  display: flex; flex-direction: column; gap: 14px; padding: 16px;
+}
+.flood-app .floodResults .card {
+  flex-shrink: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 2px 5px color-mix(in srgb, var(--text) 3%, transparent);
+}
+.flood-app .floodMetricHead { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.flood-app .floodMetricHead h2 {
+  margin: 0; color: var(--text); font-size: 14px; line-height: 1.35; font-weight: 700; letter-spacing: -.15px; text-transform: none;
+}
+.flood-app .floodMetricIcon {
+  display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.flood-app .floodMetricIcon svg { width: 21px; height: 21px; }
+.flood-app .floodRainMetrics .floodMetricIcon { color: var(--rain); background: color-mix(in srgb, var(--rain) 12%, transparent); }
+.flood-app .floodMetricCard .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.flood-app .floodMetricCard .tile {
+  padding: 12px 10px; background: color-mix(in srgb, var(--field) 58%, var(--card));
+  border: 1px solid var(--line); border-radius: 10px;
+}
+.flood-app .floodMetricCard .tile > span {
+  min-height: 2.7em; margin-bottom: 10px; color: var(--muted); font-size: 11px;
+  line-height: 1.35; font-weight: 500; text-transform: none; overflow-wrap: anywhere;
+}
+.flood-app .floodMetricValue { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 5px; min-width: 0; }
+.flood-app .floodMetricValue b {
+  color: var(--text); font-size: 18px; line-height: 1.2; font-weight: 650;
+  font-variant-numeric: tabular-nums; letter-spacing: -.3px; overflow-wrap: anywhere;
+}
+.flood-app .floodMetricValue i { margin: 0; font-size: 10px; line-height: 1.3; font-style: normal; white-space: nowrap; color: var(--muted); }
+.flood-app .floodTrendCard .chart-head {
+  margin: 0 0 16px; color: var(--text); font-size: 13px; line-height: 1.5; text-transform: none;
+}
+.flood-app .floodTrendCard .chart-head b { font-weight: 650; }
+.flood-app .floodResults .floodTrendCard canvas.chart { height: 190px; margin: 0; }
+.flood-app .floodChartLegend {
+  display: flex; flex-wrap: wrap; gap: 8px 14px; padding-top: 14px; margin-top: 12px;
+  border-top: 1px solid var(--line); color: var(--muted); font-size: 10.5px; line-height: 1.4;
+}
+.flood-app .floodChartLegend > span { display: inline-flex; align-items: center; gap: 6px; }
+.flood-app .floodChartLegend i { display: inline-block; width: 13px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.flood-app .floodRainKey { background: var(--rain); }
+.flood-app .floodWaterKey { background: var(--accent); }
+@media (max-width: 1200px) {
+  .flood-app .panel.floodResults .floodResultsScroll {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    align-content: start; align-items: start;
+  }
+}
+
+/* Бөөрөлжүүт: «Сонгосон бүсэд» — 16 төлөвлөлтийн бүсийн сонголт */
+.flood-app .zonePick { width: 100%; margin-top: 8px; padding: 7px 10px; background: var(--field); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--r); font: inherit; cursor: pointer; }
+.flood-app .zonePick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Бөөрөлжүүт: hover самбар намхан (хэрэглэгч 2026-11-19) — мөр хоорондын зай, дотор зай багасгасан */
+.flood-app .tooltip.rich { gap: 2px; padding: 6px 9px; min-width: 170px; line-height: 1.3; }
+.flood-app .tooltip.rich .ttl { padding-bottom: 3px; margin-bottom: 1px; }
+.flood-app .tooltip.rich .kv { flex-direction: row; padding: 0; border: 0; }
+.flood-app .tooltip.rich .kv b { text-align: right; }
+
+/* Бөөрөлжүүт: «Жишиг» бүтэн мөрөнд, 10/25/50/100 жилийн бороо 2 багана × 2 мөр (хэрэглэгч 2026-11-19) */
+.flood-app .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Бөөрөлжүүт: таних тэмдэг хагас тунгалаг суурьтай — 3D-ийн цайвар тэнгэр, хиймэл дагуулын зураг дээр уншигдана */
+.flood-app .modebar .legend { background: var(--glass); color: var(--text); text-shadow: none; padding: 6px 10px; border-radius: var(--r); box-shadow: var(--shadow); }
+
+/* Сонгосон товч: тод цагаан хүрээний оронд зөөлөн өнгөт хүрээ (хувьсагч тодорхойгүй байсан тул currentColor = цагаан болж байв) */
+.flood-app {
+  --button-accent-color: rgba(79, 140, 255, .55);
+  --button-accent-fill: rgba(79, 140, 255, .16);
+  --button-accent-text: #dbe6ff;
+  --button-accent-hover: rgba(79, 140, 255, .22);
+  --button-accent-active: rgba(79, 140, 255, .28);
+}
+[data-theme="light"] .flood-app {
+  --button-accent-color: rgba(12, 124, 111, .5);
+  --button-accent-fill: rgba(12, 124, 111, .1);
+  --button-accent-text: #0a5f55;
+  --button-accent-hover: rgba(12, 124, 111, .16);
+  --button-accent-active: rgba(12, 124, 111, .22);
+}

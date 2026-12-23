@@ -86,7 +86,7 @@ def main():
         if any(gd.iloc[z] for z in gg) or any(bd.iloc[z] for z in bb):
             reasons.append("Давхардсан бүртгэл")
         if any(retain.iloc[z] for z in bb):
-            reasons.append("Хадгалах барилгатай")
+            reasons.append("Чөлөөлөх боломжгүй барилгатай")
         if any(b.ug.iloc[z] not in ("house", "aux") or b.fl_src.iloc[z] != "бүртгэл" for z in bb):
             reasons.append("Зориулалт, давхрыг нягтлах")
         tall = any(b.floors.iloc[z] > 1 for z in bb)
@@ -123,18 +123,44 @@ def main():
                 idx = int((meta["y1"] - geom.y) // cell) * meta["nx"] + int((geom.x - meta["x0"]) // cell)
                 a.update(cells=[idx, 1] if 0 <= idx < len(mask) and mask[idx] else [])
             assets.append(a)
-    # Нүүлгэлтийн өнгө (fl) — давхраар: 0 ногоон = гэр, 1 давхар барилга (чөлөөлөх боломжтой);
-    # 1 шар = 2 давхар барилга (нураах боломжтой ч бүтэц, үнэлгээ, олговрыг нягтлах);
-    # 2 улаан = хадгалах барилга (≥3 давхар, орон сууц, сургууль, эмнэлэг, төрийн, том үйлчилгээ).
-    # Талбар: зөвхөн хадгалах барилгатай бол улаан, 2 давхар эсвэл хадгалах барилга агуулбал шар, бусад ногоон.
+    # Нүүлгэлтийн өнгө (fl): 0 ногоон = гэр, 1–2 давхар сууц, туслах барилга (чөлөөлнө; 2 давхрынх газрын нэмэгдэлтэй);
+    # 1 шар = чөлөөлөх боломжтой үйлчилгээ, үйлдвэр, ангилалгүй нам барилга (бизнесийн олговрыг зардлын загвар тооцоогүй — тусад нь нягтлах);
+    # 2 улаан = чөлөөлөх боломжгүй барилга (≥3 давхар, орон сууц, сургууль, эмнэлэг, төрийн, том үйлчилгээ).
+    # Талбар: дээр нь чөлөөлөх боломжгүй барилга байвал улаан, шар барилгатай бол шар, бусад нь ногоон.
     # c1/c2 (газрын нөөцийн ангилал, 17/19-р алхам) өөрчлөгдөхгүй.
     by_pid = {}
     for a in assets:
         if a["k"] == "p":
             continue
-        a["fl"] = 0 if a["k"] == "g" else 2 if a["c2"] == 2 else 1 if a["floors"] >= 2 else 0
+        a["fl"] = 0 if a["k"] == "g" else 2 if a["c2"] == 2 else 1 if a["kind"] in ("commercial", "industrial", "other") else 0
         if a["pid"] is not None:
-            by_pid[a["pid"]] = max(by_pid.get(a["pid"], 0), min(a["fl"], 1) if a["fl"] < 2 else 1)
+            by_pid[a["pid"]] = max(by_pid.get(a["pid"], 0), a["fl"])
+    # Нэг барилга — нэг төлөв: хоорондоо наалдсан (≤0.3 м) хэсгүүд нэг талбар дээр (эсвэл талбаргүй) бол
+    # нэг барилга гэж үзэж, хамгийн хатуу төлвийг (улаан > шар > ногоон) бүгдэд нь өгнө.
+    bl = [a for a in assets if a["k"] == "b"]
+    assert [a["id"] for a in bl] == b.bid.astype(int).tolist()
+    ii, jj = s.STRtree(bg).query(s.buffer(bg, 0.3), predicate="intersects")
+    pid_of = b.pid.to_numpy()
+    root = list(range(len(bl)))
+    def find(x):
+        while root[x] != x:
+            root[x] = root[root[x]]; x = root[x]
+        return x
+    for x, y in zip(ii, jj):
+        if x != y and (not np.isfinite(pid_of[x]) or not np.isfinite(pid_of[y]) or pid_of[x] == pid_of[y]):
+            root[find(x)] = find(y)
+    worst = {}
+    for n, a in enumerate(bl):
+        worst[find(n)] = max(worst.get(find(n), 0), a["fl"])
+    merged = 0
+    for n, a in enumerate(bl):
+        if a["fl"] != worst[find(n)]:
+            a["fl"] = worst[find(n)]; merged += 1
+    print("нэг барилгын хэсгүүд — төлөв нэгтгэсэн:", merged)
+    by_pid = {}
+    for a in bl:
+        if a["pid"] is not None:
+            by_pid[a["pid"]] = max(by_pid.get(a["pid"], 0), a["fl"])
     for a in assets:
         if a["k"] == "p":
             a["fl"] = 2 if a["c2"] == 2 else by_pid.get(a["id"], 0)
