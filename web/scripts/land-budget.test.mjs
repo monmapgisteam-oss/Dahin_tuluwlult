@@ -6,16 +6,30 @@ import { read, registerProject } from "./project-modules.mjs";
 const hooks = registerProject();
 const { CLEARANCE, clearanceQty } = await import("../src/lib/clearance.ts");
 const { landBudget } = await import("../src/lib/landBudget.ts");
-const { relocCost, relocQty } = await import("../src/lib/model.ts");
+const { summarizeSite, selectSite, SITE_BANDS } = await import("../src/lib/siteSelection.ts");
+const { exchangeHousingMnt, relocCost, relocQty } = await import("../src/lib/model.ts");
 const { DEFAULT_COST } = await import("../src/lib/cost.ts");
 const { stateOf, withRelocation } = await import("../src/lib/screening.ts");
-const { combine, scoreGrid, MODELS, DEFAULT_W } = await import("../src/lib/suit.ts");
+const { combine, scoreGrid, unitMeans, MODELS, DEFAULT_W } = await import("../src/lib/suit.ts");
 hooks.deregister();
 
 const geo=key=>read("../public/data/"+key+".geojson").features.map(f=>f.properties);
 const units=geo("units"), buildings=geo("buildings"), gers=geo("gers");
 const {assets}=read("../public/data/screening.json");
 const ger=units.filter(u=>u.redev);
+test("site ranks and score bands use surveyed block areas and omit unscored blocks", () => {
+  const grid = Float32Array.from([0.9, 0.75, 0.5, 0.1, NaN]);
+  const ids = Uint16Array.from([1, 1, 2, 2, 3]);
+  const candidates = [3, 7, 9].map((area_ha, index) => ({ blk: index + 1, area_ha }));
+  const summary = summarizeSite(candidates, grid, ids, unitMeans(grid, ids));
+  assert.equal(summary.total, 10);
+  assert.deepEqual(summary.areas, [1.5, 1.5, 3.5, 0, 3.5]);
+  assert.deepEqual(summary.rows.map(r => [r.blk, r.site_ha]), [[1, 3], [2, 0]]);
+  assert.ok(Math.abs(summary.mean - 45.75) < .001);
+  const cells = Uint8Array.from([1, 2, 0, 0, 0]);
+  assert.deepEqual(SITE_BANDS.map(({key}) => selectSite(grid, cells, key).grid.filter(Number.isFinite).length), [2, 1, 1]);
+});
+
 test("site comparison totals match the two map masks and the extra review area", () => {
   const features = geo("cleared");
   const get = (key, kind) => features.find(f => f.key === key && f.kind === kind);
@@ -98,10 +112,22 @@ test("the three clearance classes reconcile with project costs and retained home
     }
   }
   const q=summarize(assets);
-  assert.deepEqual([q.hh,q.gers,q.houses],[1075,389,686]);
+  assert.deepEqual([q.hh,q.gers,q.houses],[1067,389,678]);
   assert.equal(relocCost(q,{...DEFAULT_COST,inKindShare:0}).inKindM2,0);
   assert.equal(relocCost(q,{...DEFAULT_COST,inKindShare:100}).lines.find(x=>x.k==="house").qty,0);
   console.log("Default land clearance, MNT", Math.round(relocCost(q,DEFAULT_COST).total*DEFAULT_COST.rate));
+});
+
+test("exchange housing uses gross building area and stays separate from the clearance total", () => {
+  const q = summarize(assets);
+  const { aptNetRatio } = read("../src/config/params.json").pop;
+  const base = relocCost(q, DEFAULT_COST);
+  const larger = relocCost(q, { ...DEFAULT_COST, inKindM2: DEFAULT_COST.inKindM2 * 2 });
+  assert.equal(larger.total, base.total);
+  const built = area => exchangeHousingMnt(area, DEFAULT_COST);
+  assert.equal(built(0), 0);
+  assert.equal(built(larger.inKindM2), 2 * built(base.inKindM2));
+  assert.equal(Math.round(built(100 * aptNetRatio)), 100 * DEFAULT_COST.usd.gfaRes * DEFAULT_COST.rate);
 });
 
 test("parcel lookup counts each linked charge once, and adds unlinked housing only once",()=>{
@@ -151,6 +177,11 @@ test("project suitability budget partitions the T100 map into disjoint, phase-fi
     assert.ok(Math.abs(a.potential-b.potential)<1e-8);
     assert.ok(b.groups[0]>=a.groups[0]);
     assert.ok(a.potential>=last && a.groups[3]>0);
+    for (const key of [0, 1, 2, 3, "potential"]) {
+      const selected = selectSite(grid, a.cells, key).grid;
+      const ha = selected.filter(Number.isFinite).length * cellGround ** 2 / 10000;
+      assert.ok(Math.abs(ha - (key === "potential" ? a.potential : a.groups[key])) < 1e-8);
+    }
     last=a.potential;
     for(let i=0; i<a.cells.length; i++) {
       if(!a.cells[i]) continue;

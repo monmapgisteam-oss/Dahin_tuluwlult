@@ -378,7 +378,6 @@ label.row.chk { cursor: pointer; }
 /* Жагсаалтын мөр (ovRow) — дугаарын тэмдэг, нэр, утга */
 .rank { display: flex; flex-direction: column; gap: 1px; }
 .rank button { display: grid; grid-template-columns: 24px 50px minmax(0, 1fr) 58px 36px; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 5px 8px; border: 1px solid transparent; border-radius: 10px; font-size: 12px; color: var(--ink-2); transition: background .14s, border-color .14s; }
-.rank.site button { grid-template-columns: 24px 50px 62px minmax(0, 1fr) 28px; }
 .rank button > :first-child { display: grid; place-items: center; height: 22px; border-radius: 7px; font-size: 10.5px; font-weight: 600; color: var(--ink-2); background: var(--glass-sunken); box-shadow: inset 0 0 0 1px var(--glass-line); }
 .rank button > :nth-child(2) { color: var(--ink); font-weight: 500; }
 .rank button:hover { background: var(--glass-2-hover); }
@@ -474,12 +473,35 @@ label.row.chk { cursor: pointer; }
 .suitCell i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
 
 /* ── Бэлтгэл: үр өгөөжийн сонголт, хэсэг хоорондын холбоос ── */
-.benChips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 4px; }
-.benChips button { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 12px; background: var(--glass-2); border: 1px solid var(--glass-line); color: var(--ink-3); font-size: 11px; transition: background .16s, border-color .16s; }
-.benChips button b { font-size: 13.5px; color: var(--ink); font-weight: 600; white-space: nowrap; }
-.benChips button::before { content: ""; width: 18px; height: 3px; border-radius: 2px; background: var(--c); }
-.benChips button:hover { background: var(--glass-2-hover); }
-.benChips button.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--ink-2); }
+.shell > .mapCompare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.mapCompare .mapWrap { position: relative; min-width: 0; overflow: hidden; }
+.mapCompare .dimsBar, .mapCompare .mapToolBtn:is([data-tool="fs"],[data-tool="measure"],[data-tool="opacity"],[data-tool="north"]) { display: none; }
+.mapCompare .mapTools { inset: 14px 12px auto auto; transform: none; border-radius: 11px; padding: 3px; }
+.mapCompare .mapToolBtn { width: 31px; height: 31px; }
+.mapCompare .mapToolBtn[data-tool="in"] { order: -2; }
+.mapCompare .mapToolBtn[data-tool="out"] { order: -1; }
+.mapCompare .mapToolBtn[data-tool="home"] { order: 0; }
+.mapCompare .mapToolBtn[data-tool="base"], .mapCompare .mapToolBtn[data-tool="layers"] { order: 1; }
+.mapCompare .floatPanel { max-width: calc(100% - 76px); top: 14px; left: auto; right: 60px; transform: none; }
+.mapCompare .scoreMapScale { display: flex; inset: auto 14px 22px auto; font-size: 11px; }
+.mapCompare .scoreMapScale button { display: none; }
+.mapCompare .mapLegend, .mapCompare .mapLegendToggle { left: 12px; bottom: 22px; }
+.mapCompare .sideLabel, .compareClose {
+  position: absolute; z-index: 10; display: flex; align-items: center; justify-content: center; color: var(--ink);
+  background: color-mix(in srgb, var(--surface) 60%, var(--glass-map)); border: 1px solid var(--glass-line-2);
+  box-shadow: var(--shadow-float); backdrop-filter: var(--glass-blur);
+}
+.mapCompare .sideLabel { top: 14px; left: 12px; font-size: 12px; font-weight: 600; padding: 8px 12px; border-radius: 10px; gap: 8px; max-width: calc(100% - 80px); }
+.mapCompare .sideLabel::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #6cacff; }
+.mapCompare .sideLabel b { border-left: 1px solid var(--glass-line-2); padding-left: 9px; font-variant-numeric: tabular-nums; }
+.mapCompare .sideLabel[data-side="after"]::before { background: #33bc9a; }
+.compareClose { left: 50%; top: 50%; transform: translate(-50%,-50%); width: 32px; height: 38px; border-radius: 12px; font-size: 22px; }
+.compareClose:hover { background: var(--surface-2); color: var(--ui-ink); }
+@container map (max-width: 305px) {
+  .mapCompare .scoreMapScale { display: none; }
+  .mapCompare .mapTools { top: 60px; }
+  .mapCompare .sideLabel { max-width: calc(100% - 24px); font-size: 11px; }
+}
 .rank.ben button { grid-template-columns: 24px 50px 54px minmax(0, 1fr) 62px; } .rank.ben button > :last-child { text-align: right; }
 .xlink { display: inline-flex; align-items: center; gap: 4px; padding: 3px 0; font-size: 11.5px; color: var(--ui); border-bottom: 1px solid transparent; }
 .xlink:hover { border-bottom-color: currentColor; }
@@ -650,34 +672,6 @@ label.row.chk { cursor: pointer; }
   .clrRows em { font-size: 11.5px; }
 }
 
-/* Талбай сонгох · нийт талбайд эзлэх хувь */
-.clrOpts { --choice: #0b8278; display: grid; gap: 8px; }
-[data-theme="dark"] .clrOpts { --choice: #60d9cb; }
-.clrOpts button {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 12px;
-  padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface);
-  text-align: left; color: var(--ink-2); font-variant-numeric: tabular-nums;
-}
-.clrOpts button:hover { border-color: color-mix(in srgb, var(--choice) 50%, var(--line)); }
-.clrOpts button[aria-pressed=true] {
-  background: color-mix(in srgb, var(--choice) 8%, var(--surface));
-  border-color: color-mix(in srgb, var(--choice) 75%, var(--line));
-}
-.clrOptT { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 12.5px; font-weight: 530; }
-.clrOptT i { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--ink-3); border-radius: 50%; }
-.clrOpts [aria-pressed=true] .clrOptT i { border-color: var(--choice); background: radial-gradient(circle, var(--choice) 43%, transparent 48%); }
-.clrOpts b { font-size: 16px; letter-spacing: -.25px; text-align: right; }
-.clrOpts b small { color: var(--ink-2); font-size: 12px; font-weight: 500; }
-.clrTrack { margin-left: 22px; display: flex; height: 6px; border-radius: 5px; background: var(--track); overflow: hidden; }
-.clrTrack i + i { border-left: 2px solid var(--surface); }
-.clrShare { text-align: right; font-size: 12px; }
-.clrAdded { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 1px 0 0 22px; font-size: 11.5px; }
-.clrAdded i { width: 8px; height: 8px; border-radius: 2px; }
-.clrOpts .clrAdded strong { color: var(--warn); font-weight: 600; }
-@container (max-width: 405px) {
-  .clrOpts button { padding: 8px; column-gap: 6px; }
-  .clrOptT { font-size: 12px; }
-}
 
 /* Самбарын дээд табууд гүйлгэхэд байрандаа үлдэнэ */
 .panelBody > .segTabs { position: sticky; top: -13px; z-index: 6; background: linear-gradient(var(--glass-sunken), var(--glass-sunken)), var(--surface); box-shadow: 0 -14px 0 var(--surface), 0 6px 12px -8px rgb(0 0 0 / .45); }
@@ -818,3 +812,17 @@ label.row.chk { cursor: pointer; }
 /* Үерийн тохиргооны самбар: үндсэн самбарын гарчиг, табуудын ДООРООС эхэлж, түүнтэй нэг хавтан мэт харагдана */
 .floodOverlay .flood-app aside.panel.left { padding-top: 0; margin-top: var(--flood-top, 120px); margin-left: var(--gap-tile);
   border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; box-shadow: none; }
+
+/* Одоогийн байдал · 2040 бүс: товч, гүйлгэлт бага */
+.zoneTypes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.zoneTypes button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 6px; align-items: center; padding: 7px 8px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--glass-sunken); color: var(--ink); text-align: left; cursor: pointer; }
+.zoneTypes button > b { font-weight: 600; font-size: 12.5px; }
+.zoneTypes button > span:not(.scoreTag) { grid-row: 2; font-size: 10.5px; color: var(--muted); }
+.zoneTypes button > .scoreTag, .zoneTypes button > .dim { grid-column: 2; grid-row: 1 / span 2; }
+.zoneTypes button:hover { background: var(--glass-2-hover); }
+.zoneTypes button[aria-pressed=true] { border-color: color-mix(in srgb, var(--ui) 55%, transparent); background: color-mix(in srgb, var(--ui) 12%, transparent); }
+.zoneSum { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; font-size: 12px; color: var(--muted); }
+.zoneTbl td, .zoneTbl th { padding-top: 4px; padding-bottom: 4px; }
+.zoneTbl tr.grp th { padding-top: 9px; color: var(--ink); font-weight: 600; }
+.zoneHead b { margin-right: 4px; }

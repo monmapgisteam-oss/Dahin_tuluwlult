@@ -5,13 +5,14 @@ import { useApp } from "@/lib/store";
 import { P } from "@/lib/config";
 import {
   BENEFITS, DEFAULT_RATES, SELBE_EMISSION, benefitBreaks, benefitClass, benefitText, benefitValue, coverage, environmentalLoad,
-  greenPerPerson, isService, meanDistance, setRates, signed, sumImpacts, useBenefit, useRates,
+  benefitScope, greenPerPerson, isService, meanDistance, setRates, signed, useBenefit, useRates, walkMinutes,
   type Benefit, type BenefitId, type Impact, type Rates, type Service,
 } from "@/lib/benefit";
 import { relocCost, relocQty, scenFin, scenQty, type ScenQty } from "@/lib/model";
 import { PLAN_OPTIONS } from "@/lib/plans";
 import { mnt, nf, usdM } from "@/lib/format";
-import { Flag, HBars, Kpi, Num, Section } from "../ui";
+import { Flag, HBars, Kpi, Num, Section, Tabs } from "../ui";
+import CitizenOverview from "./CitizenOverview";
 import Traffic from "./Traffic";
 
 type Comparison = [string, number | null, number | null, number?];
@@ -26,16 +27,6 @@ function Compare({ rows }: { rows: Comparison[] }) {
     </tr>)}</tbody>
   </table>;
 }
-
-const chipValue = (u: Impact, id: BenefitId) => {
-  if (id === "traffic") return "Симуляци";
-  if (id === "latrine") return u.latrine == null ? "Хувь оруулах" : signed(-u.latrine) + " өрх";
-  if (id === "stove") return signed(-u.stove) + " өрх";
-  if (id === "homes") return signed(u.homes) + " өрх";
-  if (id === "green") return u.green == null ? "—" : signed(u.green / 1e4, 1) + " га";
-  const change = benefitValue(u, id);
-  return change == null ? "—" : benefitText(change, id);
-};
 
 function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
   const { cost, setCost } = useApp();
@@ -108,7 +99,6 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
         ["Зуухтай өрх", b.stoves, a.stoves], ["Ашиглах яндан", b.flues, a.flues],
         ["Түлш, т/жил", b.coal, a.coal, 1], ["PM2.5, т/жил", tonnes(b.pmKg), tonnes(a.pmKg), 2],
       ]} />
-      {input.emission === SELBE_EMISSION && <span className="muted">Сэлбийн жишиг · {SELBE_EMISSION} кг/т</span>}
       <details>
         <summary>Зуух, түлш, PM2.5-ын тохиргоо</summary>
         <div>
@@ -165,6 +155,7 @@ function Access({ metric, summary, ben, q }: { metric: Service; summary: Impact;
       ["Хамрагдах хүн", prior.people ? prior.reached : null, known.people ? known.reached : null],
       ["Зай хэтэрсэн хүн", prior.people ? prior.people - prior.reached : null, known.people ? known.people - known.reached : null],
       ["Дундаж зай, м", meanDistance(b, metric), meanDistance(a, metric)],
+      ["Явган, мин", walkMinutes(b, metric), walkMinutes(a, metric), 1],
     ]} />
     {pair.hh > 0 && <div className="ctl">
       <span className="kpiLabel">Байршил хэвээр · {nf(pair.hh)} өрх</span>
@@ -216,8 +207,22 @@ function ranks(ben: Benefit, selectedRows: ReturnType<typeof useApp>["visibleRow
   return { rows, max };
 }
 
+type Page = "overview" | "detail" | "traffic" | "finance";
 export default function Benefits() {
   const { data, rows, visibleRows, cost, scen, setScen, selected, setSelected, benefit, setBenefit, go } = useApp();
+  const [tab, setTab] = useState<Exclude<Page, "traffic">>("overview");
+  const [lastMetric, setLastMetric] = useState<BenefitId>("homes");
+  const page: Page = benefit === "traffic" ? "traffic" : tab;
+  function navigate(next: Page, metric = benefit) {
+    if (next === "traffic") {
+      if (benefit !== "traffic") setLastMetric(benefit);
+      setBenefit("traffic");
+    } else {
+      setTab(next);
+      setBenefit(metric === "traffic" ? lastMetric : metric);
+    }
+    document.getElementById("panel-content")?.scrollTo({ top: 0 });
+  }
   const ben = useBenefit();
   const model = useMemo(() => {
     if (!data) return null;
@@ -227,37 +232,38 @@ export default function Benefits() {
   }, [data, rows, cost, scen]);
   if (!ben || !model) return null;
   const { q, fin } = model;
-  const active = visibleRows.find(r => r.blk === selected);
-  const filtered = visibleRows !== rows;
-  const scope = filtered ? "Шүүсэн " + nf(visibleRows.length) + " хэсэг" : "Нийт төсөл";
-  const summary = active ? ben.units.get(active.blk)! : filtered ? sumImpacts(visibleRows.map(r => ben.units.get(r.blk)!)) : ben.total;
+  const { active, filtered, scope, summary } = benefitScope(ben, rows, visibleRows, selected);
   const def = BENEFITS.find(b => b.id === benefit)!;
   const title = benefit === "stove" ? "Яндан ба PM2.5 ялгарал" : benefit === "latrine" ? "Нүхэн жорлон ба хөрс" : def.title;
-  const rank = ranks(ben, visibleRows, benefit);
+  const rank = page === "detail" ? ranks(ben, visibleRows, benefit) : null;
   const needsSurvey = isService(benefit) || benefit === "green";
   const status = needsSurvey && ben.status !== "ready";
   return <>
-    <label className="row">
-      <span className="kpiLabel">Хувилбар</span>
-      <select value={scen.id} onChange={e => setScen({ ...scen, id: e.target.value as typeof scen.id })}>
+    <Tabs<Page> value={page} set={navigate} items={[
+      { k: "overview", label: "Тойм" }, { k: "detail", label: "Үзүүлэлт" },
+      { k: "traffic", label: "Хөдөлгөөн" }, { k: "finance", label: "Санхүү" },
+    ]} />
+    <div className="row">
+      {page === "traffic" || page === "finance" ? <span className="kpiLabel">Нийт төсөл</span> :
+        active ? <button className="xlink" onClick={() => setSelected(null)}>{active.name} · {scope} ×</button> :
+        <span className="kpiLabel">{scope}{!filtered && <> · {nf(visibleRows.length)} хэсэг</>}</span>}
+      <select aria-label="Төлөвлөлтийн хувилбар" value={scen.id} onChange={e => setScen({ ...scen, id: e.target.value as typeof scen.id })}>
         {PLAN_OPTIONS.map(s => <option key={s.k} value={s.k}>{s.label}</option>)}
       </select>
-    </label>
-    <div className="benChips" role="group" aria-label="Газрын зурагт харуулах үр өгөөж">
-      {BENEFITS.map(b => <button key={b.id} className={benefit === b.id ? "on" : ""} aria-pressed={benefit === b.id}
-        onClick={() => setBenefit(b.id)} style={{ "--c": b.ramp[3] } as React.CSSProperties}>
-        <span>{b.label}</span><b className="num">{visibleRows.length || b.id === "traffic" ? chipValue(summary, b.id) : "—"}</b>
-      </button>)}
     </div>
-    {active && <div className="row">
-      <span className="kpiLabel">Сонгосон хэсэг · {active.name}</span>
-      <button className="xlink" onClick={() => setSelected(null)}>{scope} ×</button>
-    </div>}
-    {benefit === "traffic" ? <Traffic /> : <Section title={title} right={<span className="muted">{active?.name ?? scope}</span>}>
+    {page === "overview" && (visibleRows.length ?
+      <CitizenOverview summary={summary} ben={ben} q={q} open={id => navigate("detail", id)} /> :
+      <p className="muted">Шүүлтэд тохирох хэсэг олдсонгүй.</p>)}
+    {page === "traffic" && <Traffic />}
+    {page === "detail" && <>
+      <select aria-label="Газрын зурагт харуулах үр өгөөж" value={benefit} onChange={e => setBenefit(e.target.value as BenefitId)}>
+        {BENEFITS.filter(b => b.id !== "traffic").map(b => <option value={b.id} key={b.id}>{b.label}</option>)}
+      </select>
+      <Section title={title}>
       {!visibleRows.length ? <span className="muted">Шүүлтэд тохирох хэсэг олдсонгүй.</span> :
         status ? <div className="muted" role="status">{ben.status === "loading" ? "Тооцоог ачаалж байна…" : "Энэ хувилбарын зам, ногоон талбайн тооцоо дутуу байна."}</div> :
         <Detail metric={benefit} summary={summary} ben={ben} q={q} />}
-      {!status && rank.rows.length > 0 && <details key={benefit}>
+      {!status && rank && rank.rows.length > 0 && <details key={benefit}>
         <summary>Хэсгүүдийн өөрчлөлт · {rank.rows.length}</summary>
         <div className="rank ben">
           {rank.rows.map(({ r, value, color }, i) => (
@@ -271,8 +277,9 @@ export default function Benefits() {
           ))}
         </div>
       </details>}
-    </Section>}
-    <Section title="Төслийн орлого ба зардал" right={<Flag f="ТААМАГЛАЛ" />}>
+      </Section>
+    </>}
+    {page === "finance" && <Section title="Төслийн орлого ба зардал" right={<Flag f="ТААМАГЛАЛ" />}>
       <HBars rows={[
         { key: "c", label: "Нийт зардал", value: fin.total, color: "var(--viz-5)", display: usdM(fin.total) },
         { key: "r", label: "Борлуулалтын орлого", value: fin.revenue, color: "var(--viz-3)", display: usdM(fin.revenue) },
@@ -282,6 +289,6 @@ export default function Benefits() {
         <Kpi label="Орлого / зардал" value={nf(fin.total > 0 ? fin.revenue / fin.total : null, 2)} />
       </div>
       <button className="xlink" onClick={() => go("scenario")}>Хувилбарын зураглал, зардлын задаргаа →</button>
-    </Section>
+    </Section>}
   </>;
 }

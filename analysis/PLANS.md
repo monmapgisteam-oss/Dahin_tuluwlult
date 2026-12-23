@@ -11,8 +11,8 @@ python -B analysis/08_surface.py
 python -B analysis/09_bmesh.py
 python -B analysis/plan_grading.py
 python -B analysis/10_scen3d.py
-python -B analysis/13_traffic.py
 python -B analysis/15_screening.py
+python -B analysis/13_traffic.py
 python -B analysis/16_benefits.py
 python -B analysis/17_land_budget.py
 python -B analysis/18_selbe_reference.py

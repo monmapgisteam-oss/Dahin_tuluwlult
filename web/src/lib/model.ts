@@ -43,6 +43,11 @@ export function relocCost(q: Reloc, c: CostParams): { lines: Line[]; base: numbe
   return { lines, base, admin, total: base + admin, inKindHh, inKindM2: inKindHh * c.inKindM2 };
 }
 
+/** Солих байрны барилгын өртөг (₮). Хувилбарын барилгын төсөвт багтдаг тул чөлөөлөх зардалд нэмэхгүй. */
+export function exchangeHousingMnt(netM2: number, c: CostParams) {
+  return netM2 / P.pop.aptNetRatio * c.usd.gfaRes * c.rate;
+}
+
 export type ScenOpt = { id: import("./plans").PlanId; floorDelta: number; useVacant: boolean; maxPhase: number };
 const retained: Record<number, { hh: number; fp: number; gfa: number }> = retainedByBlock;
 const grading: Record<number, { cut: number; fill: number; level: number } | null> = gradingByLot;

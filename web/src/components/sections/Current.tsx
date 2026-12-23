@@ -6,7 +6,9 @@ import { baseline } from "@/lib/baseline";
 import { CATS, IND, CURRENT_LEVELS, UTYPE, P, type Cat, type Indicator } from "@/lib/config";
 import { levelOf, normFor, normText, passes, currentGrade, scoreLabel } from "@/lib/score";
 import { nf } from "@/lib/format";
-import { Flag, Pass, Section, Stack, tip, Links } from "../ui";
+import { Flag, Pass, Section, Stack, tip, Links, Tabs } from "../ui";
+import { useCurrentBy } from "@/lib/zoneStore";
+import CurrentZones from "./CurrentZones";
 import { BaselineScope, BaselineTraffic, UrbanBasis, WalkingAccess } from "./CurrentDetails";
 import ScoreGauge from "../ScoreGauge";
 import styles from "../ScoreGauge.module.css";
@@ -24,12 +26,16 @@ function difference(v: number, limit: Indicator) {
 export default function Current() {
   const { data, rows, visibleRows, filters, toggleFilter, overall, inds, dn, metric, setMetric, selected, setSelected, pubOnly, go } = useApp();
   const [, setSuit] = useSuitState();
+  const [by, setBy] = useCurrentBy();
   const tab = (metric === "score" ? "score" : metric.startsWith("cat:") ? metric.slice(4) : inds.find((i) => i.id === metric)?.cat ?? "score") as "score" | Cat;
   const list = useMemo(() => visibleRows.map((r) => ({ r, s: metricScore(r, metric) })).sort((a, b) => (a.s ?? 999) - (b.s ?? 999)), [visibleRows, metric]);
   const sel = visibleRows.find((r) => r.blk === selected);
   const scope = useMemo(() => sel ? [sel] : visibleRows, [sel, visibleRows]);
   const base = useMemo(() => baseline(scope, data?.dw ?? [], filters.homes, inds, pubOnly), [data, scope, filters.homes, inds, pubOnly]);
   if (!data) return null;
+  // Үнэлгээний нэгж: нэгж талбар (шинжилгээний хэсэг) эсвэл 2040 ерөнхий төлөвлөгөөний бүс
+  const byTabs = <Tabs value={by} set={setBy} items={[{ k: "parcel", label: "Нэгж талбараар" }, { k: "zone", label: "Бүсээр (2040)" }]} />;
+  if (by === "zone") return <>{byTabs}<CurrentZones /></>;
   const unit = scope.length === 1 ? scope[0] : null;
   const full = scope.length === rows.length;
   const type = scope.length && scope.every(r => r.utype === scope[0].utype) ? scope[0].utype : null;
@@ -50,6 +56,7 @@ export default function Current() {
     value: scope.reduce((s, r) => levelOf(metricScore(r, metric)) === i ? s + r.area_ha : s, 0) }));
   return (
     <>
+      {byTabs}
       <Section title={title} right={tab === "hazard" && <span className="chip warn" {...tip(data.meta.terrain.source)}>{data.meta.terrain.hasDsm ? "DSM" : "Түр DEM 30 м"}</span>}>
         <BaselineScope scope={scope} />
         <>

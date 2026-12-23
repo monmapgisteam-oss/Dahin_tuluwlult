@@ -4,7 +4,7 @@ No owner fields, external parcel numbers, or addresses leave the processing step
 import json
 import numpy as np
 import shapely as s
-from common import WEB, rd
+from common import ROOT, WEB, rd
 from retention import retained_parcels
 
 
@@ -37,7 +37,6 @@ def main():
     assert np.allclose(dw.geometry.x, np.r_[occupied.centroid.x, g.geometry.x])
     assert np.allclose(dw.geometry.y, np.r_[occupied.centroid.y, g.geometry.y])
     assert len(json.loads((WEB / "dwellings.json").read_bytes())["rows"]) == len(dw)
-    keep_did = (occupied.index[occupied.bid.isin(k.bid)] + 1).tolist()
     protected = p[p.pid.isin(b[retain].pid.dropna()) & ~p.grp.isin(["ger", "amin"])]
     setback = s.union_all([*k.buffer(8), *protected.buffer(2)])
     kept_area = s.union_all([*k.geometry, *protected.geometry])
@@ -165,11 +164,28 @@ def main():
         if a["k"] == "p":
             a["fl"] = 2 if a["c2"] == 2 else by_pid.get(a["id"], 0)
 
+    # Match withRelocation after adjoining building parts inherit the strictest status.
+    kept = {(a["k"], a["id"]) for a in assets if a["k"] != "p" and (a["c2"] == 2 or a["fl"] == 2)}
+    homes = [("b", bid) for bid in occupied.bid] + [("g", gid) for gid in g.gid]
+    keep_did = [did for did, home in enumerate(homes, start=1) if home in kept]
+
+    # Refresh the provisional 05_scenarios totals and 06_export flags together.
+    units = rd("units")
+    in_plan = b.blk.isin(units.loc[units.redev, "blk"])
+    held = b.bid.isin({i for layer, i in kept if layer == "b"})
+    removed = in_plan & ~held & b.ug.isin(["house", "aux"])
+    retained = b[in_plan & ~removed].groupby("blk")[["fp", "gfa", "hh"]].sum().round(2)
+    retained.index = retained.index.astype(int)
+    flags = {bid: {"keep": int(keep), "redev": int(move)} for bid, keep, move in zip(b.bid, held, removed)}
+
     # Match both service-joined and offline ArcGIS layers to the same classifications.
     svcfile = WEB / "svc_join.json"
     service = json.loads(svcfile.read_bytes())
     for key, name in (("p", "parcels"), ("g", "gers"), ("b", "buildings")):
         attr = {a["id"]: {"scan1": a["c1"], "scan2": a["c2"], "clr": a["fl"]} for a in assets if a["k"] == key}
+        if key == "b":
+            for bid, values in flags.items():
+                attr[bid].update(values)
         layer = WEB / (name+".geojson")
         data = json.loads(layer.read_bytes())
         assert len(attr) == len(data["features"])
@@ -185,6 +201,7 @@ def main():
               "давхраар", np.bincount([a["clr"] for a in attr.values()], minlength=3))
     write(service, svcfile)
     write(dict(assets=assets, keepDid=keep_did, cells=len(mask)), WEB / "screening.json")
+    (ROOT / "web/src/config/planRetained.json").write_text(retained.to_json(orient="index"), encoding="utf8")
 
 
 if __name__ == "__main__":

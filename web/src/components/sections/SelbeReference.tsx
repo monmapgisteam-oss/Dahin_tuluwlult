@@ -2,12 +2,10 @@
 import { useApp } from "@/lib/store";
 import { mnt, nf } from "@/lib/format";
 import { DEFAULT_COST } from "@/lib/cost";
-import { P } from "@/lib/config";
-import type { ScenQty } from "@/lib/model";
+import { exchangeHousingMnt, type ScenQty, type relocCost } from "@/lib/model";
 import { Section, Flag } from "../ui";
 
 import source from "@/config/selbe.json";
-import type { relocCost } from "@/lib/model";
 
 const budget = source.clearance;
 const school = source.school.budget / source.school.seats, kinder = source.kinder.budget / source.kinder.seats;
@@ -39,7 +37,7 @@ export default function SelbeReference({ q,rc }: {q: ScenQty;rc:ReturnType<typeo
       <table className="tbl"><tbody>
         <tr><td>Сэлбэ · {nf(source.housing.homes)} айлын дундаж</td><td className="r num">{nf(perHome/1e6,2)} сая ₮</td></tr>
         <tr><td>Солих {nf(rc.inKindHh)} байр · Сэлбийн жишиг</td><td className="r num">{mnt(perHome*rc.inKindHh)}</td></tr>
-        <tr><td>Манай загвар · {nf(cost.inKindM2)} м²/өрх</td><td className="r num">{mnt(rc.inKindM2/P.pop.aptNetRatio*cost.usd.gfaRes*cost.rate)}</td></tr>
+        <tr><td>Манай загвар · {nf(cost.inKindM2)} м²/өрх</td><td className="r num">{mnt(exchangeHousingMnt(rc.inKindM2, cost))}</td></tr>
       </tbody></table>
     </details>
     <details><summary>Сургууль, цэцэрлэгийн өртөг</summary>

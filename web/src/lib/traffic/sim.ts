@@ -4,7 +4,7 @@
 //   • гол замын орц бүрээс throughPerEntryH машин/цаг дамжин өнгөрнө (тооллогын өгөгдөл байхгүй)
 // Хэмжилт: тогтворжуулалтын дараах measureS секундэд дундаж хурд, зогссон хувь, гарах хугацаа, ирмэг бүрийн хурд.
 import { P } from "../config";
-import { boundaryEntries, buildNetwork, carLen, carPose, MIN_GAP_M, spawnCar, spawnCarAt, spawnTable, stepCars, subKey, subSteps,
+import { boundaryEntries, buildNetwork, carLen, carPose, carWidth, MIN_GAP_M, spawnCar, spawnCarAt, spawnTable, stepCars, subKey, subSteps,
   type BoundaryEntry, type Car, type EdgeAttrs, type Network, type Pt, type SpawnTable } from "./engine";
 import { speedBin } from "./trafficSnapshot";
 
@@ -64,7 +64,7 @@ export class Sim {
     return true;
   }
   resetStats() { this.mT = this.sumV = this.nV = this.nStop = this.nSlow = this.trips = this.tripS = this.born = 0; this.edgeV.fill(0); this.edgeN.fill(0); }
-  step(dt: number) {
+  step(dt: number, observe?: (cars: readonly Car[], seconds: number) => void) {
     for (const h of subSteps(dt)) {
       this.t += h; this.mT += h;
       // гэрээс гарах машин
@@ -90,6 +90,7 @@ export class Sim {
         this.edgeV[c.e] += c.v * h; this.edgeN[c.e] += h;
       }
       this.cars.length = k;
+      observe?.(this.cars, h);
     }
   }
   stats(): Stats {
@@ -97,9 +98,12 @@ export class Sim {
     return { cars: this.cars.length, kmh: this.nV ? (this.sumV / this.nV) * 3.6 : 0, stopped: this.nV ? (this.nStop / this.nV) * 100 : 0, slow: this.nV ? (this.nSlow / this.nV) * 100 : 0,
       tripMin: this.trips ? this.tripS / this.trips / 60 : null, tripsH: this.trips / hours, genH: this.born / hours, waiting: this.pending };
   }
-  /** Машинуудын байрлал (EPSG:3857) ба хурдны түвшин: 0 удаан, 1 дунд, 2 чөлөөтэй (тухайн замын хязгаартай харьцуулсан) */
-  poses(): { x: number; y: number; k: 0 | 1 | 2 }[] {
-    return this.cars.map((c) => { const p = carPose(this.net, c), r = c.v / Math.min(c.vmax, this.net.edges[c.e].vlim ?? c.vmax); return { x: p.x, y: p.y, k: speedClass(r) }; });
+  /** Байрлал, чиглэл, хэмжээсийг нэг координатын системд (EPSG:3857) өгнө. */
+  poses() {
+    const unit = this.net.unitsPerMeter;
+    return this.cars.map(c => ({
+      ...carPose(this.net, c), length: carLen(c) * unit, width: carWidth(c) * unit, bin: speedBin(c.v),
+    }));
   }
 }
 

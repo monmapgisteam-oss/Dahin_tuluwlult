@@ -104,7 +104,6 @@ export default function Scenario() {
           <Kpi label="Ухалт" value={q.gradedLots ? nf(q.cutM3) : "—"} unit="м³" />
           <Kpi label="Дүүргэлт" value={q.gradedLots ? nf(q.fillM3) : "—"} unit="м³" />
         </div>
-        <div className="muted">Дэнжийн өргөн {nf(cost.terraceM, 1)} м · Төсөвт {nf(q.earthM3)} м³</div>
       </Section>
       <Section title="Зардлын тооцоо" right={<Flag f="ТААМАГЛАЛ" />}>
         <div className="kpis two">
@@ -120,7 +119,6 @@ export default function Scenario() {
             <tr><td colSpan={2}>Нүүлгэлтийн зохион байгуулалт {cost.admin}%</td><td className="r num">{nf(rc.admin * cost.rate / 1e6)}</td></tr>
             <tr><td colSpan={2}>Гэнэтийн {cost.cont}% + зураг төсөл {cost.soft}%</td><td className="r num">{nf(((f.cont + f.soft) * cost.rate) / 1e6)}</td></tr>
             <tr className="tot"><td colSpan={2}>Нийт</td><td className="r num">{nf((f.total * cost.rate) / 1e6)}</td></tr></tbody></table>
-          <div className="muted">Борлуулах {nf(f.sellRes)} м² × ${nf(cost.priceRes)} · Солилцох {nf(rc.inKindM2)} м²</div>
         </details>
       </Section>
       <Section title="Хоёр загварын дэлгэрэнгүй">
@@ -131,7 +129,6 @@ export default function Scenario() {
         </label>
         <table className="tbl"><thead><tr><th /><th className="r hl">{PLAN_NAMES[scen.id]}</th><th className="r">{PLAN_NAMES[other]}</th></tr></thead>
           <tbody>{cmp.map(([l, fn]) => <tr key={l}><td>{l}</td><td className="r num">{fn(cases[scen.id])}</td><td className="r num">{fn(cases[other])}</td></tr>)}</tbody></table>
-        <div className="muted">{P.scenario.unitM2} м²/сууц · Ашигтай талбай {P.pop.aptNetRatio * 100}% · {P.pop.hhSize} хүн/өрх</div>
       </Section>
       <Links items={[{ label: "Үр өгөөж газрын зурагт", go: () => go("prep", "benefit", "homes") }, { label: "Замын хөдөлгөөн", go: () => go("prep", "benefit", "traffic") }, { label: "Тохиромжтой байршил", go: () => go("prep", "site") }]} />
     </>

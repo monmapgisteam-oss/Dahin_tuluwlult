@@ -98,7 +98,6 @@ function TrafficGrid({ cases }: { cases: Cases }) {
       values={id => { const s = stats(id); return [nf(s.hh), nf(trips(s.hh)), nf(s.net?.direct)]; }} />
       : <Grid columns={["км/ц", "Зогсолт", "Гарц, мин"]} before={metric(now)}
         values={id => metric(stats(id).sim)} />}
-    {net && <div className="muted">{PLAN_NAMES[scen.id]} · {net.links} холболт · {net.direct} шууд холболт</div>}
     {sim && now && <div className="muted">Зогсолт · Одоогийнхоос {signed(sim.stopped - now.stopped, 1)} пункт</div>}
     <button type="button" className="link" onClick={open}>Хөдөлгөөнийг зураг дээр загварчлах →</button>
     {sim && <PeakTrial base={sim}/>}
@@ -124,7 +123,6 @@ function TrafficGrid({ cases }: { cases: Cases }) {
         </table>
         <div className="muted">Хурд · {nf(sim.kmhRange[0], 1)}–{nf(sim.kmhRange[1], 1)} км/ц</div>
       </>}
-      {net && <div className="muted">{net.gates} гарц · {net.entries} орох эгнээ · {trafficParams.throughPerEntryH} машин/ц/эгнээ</div>}
     </details>}
   </>;
 }

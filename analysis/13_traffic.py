@@ -1,5 +1,5 @@
 """13 · Замын хөдөлгөөний симуляцийн сүлжээ (вэб: lib/traffic — Сэлбэ төслийн микросимуляцийн хөдөлгүүр).
-05_scenarios-ийн дараа ажиллуулна.  Гаралт: web/public/traffic/plans/{now, <хувилбар>_<ээлж>[_v]}.json
+15_screening-ийн дараа ажиллуулна.  Гаралт: web/public/traffic/plans/{now, <хувилбар>_<ээлж>[_v]}.json
   now        — одоогийн OSM зам (төслийн хил + bufferM), одоогийн өрх
   <scen>_<p> — I…p ээлжийн бүсэд хуучин гудамжийг авч, хувилбарын шинэ гудамжийг холбосон сүлжээ; үлдэх + шинэ өрх
 Ирмэг бүр: p = оройнууд (EPSG:3857), c = ангиллын индекс (params.json → traffic.cls), h = тухайн ирмэгт хамгийн ойр өрхийн тоо.
@@ -113,12 +113,17 @@ def build(name, parts, pts, alt=None):
 
 base = [(g, k) for g, k in zip(roads.geometry, roads.k)]
 # 02_prepare.py — сууцтай барилгын мөрийн дарааллын дараа гэрийн цэгүүд ордог.
-buildings, protected = rd("buildings"), rd("keep_buildings")
+buildings = rd("buildings")
 homes = buildings[buildings.hh > 0].reset_index(drop=True)
 dw_homes = dw.set_index("did").loc[homes.index + 1]
 assert np.all(shapely.distance(homes.centroid.values, dw_homes.geometry.values) < 0.01)
 assert np.array_equal(homes.blk.values, dw_homes.blk.values, equal_nan=True)
-held = set(homes.index[homes.bid.isin(protected.bid)] + 1)
+# Үр өгөөж, нүүлгэлтийн тооцоотой адил наалдсан барилгуудын эцсийн төлвийг авна.
+screening = json.loads((WEB / "screening.json").read_bytes())
+held = set(screening["keepDid"])
+kept_bids = {a["id"] for a in screening["assets"] if a["k"] == "b" and (a["c2"] == 2 or a["fl"] == 2)}
+protected = buildings[buildings.bid.isin(kept_bids)]
+assert set(homes.index[homes.bid.isin(kept_bids)] + 1) == held.intersection(dw_homes.index), "Refresh 15_screening.py"
 low = dw.kind.isin(["house", "ger"]) & ~dw.did.isin(held)
 no_cross = buildings[buildings.bid.isin(protected.bid) | ~buildings.blk.isin(u[u.redev].blk) | ~buildings.ug.isin(["house", "aux"])].union_all().buffer(2)
 future = {}

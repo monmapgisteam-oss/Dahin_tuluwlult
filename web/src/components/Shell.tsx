@@ -1,9 +1,12 @@
 "use client";
 // Бүрхүүл — Бөөрөлжүүтийн загвар: зүүн цэс (хураагддаг dock) · толгой мөр · бөөрөнхий шилэн газрын зураг · өргөн нь чирэгддэг баруун самбар.
+import { useCurrentBy } from "@/lib/zoneStore";
 import dynamic from "next/dynamic";
 import { FAC_ICON, GER_ICON } from "@/lib/symbols";
-import { BENEFITS, benefitLegend, useBenefit } from "@/lib/benefit";
-import { SPEED_LEG } from "./sections/Traffic";
+import { BENEFIT_PERIODS, DEFAULT_RATES, benefitScope, isService, mapPair, setBenefitCompare, setBenefitPeriod, setRates, useBenefit, useBenefitCompare, useBenefitMap, useRates, type BenefitPeriod } from "@/lib/benefit";
+import { PLAN_NAMES } from "@/lib/plans";
+import periodStyle from "./BenefitPeriod.module.css";
+import { CAR_LEG, SPEED_LEG } from "./sections/Traffic";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Provider, useApp, type Section } from "@/lib/store";
 import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, CURRENT_LEVELS, CURRENT_UNSCORED, UTYPE, type BuildingGroup, type BuildingStyle } from "@/lib/config";
@@ -46,10 +49,10 @@ type NavKey = Section | "benefit";
 const NAV: { k: NavKey; n: string; title: string; short: string; group?: string }[] = [
   { k: "overview", n: "01", title: "Төслийн тойм", short: "Ерөнхий" },
   { k: "current", n: "02", title: "Одоогийн байдал · стандартын нийцэл", short: "Одоогийн байдал", group: "Шинжилгээ" },
-  { k: "suit", n: "03", title: "Дүн шинжилгээ", short: "Тохиромж" },
-  { k: "prep", n: "04", title: "Бэлтгэл арга хэмжээ", short: "Бэлтгэл" },
+  { k: "prep", n: "03", title: "Бэлтгэл арга хэмжээ", short: "Бэлтгэл" },
+  { k: "suit", n: "04", title: "Дүн шинжилгээ", short: "Тохиромж" },
   { k: "scenario", n: "05", title: "Төлөвлөлтийн хувилбар", short: "Хувилбар", group: "Төлөвлөлт" },
-  { k: "benefit", n: "06", title: "Үр өгөөж", short: "Үр өгөөж" },
+  { k: "benefit", n: "06", title: "Иргэдэд хүрэх үр өгөөж", short: "Үр өгөөж" },
   { k: "assume", n: "07", title: "Норм, нэгж өртөг", short: "Норм, өртөг" },
 ];
 const groupOf = (k: NavKey) => { let g = "Ерөнхий"; for (const n of NAV) { if (n.group) g = n.group; if (n.k === k) return g; } return g; };
@@ -84,13 +87,16 @@ function BuildingLegend({ mode, style, setStyle }: BuildingControl) {
 const LegIco = ({ open }: { open: boolean }) => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   {open ? <path d="M6 9l6 6 6-6" /> : <><path d="M4 6h2M4 12h2M4 18h2" /><path d="M9 6h11M9 12h11M9 18h11" /></>}</svg>;
 
-function Legend({ layers, bld, open, setOpen, ...control }: { layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void } & BuildingControl) {
+function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void; compareSide?: "before" | "after" } & BuildingControl) {
   const app = useApp();
   const { section, metric, prepView, benefit } = app;
-  const { green, roads, facOnly } = osmDisplay(layers.osm, app);
-  const icons = layers.osm ? FACILITY_KEYS.filter((key) => !facOnly || key === facOnly) : [];
   const suitImg = useSuitImage(), ben = useBenefit(), flood = useFloodMap();
+  const benefitLayer = useBenefitMap(ben, benefit, compareSide);
+  const rates = useRates();
+  const { green, roads, facOnly } = osmDisplay(layers.osm, app, benefitLayer?.period === "before");
+  const icons = layers.osm ? FACILITY_KEYS.filter((key) => !facOnly || key === facOnly) : [];
   const floodView = useFloodView(section);
+  const [currentBy] = useCurrentBy();
   const scoreKey = section === "current" && !floodView && (layers.parcels || layers.units);
   let title = "", items: { c: string; l: string; ring?: boolean }[] = [];
   if (section === "overview") {
@@ -99,6 +105,10 @@ function Legend({ layers, bld, open, setOpen, ...control }: { layers: Record<str
   else if (floodView) {
     title = flood?.title ?? "Үерийн шинжилгээ";
     items = flood?.bands.map(b => ({ c: b.color, l: b.label })) ?? [];
+  }
+  else if (section === "current" && currentBy === "zone") {
+    title = "2040 бүсийн нийцэл";
+    items = SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max - 1)}` }));
   }
   else if (section === "current" || section === "assume") {
     title = app.vacantMap ? "Сул газрын тохиромж" : metric === "score" ? "Нийт оноо" : metric.startsWith("cat:") ? CATS.find((c) => c.key === metric.slice(4))!.short : IND[metric].short;
@@ -114,23 +124,52 @@ function Legend({ layers, bld, open, setOpen, ...control }: { layers: Record<str
       if (app.cleared === "B") items.push({ c: CLEARANCE.reviewColor, l: `Нягтлах газар · +${nf(CLEARANCE.added, 1)} га` });
       items.push({ c: "#ffffff", l: `Хассан талбай · ${nf(CLEARANCE.total - area, 1)} га` });
     }
-    else if (prepView === "site") { title = "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max)}` })), { c: "#f8fafc", l: "Нэр дэвшигч хэсэг (хүрээ)", ring: true }]; }
-    else if (prepView === "benefit" && benefit === "traffic") { title = "Гудамжны дундаж хурд · оргил цаг"; items = SPEED_LEG; }
-    else if (prepView === "benefit" && ben) {
-      title = BENEFITS.find((b) => b.id === benefit)!.title; items = benefitLegend(ben, benefit);
-      if (benefit === "kinder" || benefit === "school") items.push({ c: BENEFITS.find((b) => b.id === benefit)!.ramp[4], l: `Шинэ ${benefit === "kinder" ? "цэцэрлэг" : "сургууль"} · тойм хүрээ`, ring: true });
+    else if (prepView === "site") { title = suitImg?.label ?? "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${L.max > 100 ? 100 : L.max - 1}` })), { c: "#f8fafc", l: "Нэр дэвшигч хэсэг (хүрээ)", ring: true }]; }
+    else if (prepView === "benefit" && benefit === "traffic") {
+      title = compareSide ? "Машины хурд" : "Гудамжны дундаж хурд · оргил цаг";
+      items = compareSide ? CAR_LEG : SPEED_LEG;
+    }
+    else if (prepView === "benefit" && benefitLayer) {
+      title = benefitLayer.title;
+      items = [...benefitLayer.legend];
+      if (benefitLayer.period !== "before" && (benefit === "kinder" || benefit === "school") && ben?.fac.some(f => f.type === benefit)) {
+        items.push({ c: benefitLayer.ramp[4], l: `Шинэ ${benefit === "kinder" ? "цэцэрлэг" : "сургууль"} · тойм хүрээ`, ring: true });
+      }
     }
     else { title = "Нүүлгэлт · давхраар"; items = STATES; }
   } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...(layers.scenGreen ? Object.values(GREEN_ROLE) : [])].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
   if (!title && !bld && !layers.osm && !layers.gers) return null;
+  let sideValue = "";
+  if (compareSide && ben && benefit !== "traffic" && app.visibleRows.length) {
+    const { summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
+    const v = mapPair(summary, benefit, rates)[compareSide === "before" ? 0 : 1];
+    if (v != null) sideValue = isService(benefit) ? IND[benefit].short + " · " + nf(v, 1) + "%" :
+      benefit === "green" ? "Ногоон · " + nf(v / 1e4, 2) + " га" :
+      (benefit === "stove" ? "Зуухтай · " : benefit === "latrine" ? "Нүхэн жорлонтой · " : "") + nf(v) + " өрх";
+  }
+  const periods = compareSide ? <div className="sideLabel" data-side={compareSide}>
+    {compareSide === "before" ? benefit === "traffic" ? "Бодит зам" : "Одоо" : PLAN_NAMES[app.scen.id]}
+    {sideValue && <b>{sideValue}</b>}
+  </div> : section === "prep" && prepView === "benefit" &&
+    <div className={periodStyle.bar} role="group" aria-label="Үр өгөөжийн зураг">
+      {benefitLayer && (Object.keys(BENEFIT_PERIODS) as BenefitPeriod[]).map(key =>
+        <button type="button" key={key} aria-pressed={benefitLayer.period === key} onClick={() => setBenefitPeriod(key)}>{BENEFIT_PERIODS[key]}</button>)}
+      <button type="button" onClick={() => setBenefitCompare(true)}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3" /><path d="M12 2v20M9 12H5m10 0h4" />
+        </svg>
+        Харьцуулах
+      </button>
+    </div>;
   // Тайлбарыг бүхэлд нь нуух / нээх
-  if (!open) return <button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button>;
+  if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
   const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>;
   return <>
+    {periods}
     {scoreKey && <>
       <div className="scoreMapTitle">
         <span aria-hidden="true">02</span>
-        <div><b>{title}</b><small>{app.visibleRows.length} хэсэг</small></div>
+        <div><b>{title}</b><small>{section === "current" && currentBy === "zone" ? "46 бүс · 2040 ерөнхий төлөвлөгөө" : `${app.visibleRows.length} хэсэг`}</small></div>
       </div>
       <div className="scoreMapKey">
         <ul aria-label={title}>
@@ -145,7 +184,7 @@ function Legend({ layers, bld, open, setOpen, ...control }: { layers: Record<str
         {hide}
       </div>
     </>}
-    {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div className={scoreKey ? "mapLegend scoreMapExtra" : "mapLegend"}>
+    {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div className={scoreKey ? "mapLegend scoreMapExtra" : compareSide ? "mapLegend " + periodStyle.compact : "mapLegend"}>
     {!scoreKey && hide}
     {title && !scoreKey && <b>{title}</b>}
     {items.length > 0 && <ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>}
@@ -165,20 +204,30 @@ const PANEL_KEY = "dahin:panel", THEME_KEY = "dahin:theme", NAV_KEY = "dahin:nav
 const clampPanel = (w: number) => Math.max(380, Math.min(720, Math.round(w)));
 
 function Inner() {
-  const { data, err, section, metric, go, prepView, clearFilters, selected, reset } = useApp();
+  const { data, err, section, metric, go, prepView, clearFilters, selected, reset, benefit } = useApp();
+  const active = section === "prep" && prepView === "benefit" ? "benefit" : section;
+  const comparing = useBenefitCompare() && active === "benefit";
+  const [legends, setLegends] = useState({ before: false, after: false });
+  useEffect(() => {
+    if (active !== "benefit") setBenefitCompare(false);
+  }, [active]);
   const [navMin, setNavMin] = useState(true);
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  const showServices = active === "benefit" && isService(benefit);
   // Хэсгийн анхдагч давхарга: Бэлтгэл — нэгж талбар, барилга, хил; Тохиромж — зөвхөн хил.
   // Эдгээр хэсгээс бусад руу гарахад өмнөх давхаргын төлөв буцна.
   const preLayers = useRef<Record<string, boolean> | null>(null);
   useEffect(() => {
-    const preset = ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"] } as Record<string, string[]>)[section];
+    const preset = ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];
     if (preset) {
       setLayers((prev) => { if (!preLayers.current) preLayers.current = prev; return Object.fromEntries(Object.keys(prev).map((k) => [k, preset.includes(k)])); });
     } else if (preLayers.current) {
       const saved = preLayers.current; preLayers.current = null; setLayers(saved);
     }
-  }, [section]);
+  }, [active]);
+  useEffect(() => {
+    if (active === "benefit") setLayers(prev => ({ ...prev, osm: showServices }));
+  }, [active, showServices]);
   const [buildingStyle, setBuildingStyle] = useState<BuildingStyle>("all");
   const styleVisible = buildingStyle === "ger" ? section === "overview" && layers.gers : layers.buildings;
   const activeStyle = styleVisible ? buildingStyle : "all";
@@ -194,7 +243,6 @@ function Inner() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [resizing, setResizing] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
-  const active = section === "prep" && prepView === "benefit" ? "benefit" : section;
   const cur = NAV.find((n) => n.k === active)!;
   const design = "A";   // бүх самбар нэг загвартай (хэрэглэгч 2026-12-23)
   const navigate = (key: NavKey) => {
@@ -240,7 +288,7 @@ function Inner() {
         <div className="workspaceBreadcrumb"><span>{groupOf(active)}</span><b>{section === "current" && ["cat:hazard", "flood", "slope"].includes(metric) ? "Одоогийн байдал · Гамшиг / ИБАХ" : cur.title}</b></div>
         <div className="headerTools">
           <div className="headerToolGroup" role="group" aria-label="Тохиргоо">
-            <button type="button" className="headerToolButton" data-tip="Норм, жин, нэгж өртгийг анхны утга руу" aria-label="Анхны утга руу буцаах" onClick={() => { reset(); setBuildingStyle("all"); }}><Ico name="reset" /></button>
+            <button type="button" className="headerToolButton" data-tip="Норм, жин, нэгж өртгийг анхны утга руу" aria-label="Анхны утга руу буцаах" onClick={() => { reset(); setRates(DEFAULT_RATES); setBuildingStyle("all"); }}><Ico name="reset" /></button>
             <button type="button" className="headerToolButton" data-tip={theme === "dark" ? "Гэрэл горим" : "Харанхуй горим"} aria-label={theme === "dark" ? "Гэрэл горим" : "Харанхуй горим"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")}><Ico name={theme === "dark" ? "sun" : "moon"} /></button>
           </div>
         </div>
@@ -264,10 +312,16 @@ function Inner() {
         </div>
       </nav>
 
-      <main className="map">
-        <MapCanvas layers={layers} setLayers={setLayers} buildingStyle={activeStyle}>
-          {(bld, mode) => <Legend layers={layers} bld={bld} open={legendOpen} setOpen={setLegend} mode={mode} style={activeStyle} setStyle={highlightStructure} />}
-        </MapCanvas>
+      <main className={comparing ? "map mapCompare" : "map"}>
+        {(comparing ? ["before", "after"] as const : ["before"] as const).map(side => (
+          <MapCanvas key={side} layers={layers} setLayers={setLayers} buildingStyle={activeStyle} compareSide={comparing ? side : undefined}>
+            {(bld, mode) => <Legend layers={layers} bld={bld} mode={mode} style={activeStyle} setStyle={highlightStructure}
+              compareSide={comparing ? side : undefined} open={comparing ? legends[side] : legendOpen}
+              setOpen={comparing ? open => setLegends(old => ({ ...old, [side]: open })) : setLegend} />}
+          </MapCanvas>
+        ))}
+        {comparing && <button type="button" className="compareClose" onClick={() => setBenefitCompare(false)}
+          aria-label="Харьцуулалтыг хаах" title="Харьцуулалтыг хаах">×</button>}
       </main>
 
       <aside className="panel" data-design={design} data-section={section} aria-label={cur.title}>

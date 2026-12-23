@@ -1,12 +1,13 @@
 "use client";
 import { useMemo, type CSSProperties } from "react";
-import { BLD_USE, SCORE_LEVELS } from "@/lib/config";
+import { BLD_GROUP, BLD_USE, SCORE_LEVELS, type StructureGroup } from "@/lib/config";
 import { mnt, nf } from "@/lib/format";
 import { assess, clearOf, STATES, type Asset } from "@/lib/screening";
 import { relocCost } from "@/lib/model";
 import { clearanceQty } from "@/lib/clearance";
 import { useApp } from "@/lib/store";
 import { Flag, Kpi, Section, tip } from "../ui";
+import styles from "./BuildingTypes.module.css";
 
 const buildingNames: Record<string, string> = {
   house: "Амины байшин", aux: "Туслах барилга", other: "Зориулалт тодорхойгүй барилга",
@@ -154,7 +155,7 @@ function ClearPie({ kind, counts, picked, pick }: { kind: keyof typeof chartType
 }
 
 export function Screening({ assets }: { assets: Asset[]; grid?: Float32Array }) {
-  const { data, screen, setScreen, setSelected, focus, prepView } = useApp();
+  const { screen, setScreen, setSelected } = useApp();
   const count = (k: Asset["k"]) => STATES.map((_, i) => assets.filter(a => a.k === k && clearOf(a) === i).length);
   const parcels = count("p"), buildings = count("b");
   const update = (p: Partial<typeof screen>) => { setSelected(null); setScreen({...screen, ...p}); };
@@ -167,16 +168,108 @@ export function Screening({ assets }: { assets: Asset[]; grid?: Float32Array }) 
       </div>
       {screen.status!==null && <button className="xlink" onClick={()=>update({status:null})}>Өнгөний шүүлт цэвэрлэх</button>}
     </Section>
+    <BuildingTypes assets={assets} status={screen.status} pick={pick} />
   </>;
 }
 
-export function Exposure({ grid, slope, depth, areas, assets, title, block, onPick }: {
-  title: string; block?: number; onPick?: () => void;
+const structureIcons: Record<StructureGroup, string> = {
+  house: "M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10",
+  apt: "M3 21h18M5 21V3h10v18m0-13h4v13M8 7h.5m3 0h.5M8 11h.5m3 0h.5M8 15h.5m3 0h.5M9 21v-2h2v2",
+  service: "M4 11v10h16V11M2 9l2-6h16l2 6a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0ZM8 21v-6h4v6",
+  industrial: "M3 21V11l6-4v5l6-4v4h2l1-9h2l1 18ZM6 16h1m4 0h1m4 0h1",
+  aux: "M3 21V8l9-5 9 5v13H3Zm4 0V11h10v10M7 14h10M7 17h10",
+  ger: "M2 12l7-5h6l7 5v7H2Zm0 0h20M9 19v-5h6v5M9 7V5h6v2M5 12l5-5m9 5-5-5",
+};
+const statusIcons = [
+  "M5 12l4 4L19 6", "M10 17a7 7 0 1 1 0-14 7 7 0 0 1 0 14Zm5-2 6 6", "M6 6l12 12M6 18 18 6",
+];
+const stateStyle = (i: number) => ({ "--state": STATES[i].c } as CSSProperties);
+function StateIcon({ i }: { i: number }) {
+  return <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+    strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={statusIcons[i]} /></svg>;
+}
+
+/** Нэг бүртгэлийг төрөл, зориулалт тус бүрд нэг удаа тоолно. */
+function BuildingTypes({ assets, status, pick }: { assets: Asset[]; status: number | null; pick: (i: number) => void }) {
+  const { groups, uses } = useMemo(() => {
+    const groupLabels = { ...BLD_GROUP, ger: "Гэр" };
+    const groups = (Object.keys(groupLabels) as StructureGroup[]).map(key => ({
+      key, label: groupLabels[key], counts: STATES.map(() => 0),
+    }));
+    const uses = [...Object.keys(BLD_USE), "ger"].map(key => ({
+      key, label: key === "ger" ? "Гэр" : BLD_USE[key].label, counts: STATES.map(() => 0),
+    }));
+    const byGroup = new Map(groups.map(r => [r.key, r.counts]));
+    const byUse = new Map(uses.map(r => [r.key, r.counts]));
+    for (const a of assets) {
+      if (a.k === "p") continue;
+      const key = a.k === "g" ? "ger" : BLD_USE[a.kind] ? a.kind : "other";
+      const i = clearOf(a);
+      byGroup.get(key === "ger" ? key : BLD_USE[key].group)![i]++;
+      byUse.get(key)![i]++;
+    }
+    return { groups, uses };
+  }, [assets]);
+  const visible = <T extends { counts: number[] },>(rows: T[]) => rows.map(row => {
+    const total = row.counts.reduce((sum, value) => sum + value, 0);
+    return { ...row, total, count: status === null ? total : row.counts[status] };
+  }).filter(row => row.count > 0);
+  const types = visible(groups);
+  const details = visible(uses).sort((a, b) => b.count - a.count);
+  const total = types.reduce((sum, row) => sum + row.count, 0);
+  const gers = types.find(row => row.key === "ger")?.count ?? 0;
+  const max = Math.max(1, ...types.map(row => row.count));
+  const empty = <p className={styles.empty}>Шүүлтэд тохирох барилга, гэр алга.</p>;
+  return <>
+    <Section title="Барилгын төрөл" right={<span className={styles.summary}>{nf(total - gers)} барилга · {nf(gers)} гэр</span>}>
+      <div className={styles.filters} role="group" aria-label="Чөлөөлөх боломжоор шүүх">
+        {STATES.map(({ l }, i) => <button key={l} type="button" aria-pressed={status === i}
+          style={stateStyle(i)} onClick={() => pick(i)}><StateIcon i={i} />{chartLabels[i]}</button>)}
+      </div>
+      {total === 0 ? empty : <ul className={styles.types}>
+        {types.map(({ key, label, count, counts }) => <li key={key} tabIndex={0}
+          {...tip(<><b>{label}</b><br />{chartLabels.map((name, i) => <span key={name}>{name} · {nf(counts[i])}<br /></span>)}</>)}>
+          <svg className={styles.icon} width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={structureIcons[key]} /></svg>
+          <span>{label}</span>
+          <b>{nf(count)}</b><small aria-label={`Нийт ${nf(total)} объектын ${nf(count / total * 100, 1)}%`}>{nf(count / total * 100, 1)}%</small>
+          <div className={styles.track} aria-hidden="true">
+            {counts.map((n, i) => n > 0 && (status === null || status === i) &&
+              <i key={i} style={{ width: n / max * 100 + "%", backgroundColor: STATES[i].c }} />)}
+          </div>
+        </li>)}
+      </ul>}
+    </Section>
+    <Section title="Барилгын зориулалт" right={status === null ?
+      <span className={styles.summary}>{nf(details.length)} ангилал</span> :
+      <button className={styles.clear} type="button" style={stateStyle(status)} onClick={() => pick(status)}
+        aria-label="Өнгөний шүүлт цэвэрлэх">{chartLabels[status]} ×</button>}>
+      {!details.length ? empty : <table className={styles.table}>
+        <thead><tr>
+          <th scope="col">Зориулалт</th>
+          {status === null ? STATES.map(({ l }, i) => <th scope="col" key={l}>
+            <button type="button" style={stateStyle(i)} aria-label={l} title={l} onClick={() => pick(i)}><StateIcon i={i} /></button>
+          </th>) : <><th scope="col">Нийт</th><th scope="col">Хувь</th></>}
+          <th scope="col">{status === null ? "Нийт" : chartLabels[status]}</th>
+        </tr></thead>
+        <tbody>{details.map(({ key, label, counts, count, total: rowTotal }) => <tr key={key}>
+          <th scope="row">{label}</th>
+          {status === null ? counts.map((n, i) => <td key={i} style={stateStyle(i)}>
+            {n ? <span>{nf(n)}</span> : "–"}
+          </td>) : <><td>{nf(rowTotal)}</td><td style={stateStyle(status)}><span>{nf(count / rowTotal * 100)}%</span></td></>}
+          <td><b>{nf(count)}</b></td>
+        </tr>)}</tbody>
+      </table>}
+    </Section>
+  </>;
+}
+
+export function Exposure({ grid, slope, depth, areas, assets, title, block }: {
+  title: string; block?: number;
   grid: Float32Array; slope?: Float32Array; depth?: Float32Array; areas: number[]; assets: Asset[];
 }) {
-  const { suitFilter, setSuitFilter, focus, setSelected } = useApp();
+  const { suitFilter, setSuitFilter, setSelected } = useApp();
   const result = useMemo(() => assess(assets,grid,slope,depth), [assets,grid,slope,depth]);
-  const picked = focus && result.items.get(focus.k + focus.id);
   const band = (start: number, end: number) => {
     const levels = result.levels.slice(start,end);
     return {area:areas.slice(start,end).reduce((s,x)=>s+x,0),
@@ -189,6 +282,16 @@ export function Exposure({ grid, slope, depth, areas, assets, title, block, onPi
       <Kpi label="Нөхцөлтэй" unit="га" value={nf(mid.area,2)} sub={`45–64 · ${nf(mid.homes)} сууц`} tone="warn" />
       <Kpi label="Тохиромжгүй" unit="га" value={nf(bottom.area,2)} sub={`<45 · ${nf(bottom.homes)} сууц`} tone="bad" />
     </div>
+    <ExposureTable result={result} areas={areas} block={block} />
+  </Section>;
+}
+
+export function ExposureTable({ result, areas, block, onPick }: {
+  result: ReturnType<typeof assess>; areas: number[]; block?: number; onPick?: () => void;
+}) {
+  const { suitFilter, setSuitFilter, focus, setSelected } = useApp();
+  const picked = focus && result.items.get(focus.k + focus.id);
+  return <>
     <table className="tbl"><thead><tr><th>Түвшин</th><th className="r">га</th><th className="r">Гэр</th><th className="r">Байшин</th><th className="r">Бүх барилга</th></tr></thead>
       <tbody>{result.levels.map((r,i)=><tr key={i}><td><i className="sw" style={{background:SCORE_LEVELS[i].color}} />{SCORE_LEVELS[i].label}</td>
         {(["land","g","house","b"] as const).map((kind,j)=>{
@@ -206,5 +309,5 @@ export function Exposure({ grid, slope, depth, areas, assets, title, block, onPi
       </div>}
     {picked && focus && <ul className="notes"><li>{focus.k==="g"?"Гэр":"Барилга"} №{focus.id} · {nf(picked.score,1)} оноо · Усны дээд гүн {nf(picked.depth,2)} м · Хязгаарласан {nf(picked.excluded,1)}%</li></ul>}
     <div className="suitSrc">≥65 оноо · Хязгаарлалттай давхцсан {nf(result.conflict)} барилга</div>
-  </Section>;
+  </>;
 }

@@ -47,6 +47,21 @@ export function setRates(change: Partial<Rates>) {
 }
 export const useRates = () => useSyncExternalStore(subscribe, () => rates, () => DEFAULT_RATES);
 
+export const BENEFIT_PERIODS = { before: "Одоо", after: "Дараа", change: "Зөрүү" };
+export type BenefitPeriod = keyof typeof BENEFIT_PERIODS;
+let period: BenefitPeriod = "change";
+let compare = false;
+export const useBenefitPeriod = () => useSyncExternalStore(subscribe, () => period, (): BenefitPeriod => "change");
+export const useBenefitCompare = () => useSyncExternalStore(subscribe, () => compare, () => false);
+export function setBenefitPeriod(next: BenefitPeriod) {
+  period = next;
+  watchers.forEach(fn => fn());
+}
+export function setBenefitCompare(next: boolean) {
+  compare = next;
+  watchers.forEach(fn => fn());
+}
+
 type Access = { people: number; reached: number; metrePeople: number; estimated: number };
 type SameHome = { hh: number; gained: number; lost: number; estimated: number; gainedEst: number; lostEst: number };
 export type Timepoint = { pop: number; access: Record<Service, Access>; green: number | null };
@@ -80,6 +95,11 @@ export function coverage(t: Timepoint, key: Service) {
 export function meanDistance(t: Timepoint, key: Service) {
   const a = t.access[key];
   return a.people > 0 ? a.metrePeople / a.people : null;
+}
+// Бүх хувилбарт ижил хурд хэрэглэнэ. Зайд замын тойролт аль хэдийн орсон.
+export function walkMinutes(t: Timepoint, key: Service) {
+  const metres = meanDistance(t, key);
+  return metres == null ? null : metres / P.scenario.local15.walkMPerMin;
 }
 export function greenPerPerson(t: Timepoint) {
   return t.green == null || t.pop === 0 ? null : t.green / t.pop;
@@ -270,17 +290,90 @@ export function benefitBreaks(b: Benefit, id: BenefitId) {
 }
 export const benefitClass = (v: number, breaks: number[]) => { let i = 0; while (i < breaks.length && v >= breaks[i]) i++; return i; };
 
-export function benefitLegend(b: Benefit, id: BenefitId): { c: string; l: string }[] {
-  const ramp = BENEFITS.find(x => x.id === id)!.ramp;
-  const br = benefitBreaks(b, id);
-  if (id === "latrine" && b.total.latrine == null) return [{ c: "#85929f", l: "Өрхийн эзлэх хувийг оруулна уу" }];
-  if (reductionOnly(id)) return ramp.map((c, i) => ({
-    c, l: (i === 0 ? "< " + br[0] : i === 4 ? "≥ " + br[3] : br[i - 1] + " – <" + br[i]) + " өрх",
+function levelLegend(ramp: string[], breaks: number[], unit: string) {
+  return ramp.map((c, i) => ({
+    c, l: (i === 0 ? "< " + nf(breaks[0]) : i === 4 ? "≥ " + nf(breaks[3]) : nf(breaks[i - 1]) + " – <" + nf(breaks[i])) + unit,
   }));
+}
+
+export function benefitLegend(b: Benefit, id: BenefitId, br = benefitBreaks(b, id)): { c: string; l: string }[] {
+  const ramp = BENEFITS.find(x => x.id === id)!.ramp;
+  if (id === "latrine" && b.total.latrine == null) return [{ c: "#85929f", l: "Өрхийн эзлэх хувийг оруулна уу" }];
+  if (reductionOnly(id)) return levelLegend(ramp, br, " өрх");
   const unit = id === "green" ? " м²" : id === "homes" ? " өрх" : " пункт";
   const cut = nf(br[3]);
   const labels = ["< −" + cut + unit, "−" + cut + " … 0" + unit, "Өөрчлөлтгүй", "0 … +" + cut + unit, "≥ +" + cut + unit];
   return ramp.map((c, i) => ({ c, l: labels[i] }));
+}
+
+export function benefitScope(b: Benefit, rows: Row[], visibleRows: Row[], selected: number | null) {
+  const active = visibleRows.find(r => r.blk === selected);
+  const filtered = visibleRows !== rows;
+  const scope = filtered ? "Шүүсэн " + nf(visibleRows.length) + " хэсэг" : "Нийт төсөл";
+  const summary = active ? b.units.get(active.blk)! : filtered ? sumImpacts(visibleRows.map(r => b.units.get(r.blk)!)) : b.total;
+  return { active, filtered, scope, summary };
+}
+
+export function mapPair(u: Impact, id: Exclude<BenefitId, "traffic">, r: Rates): [number | null, number | null] {
+  if (isService(id)) return [coverage(u.before, id), coverage(u.after, id)];
+  if (id === "green") return [u.before.green, u.after.green];
+  if (id === "homes") return [u.before.pop / P.pop.hhSize, u.after.pop / P.pop.hhSize];
+  const load = environmentalLoad(u.lowHh, 0, r, u.removedHh);
+  return id === "stove" ? [load.before.stoves, load.after.stoves] : [load.before.pitHomes, load.after.pitHomes];
+}
+
+// Хоёр зурагт ижил утга ижил өнгөтэй байна. Тэгээс их утгуудаа хамтад нь тав хуваана.
+function levelBreaks(values: number[]) {
+  values.sort((a, b) => a - b);
+  let prev = 0;
+  return [1, 2, 3, 4].map(i => {
+    const cut = Math.round(values[Math.floor(values.length * i / 5)] ?? 0);
+    prev = Math.max(prev + 1, cut);
+    return prev;
+  });
+}
+
+export function benefitMap(b: Benefit, id: BenefitId, when: BenefitPeriod, r: Rates) {
+  if (id === "traffic") return null;
+  const def = BENEFITS.find(x => x.id === id)!;
+  const change = when === "change";
+  const values = new Map<number, number>();
+  const samples: number[] = [];
+  for (const u of b.units.values()) {
+    if (change) {
+      const v = benefitValue(u, id);
+      if (v != null) values.set(u.blk, v);
+    } else {
+      const pair = mapPair(u, id, r);
+      for (const v of pair) if (v != null && v > 0) samples.push(v);
+      const v = pair[when === "before" ? 0 : 1];
+      if (v != null) values.set(u.blk, isService(id) ? Math.round(v * 10) / 10 : Math.round(v));
+    }
+  }
+  const breaks = change ? benefitBreaks(b, id) : isService(id) ? [20, 40, 60, 80] : levelBreaks(samples);
+  const ramp = change || reductionOnly(id) ? def.ramp : id === "homes"
+    ? ["#e2edf9", "#a8cbeb", "#6da7d7", "#3e7bb4", "#224e86"]
+    : ["#e0f1eb", "#a1dac9", "#64bcb0", "#30968e", "#13695f"];
+  const unit = isService(id) ? "%" : id === "green" ? " м²" : " өрх";
+  const name = isService(id) ? def.title : id === "homes" ? "Өрхийн тоо" : id === "green" ? "Ногоон талбай"
+    : id === "stove" ? "Зуухтай өрх" : "Нүхэн жорлон ашигладаг өрх";
+  const title = change ? def.title : name + " · " + BENEFIT_PERIODS[when];
+  const legend = change || (id === "latrine" && r.pitShare == null) ? benefitLegend(b, id, breaks) : levelLegend(ramp, breaks, unit);
+  const labels: Record<number, string> = {};
+  const colors = new Map<number, string>();
+  for (const [blk, v] of values) {
+    colors.set(blk, ramp[benefitClass(v, breaks)]);
+    if (change) labels[blk] = benefitText(v, id);
+    else if (v > 0 || isService(id)) labels[blk] = isService(id) ? nf(v, 1) + "%" : nf(v) + (id === "green" ? " м²" : "");
+  }
+  return { title, legend, colors, labels, ramp, period: when };
+}
+
+export function useBenefitMap(b: Benefit | null, id: BenefitId, side?: "before" | "after") {
+  const singlePeriod = useBenefitPeriod();
+  const when = side ?? singlePeriod;
+  const r = useRates();
+  return useMemo(() => b && benefitMap(b, id, when, r), [b, id, when, r]);
 }
 
 // Самбар, тайлбар болон зураг ижил түлхүүртэй файлыг нэг удаа уншина.
