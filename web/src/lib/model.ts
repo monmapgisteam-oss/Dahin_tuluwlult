@@ -3,6 +3,7 @@ import { P } from "./config";
 import { ITEM, type CostParams, type Group } from "./cost";
 import retainedByBlock from "@/config/planRetained.json";
 import gradingByLot from "@/config/planGrading.json";
+import siteHa from "@/config/cleared.json";
 
 export type Unit = {
   blk: number; name: string; utype: string; area_ha: number; n_bld: number; n_ger: number; fp: number; gfa: number; hh: number; pop: number;
@@ -14,9 +15,9 @@ export type Unit = {
   /** Талбай сонголт: DSM тохиромжийн дундаж оноо (0–100), «тохиромжтой» нүдний хувь ба талбай (га) — 04_indicators.py */
   site: number | null; site_ok: number | null; site_ha: number | null; site_rank: number | null; phase: number;
 };
-export type SFeat = { scen: string; zone: string; kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; phase: number; slope: number; area: number;
+export type SFeat = { scen: string; site?: string; zone: string; kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; phase: number; slope: number; area: number;
   /** төв цэг [уртраг, өргөрөг] — store ачаалахдаа геометрээс бодно */ c?: [number, number] };
-export type SStreet = { scen: string; zone: string; cls: string; phase: number; len: number };
+export type SStreet = { scen: string; site?: string; zone: string; cls: string; phase: number; len: number };
 export type Line = { k: string; qty: number; usd: number };
 
 export type Reloc = { ha: number; units: number; parcels: number; hh: number; pop: number; gers: number; houses: number; untitled: number; valid: number; cancel: number; landOwn: number; landPoss: number; houseM2: number; auxM2: number; land2F: number; houses2: number };
@@ -48,7 +49,8 @@ export function exchangeHousingMnt(netM2: number, c: CostParams) {
   return netM2 / P.pop.aptNetRatio * c.usd.gfaRes * c.rate;
 }
 
-export type ScenOpt = { id: import("./plans").PlanId; floorDelta: number; useVacant: boolean; maxPhase: number };
+/** site: Талбай сонгох — A = сул + чөлөөлж болох, B = + нягтлах (05_scenarios.py) */
+export type ScenOpt = { id: import("./plans").PlanId; floorDelta: number; useVacant: boolean; maxPhase: number; site: "A" | "B" };
 const retained: Record<number, { hh: number; fp: number; gfa: number }> = retainedByBlock;
 const grading: Record<number, { cut: number; fill: number; level: number } | null> = gradingByLot;
 export type ScenQty = {
@@ -59,7 +61,8 @@ export type ScenQty = {
   far: number; bcr: number; density: number; greenPp: number; kinderNeed: number; schoolNeed: number; maxFloors: number;
 };
 export const floorsOf = (f: SFeat, delta: number) => (f.role === "res" ? Math.max(2, f.floors + delta) : f.floors);
-export const inScope = (f: { zone: string; phase: number }, o: ScenOpt) => (f.zone === "ger" ? f.phase <= o.maxPhase : o.useVacant);
+export const inScope = (f: { zone: string; phase: number; site?: string }, o: ScenOpt) =>
+  f.site ? f.site === o.site : (f.zone === "ger" ? f.phase <= o.maxPhase : o.useVacant);
 
 export function scenQty(feats: SFeat[], streets: SStreet[], units: Unit[], o: ScenOpt, c: CostParams): ScenQty {
   const sv = P.service, q: ScenQty = {
@@ -67,7 +70,9 @@ export function scenQty(feats: SFeat[], streets: SStreet[], units: Unit[], o: Sc
     zoneHa: 0, keepHh: 0, keepPop: 0, keepFp: 0, keepGfa: 0, bld: 0, fp: 0, gfa: 0, gfaRes: 0, gfaCom: 0, gfaPub: 0, hh: 0, pop: 0, green: {}, greenM2: 0, street: {}, streetKm: 0,
     kinderN: 0, schoolN: 0, kinderSeats: 0, schoolSeats: 0, stalls: 0, stallsUnder: 0, earthM3: 0, lotM2: 0, far: 0, bcr: 0, density: 0, greenPp: 0, kinderNeed: 0, schoolNeed: 0, maxFloors: 0,
   };
-  for (const u of units) {
+  // Төлөвлөх талбай = сонгосон чөлөөлөх полигон; үлдэх барилга түүний гадна (нүх) тул тооцоонд орохгүй.
+  if (feats.some(f => f.site)) q.zoneHa = siteHa[o.site];
+  else for (const u of units) {
     const reserve = o.useVacant && u.utype === "vacant";
     if (!reserve && !(u.redev && u.phase <= o.maxPhase)) continue;
     q.zoneHa += u.area_ha;

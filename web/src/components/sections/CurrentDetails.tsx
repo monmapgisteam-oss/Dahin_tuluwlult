@@ -8,6 +8,7 @@ import { nf, pct } from "@/lib/format";
 import { type Row, useApp } from "@/lib/store";
 import { setTraffic, useTraffic } from "@/lib/trafficStore";
 import { Flag, Kpi, Section, tip } from "../ui";
+import styles from "./CurrentReport.module.css";
 
 // Хэсгийн бүх 6 төрөл (units.utype) — нийлбэр нь бүх төсөл
 const presets = [
@@ -118,61 +119,72 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
   const targets = selected == null && visibleRows.length > 1 ? access.filter(a => a.gaps.length > 0) : [];
   return <Section title="Явган хүртээмж" right={<span className="muted">{hh(pop)} өрх</span>}>
     {!pop ? <span className="muted">Сонгосон хүрээнд сууцны бүртгэл алга.</span> : <>
-      <table className="tbl pick">
-        <thead><tr><th>Үйлчилгээ</th><th className="r">Дундаж зай</th><th className="r">Хамралт</th><th className="r">Хол, өрх</th></tr></thead>
+      <table className={`tbl pick ${styles.access}`}>
+        <thead><tr><th>Үйлчилгээ</th><th className="r">Дундаж</th><th className="r">Хамралт</th><th className="r" title="Хамрах зайнаас хол байгаа өрх">Хол байгаа өрх</th></tr></thead>
         <tbody>{access.map(a => {
           const toggle = () => setMetric(metric === a.id ? (a.id === "bus" ? "cat:logistic" : "cat:social") : a.id);
           return <tr key={a.id} className={metric === a.id ? "on" : ""} onClick={toggle} tabIndex={0}
             onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
             {...tip(<><b>{label(a.id)} · {a.radius} м</b><br />Хүрэх зайд {hh(a.near)} өрх · {nf(a.near)} хүн<br />Үүнээс хол {hh(a.outside)} өрх · {nf(a.outside)} хүн<br />Зайг ойролцоолсон {hh(a.estimated)} өрх<br />Зай тодорхойгүй {hh(a.missing)} өрх</>)}>
-            <td>{label(a.id)} <span className="muted">{a.radius} м</span></td>
+            <td>{label(a.id)} <small>{a.radius} м</small></td>
             <td className="r num">{distance(a.mean)}</td>
-            <td className="r num">{pct(a.coverage, 1)}</td>
+            <td className="r num"><b>{pct(a.coverage, 1)}</b>
+              {a.coverage != null && <div className={styles.coverage}><span style={{ width: `${a.coverage}%` }} /></div>}</td>
             <td className="r num">{a.known ? hh(a.outside) : "—"}</td>
           </tr>;
         })}</tbody>
       </table>
-      {social && social.known > 0 && <div className="notes">
-        <span>Гурван үйлчилгээнд ойр · <b>{hh(social.all)} өрх</b> · Бүгдээс хол · <b>{hh(social.none)} өрх</b></span>
+      {social && social.known > 0 && <div className={styles.social}>
+        <span>Цэцэрлэг, сургууль, {pubOnly ? "өрхийн ЭМТ" : "эмнэлэг"}</span>
+        <div>Гурвууланд ойр <b>{hh(social.all)} өрх</b></div>
+        <div>Гурвуулангаас хол <b>{hh(social.none)} өрх</b></div>
       </div>}
-      <div className="radii">Явган зай {access.map(a => (
-        <label key={a.id}>{IND[a.id].short}<select value={a.radius} onChange={e => setRadius(a.id, +e.target.value)}>
-          {P.radii.map(r => <option key={r} value={r}>{r} м</option>)}
-        </select></label>))}</div>
-      {social && <label className="row chk" style={{ marginTop: 8 }}><span className="kpiLabel">Зөвхөн төрийн сургууль, өрхийн ЭМТ</span>
-        <input type="checkbox" checked={pubOnly} onChange={e => setPubOnly(e.target.checked)} /></label>}
-      {targets.length > 0 && <details><summary>Хамралтаас гадуур хамгийн олон өрхтэй хэсэг</summary>
-        <table className="tbl">
-          <thead><tr><th>Үйлчилгээ</th><th className="r">Хэсэг</th><th className="r">Хол, өрх</th></tr></thead>
-          <tbody>{targets.map(a => {
-            const gap = a.gaps[0], name = rows.find(r => r.blk === gap.blk)?.name;
-            return <tr key={a.id}><td>{label(a.id)}</td><td className="r"><button type="button" className="link"
-              onClick={() => { if (!filters.levels.length) setMetric(a.id); setSelected(gap.blk); }}
-              aria-label={label(a.id) + " · " + name + " хэсгийг сонгох"}>{name} →</button></td>
-              <td className="r num">{hh(gap.outside)}</td></tr>;
-          })}</tbody>
-        </table>
-      </details>}
-      <details><summary>Явган зай · 50% ба 90%</summary>
-        <table className="tbl">
-          <thead><tr><th>Үйлчилгээ</th><th className="r">50%</th><th className="r">90%</th><th className="r">Тоймлосон, өрх</th></tr></thead>
-          <tbody>{access.map(a => <tr key={a.id}><td>{label(a.id)}</td>
-            <td className="r num">{distance(a.median)}</td><td className="r num">{distance(a.p90)}</td>
-            <td className="r num">{hh(a.estimated)}</td></tr>)}</tbody>
-        </table>
-      </details>
-      {access.some(a => a.id === "school") && <details>
-        <summary>Суудал, орны тооцоот хэрэгцээ</summary>
-        <table className="tbl">
-          <thead><tr><th>Үйлчилгээ</th><th className="r">1,000 хүнд</th><th className="r">Нийт хэрэгцээ</th></tr></thead>
-          <tbody>{[
-            { name: "Сургууль", unit: "суудал", n: P.service.schoolPer1000 },
-            { name: "Цэцэрлэг", unit: "суудал", n: P.service.kinderPer1000 },
-            { name: "Эмнэлэг", unit: "ор", n: P.service.bedsPer1000 },
-          ].map(r => <tr key={r.name}><td>{r.name}</td><td className="r num">{nf(r.n)}</td>
-            <td className="r num">{nf(Math.ceil(pop * r.n / 1000))} {r.unit}</td></tr>)}</tbody>
-        </table>
-      </details>}
+      <div className={styles.folds}>
+        <details><summary>Явган зайны тохиргоо</summary>
+          <div className={styles.settings}>
+            {access.map(a => <label key={a.id}>{IND[a.id].short}
+              <select value={a.radius} onChange={e => setRadius(a.id, +e.target.value)}>
+                {P.radii.map(r => <option key={r} value={r}>{r} м</option>)}
+              </select>
+            </label>)}
+            {social && <label className="chk">Зөвхөн төрийн сургууль, өрхийн ЭМТ
+              <input type="checkbox" checked={pubOnly} onChange={e => setPubOnly(e.target.checked)} />
+            </label>}
+          </div>
+        </details>
+        {targets.length > 0 && <details><summary>Хамрагдаагүй өрх хамгийн олонтой хэсэг</summary>
+          <table className="tbl">
+            <thead><tr><th>Үйлчилгээ</th><th className="r">Хэсэг</th><th className="r" title="Хамрах зайнаас хол байгаа өрх">Хол байгаа өрх</th></tr></thead>
+            <tbody>{targets.map(a => {
+              const gap = a.gaps[0], name = rows.find(r => r.blk === gap.blk)?.name;
+              return <tr key={a.id}><td>{label(a.id)}</td><td className="r"><button type="button" className="link"
+                onClick={() => { if (!filters.levels.length) setMetric(a.id); setSelected(gap.blk); }}
+                aria-label={label(a.id) + " · " + name + " хэсгийг сонгох"}>{name} →</button></td>
+                <td className="r num">{hh(gap.outside)}</td></tr>;
+            })}</tbody>
+          </table>
+        </details>}
+        <details><summary>Явган зай · 50% ба 90%</summary>
+          <table className="tbl">
+            <thead><tr><th>Үйлчилгээ</th><th className="r">50%</th><th className="r">90%</th><th className="r">Тоймлосон, өрх</th></tr></thead>
+            <tbody>{access.map(a => <tr key={a.id}><td>{label(a.id)}</td>
+              <td className="r num">{distance(a.median)}</td><td className="r num">{distance(a.p90)}</td>
+              <td className="r num">{hh(a.estimated)}</td></tr>)}</tbody>
+          </table>
+        </details>
+        {access.some(a => a.id === "school") && <details>
+          <summary>Суудал, орны тооцоот хэрэгцээ</summary>
+          <table className="tbl">
+            <thead><tr><th>Үйлчилгээ</th><th className="r">1,000 хүнд</th><th className="r">Нийт хэрэгцээ</th></tr></thead>
+            <tbody>{[
+              { name: "Сургууль", unit: "суудал", n: P.service.schoolPer1000 },
+              { name: "Цэцэрлэг", unit: "суудал", n: P.service.kinderPer1000 },
+              { name: "Эмнэлэг", unit: "ор", n: P.service.bedsPer1000 },
+            ].map(r => <tr key={r.name}><td>{r.name}</td><td className="r num">{nf(r.n)}</td>
+              <td className="r num">{nf(Math.ceil(pop * r.n / 1000))} {r.unit}</td></tr>)}</tbody>
+          </table>
+        </details>}
+      </div>
     </>}
   </Section>;
 }

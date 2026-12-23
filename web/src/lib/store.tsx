@@ -23,11 +23,16 @@ export type MapFilters = Record<"types" | "homes" | "levels", string[]>;
 const EMPTY_FILTERS: MapFilters = { types: [], homes: [], levels: [] };
 type ParcelCounts = Map<number, { count: number; valid: number }>;
 
+export type ScenView = "plan" | "floors" | "streets" | "green";
 type Ctx = {
   screen: Screen; setScreen: (s: Screen) => void;
   focus: Focus; setFocus: (a: Focus) => void;
   suitFilter: SuitFilter; setSuitFilter: (a: SuitFilter) => void;
   cleared: "A" | "B" | null; setCleared: (k: "A" | "B" | null) => void;
+  /** Хувилбарын газрын зургийн харагдац (Бөөрөлжүүтийн «Харагдац»-тай ижил) */
+  scenView: ScenView; setScenView: (v: ScenView) => void;
+  scenExisting: boolean; setScenExisting: (v: boolean) => void;
+  scenMask: boolean; setScenMask: (v: boolean) => void;
   data: Data | null; err: string | null;
   section: Section; setSection: (s: Section) => void;
   metric: string; setMetric: (m: string) => void;          // 'score' | 'cat:<key>' | үзүүлэлтийн id
@@ -77,6 +82,9 @@ export function Provider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Screen>(INIT_SCREEN);
   const [focus, setFocus] = useState<Focus>(null);
   const [suitFilter, setSuitFilter] = useState<SuitFilter>(null);
+  const [scenView, setScenView] = useState<ScenView>("plan");
+  const [scenExisting, setScenExisting] = useState(true);
+  const [scenMask, setScenMask] = useState(false);
   const [cleared, setCleared] = useState<"A" | "B" | null>("A");   // Талбай сонгох: чөлөөлсөн газрын хувилбар
   const [err, setErr] = useState<string | null>(null);
   const [section, changeSection] = useState<Section>("overview");
@@ -88,7 +96,7 @@ export function Provider({ children }: { children: ReactNode }) {
   const [inds, setInds] = useState<Indicator[]>(INDICATORS);
   const [dn, setDn] = useState<DN>(P.densityNorm);
   const [cost, setCost] = useState<CostParams>(DEFAULT_COST);
-  const [scen, setScen] = useState<ScenOpt>({ id: "soft", floorDelta: 0, useVacant: false, maxPhase: 3 });
+  const [scen, setScen] = useState<ScenOpt>({ id: "soft", floorDelta: 0, useVacant: false, maxPhase: 3, site: "A" });
   const [prepView, setPrepView] = useState<PrepView>("reloc");
   const [benefit, setBenefit] = useState<BenefitId>("homes");
   const [pubOnly, setPubOnly] = useState(false);
@@ -117,6 +125,8 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => load.abort();
   }, []);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ inds, dn, cost })); } catch {} }, [inds, dn, cost]);
+  // Талбай сонгох ↔ Хувилбар: нэг л чөлөөлөх талбай
+  useEffect(() => { if (cleared) setScen(s => s.site === cleared ? s : { ...s, site: cleared }); }, [cleared]);
 
   const { rows, overall } = useMemo(() => {
     if (!data) return { rows: [] as Row[], overall: { score: null, cats: { urban: null, logistic: null, social: null, hazard: null }, raw: {} } };
@@ -200,7 +210,7 @@ export function Provider({ children }: { children: ReactNode }) {
   };
   const go = (s: Section, v?: PrepView, b?: BenefitId) => { if (v) setPrepView(v); if (b) setBenefit(b); setSection(s); };
   const reset = () => { clearFilters(); setInds(INDICATORS); setDn(P.densityNorm); setCost(DEFAULT_COST); };
-  return <C.Provider value={{ screen, setScreen, focus, setFocus, suitFilter, setSuitFilter, cleared, setCleared, data, err, section, setSection, metric, setMetric, selected, setSelected, selectOnMap, focusRequest,
+  return <C.Provider value={{ screen, setScreen, focus, setFocus, suitFilter, setSuitFilter, cleared, setCleared, scenView, setScenView, scenExisting, setScenExisting, scenMask, setScenMask, data, err, section, setSection, metric, setMetric, selected, setSelected, selectOnMap, focusRequest,
     filters, toggleFilter, clearFilters, visibleRows, vacantMap, households, parcelCounts, setParcelCounts,
     inds, setInds, dn, setDn, cost, setCost, scen, setScen, prepView, setPrepView, benefit, setBenefit, go, pubOnly, setPubOnly, rows, overall, reset }}>{children}</C.Provider>;
 }

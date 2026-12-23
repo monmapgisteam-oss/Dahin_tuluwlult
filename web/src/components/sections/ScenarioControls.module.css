@@ -1,0 +1,368 @@
+.control {
+  min-width: 0;
+  color: var(--ink);
+  margin: 0 0 16px;
+}
+
+.control button {
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.control button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.control button:disabled {
+  cursor: default;
+}
+
+.eyebrow {
+  display: block;
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .075em;
+  line-height: 1.4;
+}
+
+.control .title {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  text-transform: none;
+  overflow-wrap: anywhere;
+  margin: 4px 0 12px;
+}
+
+.boundaryChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+
+.boundaryChoices button {
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 5px 8px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.boundaryChoices button[aria-pressed='true'] {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .18);
+}
+
+.boundaryChoices button:not(:disabled):not([aria-pressed='true']):hover {
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+  color: var(--ink);
+}
+
+.boundaryChoices button:disabled {
+  opacity: .48;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--bad);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.zones { container: scen-plans / inline-size; }
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.control .sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .025em;
+  line-height: 1.5;
+  text-transform: none;
+}
+
+.count {
+  color: var(--ink-3);
+  font-size: 10px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+
+.control .allButton, .control .focusButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.allButton[aria-pressed='true'] {
+  border-color: var(--button-accent-color);
+  background: var(--button-accent-fill);
+  color: var(--button-accent-text);
+}
+
+.allButton:not(:disabled):hover, .focusButton:hover {
+  border-color: var(--accent);
+  color: var(--button-accent-text);
+}
+
+.allButton:disabled { opacity: .5; }
+
+.zoneGrid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.control .zoneButton {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 39px;
+  padding: 5px 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.zoneButton:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+
+.zoneButton[aria-pressed='true'] {
+  border-color: var(--button-accent-color);
+  background: var(--button-accent-fill);
+  color: var(--button-accent-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .18);
+}
+
+.zoneButton[aria-pressed='true']:not(:disabled):hover {
+  border-color: var(--button-accent-color);
+  background: var(--button-accent-hover);
+}
+
+.zoneButton[data-saved='false'] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-3);
+  opacity: .58;
+}
+
+.zoneButton[data-saved='true']:disabled { opacity: .5; }
+
+.zoneMarker, .savedDot, .missingDot {
+  display: inline-block;
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--good);
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.zoneButton[aria-pressed='true'] .zoneMarker {
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.zoneButton[data-saved='false'] .zoneMarker, .missingDot {
+  border-color: var(--ink-3);
+  background: transparent;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  color: var(--ink-3);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.legend > span { display: inline-flex; align-items: center; gap: 5px; }
+
+.summary {
+  padding: 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.summaryHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.summaryName { min-width: 0; }
+
+.control .summaryTitle {
+  margin: 3px 0 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.4;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.focusButton { margin-top: 1px; }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.metric { min-width: 0; }
+.metric dt { color: var(--ink-2); font-size: 11.5px; font-weight: 500; line-height: 1.4; }
+.metricIcon { flex: none; color: var(--accent); }
+.metric dd { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; line-height: 1.2; }
+.metricValue { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 4px; min-width: 0; }
+.metric strong { font-size: 16px; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metricValue > span { color: var(--ink-3); font-size: 10px; white-space: nowrap; }
+
+.layers { container: scen-layers / inline-size; }
+.layers .sectionTitle { margin-bottom: 9px; }
+
+.viewGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.viewGrid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 55px;
+  padding: 8px 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-3);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
+.viewGrid button[aria-pressed='true'] {
+  border-color: var(--button-accent-color);
+  background: var(--button-accent-fill);
+  color: var(--button-accent-text);
+  font-weight: 600;
+}
+
+.viewGrid button:hover { border-color: var(--accent); color: var(--button-accent-text); }
+.allButton[aria-pressed='true']:hover:not(:disabled), .viewGrid button[aria-pressed='true']:hover:not(:disabled) { background: var(--button-accent-hover); }
+.allButton[aria-pressed='true']:active:not(:disabled), .zoneButton[aria-pressed='true']:active:not(:disabled), .viewGrid button[aria-pressed='true']:active:not(:disabled) { background: var(--button-accent-active); }
+
+.switches { margin-top: 9px; }
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 35px;
+  padding: 6px 0;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.switchRow + .switchRow { border-top: 1px solid var(--line); }
+.switchRow[data-disabled='true'] { opacity: .5; cursor: default; }
+.switchControl { position: relative; display: inline-flex; flex: none; }
+.switchControl input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.switchTrack { display: block; width: 30px; height: 18px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface-2); transition: background-color 140ms ease, border-color 140ms ease; pointer-events: none; }
+.switchTrack::after { content: ''; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: var(--ink-3); transition: transform 140ms ease, background-color 140ms ease; }
+.switchControl input:checked + .switchTrack { border-color: var(--accent); background: var(--accent); }
+.switchControl input:checked + .switchTrack::after { background: #fff; transform: translateX(12px); }
+.switchControl input:focus-visible + .switchTrack { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+@container scen-plans (max-width: 300px) {
+  .zoneGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .control .zoneButton { flex-direction: row; gap: 7px; min-height: 33px; }
+}
+
+@container scen-layers (max-width: 280px) {
+  .viewGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .viewGrid button { flex-direction: row; min-height: 37px; gap: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control button, .switchTrack, .switchTrack::after { transition: none; }
+}
+
+/* Дахин төлөвлөлт: 5 загварын тор, давхрын тохируулга */
+.planGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.planGrid button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-width: 0; min-height: 62px; padding: 8px 3px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink-3); font-size: 10px; line-height: 1.25; text-align: center;
+}
+.planGrid button[aria-pressed='true'] { border-color: var(--button-accent-color); background: var(--button-accent-fill); color: var(--button-accent-text); font-weight: 600; }
+.planGrid button:hover { border-color: var(--accent); color: var(--button-accent-text); }
+.floorRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 11px; }
+.floorRow .boundaryChoices { grid-template-columns: repeat(6, minmax(0, 1fr)); flex: 1; max-width: 230px; }
+.floorRow .boundaryChoices button { min-height: 26px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+@container scen-plans (max-width: 330px) {
+  .planGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -30,6 +30,9 @@ import { DETOUR, useBenefit, useBenefitMap } from "@/lib/benefit";
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const FLOOR_H = 3.2;
+// Хувилбарын «Давхар» харагдац: нэг өнгийн (цэнхэр) дараалал, нам → өндөр
+export const FLOOR_BREAKS: [number, number, string, string][] = [
+  [0, 3.5, "#c9dcf0", "1–3 давхар"], [3.5, 6.5, "#8fb7e0", "4–6 давхар"], [6.5, 9.5, "#5590c8", "7–9 давхар"], [9.5, 13.5, "#2f6aa8", "10–13 давхар"], [13.5, 99, "#1b4475", "14+ давхар"]];
 const wmX = (lon: number) => lon * 20037508.342789244 / 180, wmY = (lat: number) => Math.log(Math.tan((90 + lat) * Math.PI / 360)) * 6378137;   // градус → Web Mercator
 const fill = (color: string, a = 0.6, outline = "rgba(255,255,255,.55)", w = 0.6) => ({ type: "simple-fill", color: hex(color, a), outline: { color: outline, width: w } });
 const hex = (h: string, a: number) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255, a]; };
@@ -101,7 +104,7 @@ export const GREEN_ROLE: Record<string, { label: string; color: string }> = {
   park: { label: "Цэцэрлэгт хүрээлэн", color: GREEN.park }, court: { label: "Дотоод хашаа", color: GREEN.court }, corridor: { label: "Үерийн ногоон коридор", color: GREEN.corridor }, slope: { label: "Эгц налуу — ногоон", color: GREEN.slope },
 };
 
-export const DEFAULT_LAYERS: Record<string, boolean> = { imesh: false, dsmimg: false, khoroo: true, bmesh: false, ortho: false, units: true, buildings: true, gers: true, parcels: true, osm: true, scenGreen: true, hazard: false, boundary: true };
+export const DEFAULT_LAYERS: Record<string, boolean> = { imesh: false, dsmimg: false, khoroo: true, bmesh: false, ortho: false, units: false, buildings: true, gers: true, parcels: true, osm: true, scenGreen: true, hazard: false, boundary: true };
 export const isSansarView = () => new URLSearchParams(window.location.search).get("view") === "sansar";
 
 // Одоогийн зам, ногоон байгууламжийг төлөвлөлт болон шинжилгээний зураг дээр давхарлахгүй.
@@ -141,7 +144,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const [tick, setTick] = useState(0);      // view солигдсоны дараа сонголтын тодруулгыг сэргээнэ
   const app = useApp();
   const { data, section, metric, rows, visibleRows, selected, selectOnMap, focusRequest, setParcelCounts, scen, prepView, benefit } = app;
-  const {screen, suitFilter, focus, setFocus, vacantMap, cleared} = app;
+  const {screen, suitFilter, focus, setFocus, vacantMap, cleared, scenView, scenExisting, scenMask} = app;
   const relocView = section === "prep" && (prepView === "reloc" || prepView === "cost");
   const floodView = useFloodView(section);
   const [currentBy] = useCurrentBy();
@@ -296,6 +299,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       L.scenLot = gj("scenLot", "plans", { visible: false, renderer: { type: "simple", symbol: fill("#d9d4c8", 0.55, "rgba(30,40,55,.8)", 0.7) } });
       L.scenStreet = gj("scenStreet", "plan_streets", { visible: false, renderer: { type: "unique-value", field: "cls", uniqueValueInfos: [
         { value: "perimeter", symbol: { type: "simple-line", color: [40, 48, 60, 0.95], width: 5 } }, { value: "collector", symbol: { type: "simple-line", color: [60, 68, 80, 0.95], width: 3.6 } },
+        { value: "existing", symbol: { type: "simple-line", color: [96, 104, 116, 0.75], width: 3 } },
         { value: "local", symbol: { type: "simple-line", color: [110, 118, 130, 0.9], width: 2.2 } }, { value: "inner", symbol: { type: "simple-line", color: [134, 197, 109, 0.95], width: 2.2, style: "short-dash" } }] } });
       L.scenBld = gj("scenBld", "plans", { visible: false });
       // ── бодит горимын хувилбар: цэвэрлэсэн бүсийн суурь, бодит өргөнтэй зам, мод, фасадтай барилга ──
@@ -452,8 +456,12 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const field = "clr";   // нүүлгэлтийн өнгө — давхраар
     const showCleared = section === "prep" && prepView === "site" && !!cleared;
     L.parcels.visible = layers.parcels && !zoneView;   // бүсээр харахад нэгж талбар нуугдана
-    L.cleared.visible = L.clearedHatch.visible = showCleared;
-    if (cleared) {
+    L.cleared.visible = showCleared;
+    // Хувилбар: «Чөлөөлөхгүй газрыг саарлаар» — сонгосон талбайн гадна талыг далдална
+    const scenMasked = section === "scenario" && scenMask;
+    L.clearedHatch.visible = showCleared || scenMasked;
+    if (scenMasked) L.clearedHatch.definitionExpression = `key = '${scen.site}' AND kind = 'mask'`;
+    else if (cleared) {
       const base = "key = 'A' AND kind = 'free'";
       L.cleared.definitionExpression = cleared === "B" ? `(${base}) OR (key = 'B' AND kind = 'review')` : base;
       L.clearedHatch.definitionExpression = `key = '${cleared}' AND kind = 'mask'`;
@@ -488,6 +496,20 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     L.scenBld.renderer = { type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
       uniqueValueInfos: Object.entries(SCEN_ROLE).map(([k, v]) => ({ value: k, symbol: sym(v.color) })),
       ...(mode === "3d" ? { visualVariables: [{ type: "size", valueExpression: `IIf($feature.role == 'res', Max(2, $feature.floors + (${scen.floorDelta})), $feature.floors) * ${FLOOR_H}`, valueUnit: "meters" }] } : {}) };
+    // Харагдац (Бөөрөлжүүтийн FinalCityLayers): давхраар өнгө, эсвэл гудамж/ногоонд анхаарал
+    if (sc && scenView === "floors") {
+      const floorsExpr = `IIf($feature.role == 'res', Max(2, $feature.floors + (${scen.floorDelta})), $feature.floors)`;
+      L.scenBld.renderer = { type: "class-breaks", valueExpression: floorsExpr, defaultSymbol: sym("#c9d6e8"),
+        classBreakInfos: FLOOR_BREAKS.map(([lo, hi, c, label]) => ({ minValue: lo, maxValue: hi, symbol: sym(c), label })),
+        ...(mode === "3d" ? { visualVariables: [{ type: "size", valueExpression: `${floorsExpr} * ${FLOOR_H}`, valueUnit: "meters" }] } : {}) };
+    }
+    if (sc) {
+      const dimB = scenView === "streets" || scenView === "green", dimG = scenView === "streets" || scenView === "floors";
+      L.scenBld.opacity = dimB ? 0.3 : 1;
+      L.scenLot.opacity = scenView === "plan" ? 1 : 0.35;
+      L.scenGreen.opacity = dimG ? 0.3 : 1;
+      L.scenStreet.opacity = scenView === "green" || scenView === "floors" ? 0.45 : 1;
+    } else { L.scenGreen.opacity = 1; L.scenStreet.opacity = 1; }
     L.buildings.visible = showBuildings;
     // хувилбарт: буулгах гэр хорооллын барилгыг нууж, үлдэхийг саарлаар
     const symKey = `${mode}${im ? "+mesh" : ""}-${relocView ? field : highlightGers ? "highlight-ger" : activeSuit?.kind ?? "base"}`;
@@ -551,7 +573,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
           : { type: "picture-marker", url: href, width: "28px", height: "28px" } }));
       }
     }
-  }, [ready, currentBy, cleared, rows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, planRoads, showProposal, compareSide]);
+  }, [ready, currentBy, cleared, rows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, planRoads, showProposal, compareSide, scenView, scenMask]);
 
   // Төрөл сонгоход хэсгийн шүүлтүүр, тооцоог өөрчлөхгүй, зөвхөн тэмдгийг солино.
   useEffect(() => {
@@ -573,6 +595,16 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       ? contextFade("grayscale(95%) brightness(2.3) opacity(26%)")
       : null;
   }, [ready, mode, layers.ortho, showDsm]);
+  // Хувилбарын самбарын «Ойртох» — төлөвлөх талбай (төслийн хил) руу
+  useEffect(() => {
+    if (!ready) return;
+    const go = () => {
+      const { view, L } = R.current;
+      L?.boundary?.queryExtent().then((r: Any) => { if (r?.extent) view?.goTo(r.extent.expand(1.08), { duration: 700 }).catch(() => {}); }).catch(() => {});
+    };
+    window.addEventListener("scen-focus", go);
+    return () => window.removeEventListener("scen-focus", go);
+  }, [ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -671,18 +703,19 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const lotPid = lotAssets ? new Set(lotAssets.filter(a => a.k === "p" && lotMatch(a, screen.lot!)).map(a => a.id)) : null;
     const lotIn = (k: "p" | "b" | "g", f: string) => !lotPid ? "" : `${f} IN (${lotAssets!.filter(a => a.k === k && (k === "p" ? lotPid.has(a.id) : a.pid != null && lotPid.has(a.pid))).map(a => a.id).join(",") || 0})`;
     const gone = rows.filter(r=>r.redev && r.phase<=scen.maxPhase).map(r=>r.blk).join(",");
-    const retained = section==="scenario" || showProposal ? `NOT (redev = 1 AND blk IN (${gone || 0}))` : "";
+    // Хувилбар: сонгосон талбайд чөлөөлөгдөх барилга, гэрийг нууна (A: ногоон, B: + шар)
+    const retained = section==="scenario" ? `clr > ${scen.site === "B" ? 1 : 0}` : showProposal ? `NOT (redev = 1 AND blk IN (${gone || 0}))` : "";
     const objectWhere = (id:string) => activeSuit?.ids.length ? `${id} IN (${activeSuit.ids.join(",")})` : "1=0";
     const where = (...parts:string[]) => [blockWhere,...parts].filter(Boolean).join(" AND ");
     const zone = `((zone = 'ger' AND phase <= ${scen.maxPhase})${scen.useVacant ? " OR zone = 'vacant'" : ""})`;
-    const plan = `scen = '${scen.id}' AND ${zone}`;
+    const plan = `scen = '${scen.id}' AND site = '${scen.site}'`;
     const filters = [
       [L.scenGreen,where(plan,"kind = 'green'")],
       [L.scenLot,where(plan,"kind = 'lot'")],
       [L.scenBld,where(plan,"kind = 'bld'")],
-      [L.scenStreet,where(plan)],
-      [L.scenRoad,plan],
-      [L.scenTrees,plan],
+      [L.scenStreet,where(plan, scenExisting ? "" : "cls <> 'existing'")],
+      [L.scenRoad,`scen = '${scen.id}' AND ${zone}`],
+      [L.scenTrees,`scen = '${scen.id}' AND ${zone}`],
       [L.scenGround,zone],
       [L.facilities,facilityFilter],
       [L.units,blockWhere],
@@ -700,7 +733,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       });
     }
     return () => { obsolete = true; };
-  }, [ready, tick, blockWhere, rows, scen.id, scen.maxPhase, scen.useVacant, facilityFilter, prepView, screen, relocView, section, activeSuit, matchBuildings, gerDuplicates, data, showProposal]);
+  }, [ready, tick, blockWhere, rows, scen.id, scen.site, scenExisting, scen.maxPhase, scen.useVacant, facilityFilter, prepView, screen, relocView, section, activeSuit, matchBuildings, gerDuplicates, data, showProposal]);
 
   // Далд давхаргыг ч ArcGIS ачаалдаг тул сонгосон үед нь л зурагт нэмнэ.
   useEffect(() => {

@@ -1,18 +1,16 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
-import { P } from "@/lib/config";
 import { GROUP, ITEM, type Group } from "@/lib/cost";
 import { relocCost, relocQty, scenFin, scenQty, type ScenOpt } from "@/lib/model";
 import { mnt, nf, usdM } from "@/lib/format";
 import { Flag, Kpi, Pass, Section, Stack, Links } from "../ui";
 import { PLAN_IDS, PLAN_OPTIONS, PLAN_NAMES, type PlanId } from "@/lib/plans";
 import PlanCompare from "./PlanCompare";
-import footprints from "@/config/planFootprints.json";
-import { LAND_LABELS } from "@/lib/landBudget";
+import ScenarioControls from "./ScenarioControls";
 
 export default function Scenario() {
-  const { data, rows, visibleRows, selected, cost, scen, setScen, dn, go, screen } = useApp();
+  const { data, rows, visibleRows, selected, cost, scen, dn, go } = useApp();
   const [comparison, setComparison] = useState<PlanId>("super");
   const other = comparison !== scen.id ? comparison : scen.id === "soft" ? "super" : "soft";
   const cases = useMemo(() => {
@@ -32,23 +30,6 @@ export default function Scenario() {
   const blocks = new Set(scope.map((r) => r.blk));
   // Хэсэгт хамаарах үзүүлэлтийг шүүнэ. Хамтын дэд бүтэц, өртөг, норм нь хувилбарын нийт хэмжээнд байна.
   const shown = filtered ? scenQty(data.feats.filter((f) => blocks.has(f.blk)), [], scope, scen, cost) : q;
-  const moving = filtered ? relocQty(scope, scen.maxPhase) : rel;
-  const breakdown: Record<string,number[]> = footprints[scen.id];
-  const shares = [0,0,0,0];
-  for (const unit of scope) {
-    if (!(unit.redev && unit.phase <= scen.maxPhase || unit.utype==="vacant" && scen.useVacant)) continue;
-    const areas = breakdown[unit.blk];
-    if (!areas) continue;
-    const [one,two,review,other,vacant] = areas;
-    shares[0] += one + (screen.cap===2 ? two : 0);
-    shares[1] += review + (screen.cap===1 ? two : 0);
-    shares[2] += other;
-    shares[3] += vacant;
-  }
-  const footprintArea = shares.reduce((a,b)=>a+b,0);
-  const suitableHa = scope.reduce((ha, u) =>
-    (u.redev && u.phase <= scen.maxPhase) || (scen.useVacant && u.utype === "vacant")
-      ? ha + (u.site_ha ?? 0) : ha, 0);
   const norm = dn.apt;
   const checks: [string, string, string, boolean][] = [
     ["FAR", nf(q.far, 2), `≤ ${norm.far}`, q.far <= norm.far],
@@ -67,30 +48,8 @@ export default function Scenario() {
   ];
   return (
     <>
-      <div className="ctl">
-        <label className="row"><span className="kpiLabel">Төлөвлөлтийн загвар</span>
-          <select value={scen.id} onChange={e => setScen({ ...scen, id: e.target.value as PlanId })}>
-            {PLAN_OPTIONS.map(({ k, label }) => <option key={k} value={k}>{label}</option>)}
-          </select>
-        </label>
-        <div className="row"><span className="kpiLabel">Давхрын тохируулга</span>
-          <div className="seg">{[-2, -1, 0, 1, 2, 3].map((d) => <button key={d} className={scen.floorDelta === d ? "on" : ""} onClick={() => setScen({ ...scen, floorDelta: d })}>{d > 0 ? `+${d}` : d}</button>)}</div></div>
-        <label className="row chk"><span className="kpiLabel">Сул талбай оруулах</span><input type="checkbox" checked={scen.useVacant} onChange={(e) => setScen({ ...scen, useVacant: e.target.checked })} /></label>
-      </div>
+      <ScenarioControls q={shown} />
       {filtered && <strong>{selected != null ? scope[0]?.name : "Шүүсэн хэсгүүд"} · Төлөвлөлт</strong>}
-      <div className="kpis">
-        <Kpi label="Шинэ сууц" value={nf(shown.hh)} sub={`нүүх ${nf(moving.hh)} өрх`} />
-        <Kpi label="Бүсийн хүн ам" value={nf(shown.pop + shown.keepPop)} sub={shown.keepPop > 0 ? `үлдэх ${nf(shown.keepPop)}` : undefined} />
-        <Kpi label="Төлөвлөх хэсгүүд" value={nf(shown.zoneHa, 2)} unit="га" sub={`≥${P.suit.okMin} оноотой ${nf(suitableHa, 2)} га`} />
-        <Kpi label="Шинэ барилга" value={nf(shown.bld)} sub={shown.bld ? `${nf(shown.fp / 1e4, 2)} га · ≤ ${shown.maxFloors} давхар` : undefined} />
-      </div>
-      {footprintArea>0 && <details>
-        <summary>Шинэ барилгын суурийн байршил</summary>
-        <table className="tbl"><thead><tr><th>Суурийн байршил</th><th className="r">га</th><th className="r">Эзлэх хувь</th></tr></thead>
-          <tbody>{shares.map((m,i)=><tr key={i}><td>{LAND_LABELS[i]}</td><td className="r num">{nf(m/1e4,2)}</td><td className="r num">{nf(m*100/footprintArea,1)}%</td></tr>)}</tbody>
-        </table>
-        <button className="link" onClick={() => go("prep", "site")}>Ашиглах боломжтой газар →</button>
-      </details>}
       {filtered && <strong>Хувилбарын нийт дүн</strong>}
       <PlanCompare cases={cases} />
       <Section title="Төлөвлөлтийн шалгуур" right={<Flag f="ШАЛГАХ" />}>

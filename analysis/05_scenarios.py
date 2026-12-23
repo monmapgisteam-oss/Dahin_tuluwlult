@@ -85,6 +85,11 @@ retained = retain[retain.blk.isin(redev)].groupby("blk")[["fp", "gfa", "hh"]].su
 retained.index = retained.index.astype(int)
 (ROOT / "web/src/config/planRetained.json").write_text(retained.to_json(orient="index"), encoding="utf8")
 
+def polys(g):
+    if g.is_empty: return []
+    if g.geom_type == "Polygon": return [g]
+    return [x for x in getattr(g, "geoms", []) if x.geom_type == "Polygon"]
+
 def clusters(sel, occupied=Polygon()):
     # Нарийн гудамжийн завсрыг нэгтгэж болох ч өөр төрлийн нэгж, өмнөх бүс рүү орохгүй.
     m = u[sel].geometry.buffer(6).union_all().buffer(-5.99)
@@ -92,13 +97,17 @@ def clusters(sel, occupied=Polygon()):
     m = m.intersection(B).difference(blocked).buffer(-2).buffer(2)
     return [g for g in (m.geoms if m.geom_type == "MultiPolygon" else [m]) if g.area >= SC["minZoneM2"]]
 
-ger_zones = clusters(u.redev)
-ZONES = [("ger", g) for g in ger_zones] + [("vacant", g) for g in clusters(u.utype == "vacant", unary_union(ger_zones))]
-
-def polys(g):
-    if g.is_empty: return []
-    if g.geom_type == "Polygon": return [g]
-    return [x for x in getattr(g, "geoms", []) if x.geom_type == "Polygon"]
+# Талбай сонгох (20_cleared.py): A = сул + чөлөөлж болох, B = + нягтлах. Одоогийн замын
+# коридор (P.roadWidth: гол ба орон сууцны гудамж) нь блокийн хил болно; шинэ гудамж зөвхөн блок дотор.
+cleared = gpd.read_file(WEB / "cleared.geojson").to_crs(CRS)
+SITES = {k: cleared[(cleared.key == k) & (cleared.kind == "free")].union_all() for k in ("A", "B")}
+_rw = P["roadWidth"]; _paths = roads[roads.hw.isin(_rw)]
+CORRIDOR = unary_union([g.buffer(_rw[h] / 2) for g, h in zip(_paths.geometry, _paths.hw)]).intersection(B)
+ZONES, POCKETS = [], []          # (site, kind, geom)
+for site, area in SITES.items():
+    for g in polys(area.difference(CORRIDOR).buffer(-1).buffer(1)):
+        if g.area >= SC["minZoneM2"]: ZONES.append((site, "ger", g))
+        elif g.area >= 150: POCKETS.append((site, g))
 
 def frame(z):
     """Бүсийн гол чиглэл (хамгийн бага эргэсэн тэгш өнцөгтийн урт тал)."""
@@ -110,7 +119,7 @@ def frame(z):
 
 def slab(x0, y0, x1, y1): return box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 
-LOT = [0]
+LOT, CELL = [0], [0]
 def gen(scen, zkind, zid, z):
     p = SC[scen]; ang, org = frame(z)
     if scen == "terrain":
@@ -120,27 +129,19 @@ def gen(scen, zkind, zid, z):
     fl_r = rotate(flood.intersection(z), -ang, origin=org) if not flood.is_empty else Polygon()
     net = zr.difference(fl_r.buffer(1)) if not fl_r.is_empty else zr
     X0, Y0, X1, Y1 = zr.bounds
-    bw, bh, d, sb = p["blockW"], p["blockH"], p["depth"], p["setback"]
+    d, sb = p["depth"], p["setback"]
     feats, streets = [], []          # (kind, role, floors, com, geom[, lot, full])
-    # ── торын шугам ──
-    if compact:
-        s = p["street"]; xs = np.arange(X0 + s / 2, X1, bw + s); ys = np.arange(Y0 + s / 2, Y1, bh + s)
-        cells = [(i, j, x, y) for i, x in enumerate(xs) for j, y in enumerate(ys)]
-        for i, x in enumerate(xs): streets.append(("collector" if i % 3 == 0 else "local", LineString([(x - s / 2, Y0), (x - s / 2, Y1)])))
-        for j, y in enumerate(ys): streets.append(("collector" if j % 3 == 0 else "local", LineString([(X0, y - s / 2), (X1, y - s / 2)])))
-    else:
-        si, sp = p["streetIn"], p["streetOut"]; span = 3 * bw + 2 * si + sp; spanh = 3 * bh + 2 * si + sp
-        cells = []
-        for I, xb in enumerate(np.arange(X0 + sp / 2, X1, span)):
-            for k in range(3):
-                x = xb + k * (bw + si)
-                streets.append(("perimeter" if k == 0 else "inner", LineString([(x - (sp if k == 0 else si) / 2, Y0), (x - (sp if k == 0 else si) / 2, Y1)])))
-                for J, yb in enumerate(np.arange(Y0 + sp / 2, Y1, spanh)):
-                    for m in range(3): cells.append((I * 3 + k, J * 3 + m, x, yb + m * (bh + si)))
-        for J, yb in enumerate(np.arange(Y0 + sp / 2, Y1, spanh)):
-            for m in range(3):
-                y = yb + m * (bh + si)
-                streets.append(("perimeter" if m == 0 else "inner", LineString([(X0, y - (sp if m == 0 else si) / 2), (X1, y - (sp if m == 0 else si) / 2)])))
+    # ── торын шугам: одоогийн замаар хүрээлэгдсэн блокт тааруулж сунгана ──
+    gap = p["street"] if compact else p["streetIn"]
+    def axis(a0, a1, cell):
+        n = max(1, int(((a1 - a0) + gap) / (cell + gap) + 0.5))
+        c = ((a1 - a0) - (n - 1) * gap) / n
+        return [a0 + k * (c + gap) for k in range(n)], c
+    xs, bw = axis(X0, X1, p["blockW"]); ys, bh = axis(Y0, Y1, p["blockH"])
+    cells = [(i, j, x, y) for i, x in enumerate(xs) for j, y in enumerate(ys)]
+    inner = "local" if compact else "inner"
+    for x in xs[1:]: streets.append((inner, LineString([(x - gap / 2, Y0), (x - gap / 2, Y1)])))
+    for y in ys[1:]: streets.append((inner, LineString([(X0, y - gap / 2), (X1, y - gap / 2)])))
     edge = net.buffer(-p["edge"]); cur = [None, 0]
     def tag(upto):
         if cur[0] is not None:
@@ -153,8 +154,9 @@ def gen(scen, zkind, zid, z):
             full = Q.area >= 0.92 * R.area
             if Q.area < p["minBlock"]:
                 feats.append(("green", "pocket", 0, 0, Q, 0, False)); continue
-            if compact: role = "park" if (i + 2 * j) % (7 if scen == "local15" else 10) == 3 else "res"
-            else: role = "park" if (i % 3, j % 3) == (1, 1) else "res"
+            CELL[0] += 1
+            if compact: role = "park" if CELL[0] % (7 if scen == "local15" else 10) == 3 else "res"
+            else: role = "park" if (i % 3, j % 3) == (1, 1) or (len(cells) < 9 and CELL[0] % 6 == 3) else "res"
             LOT[0] += 1; lot = LOT[0]; n0 = len(feats)
             if role == "park":
                 feats.append(("green", "park", 0, 0, Q, lot, full)); continue
@@ -201,15 +203,23 @@ def gen(scen, zkind, zid, z):
     out = [dict(scen=scen, zone=zkind, zid=zid, kind=t[0], role=t[1], floors=t[2], com=t[3], lot=t[5] if len(t) > 5 else 0, full=bool(t[6]) if len(t) > 6 else False,
                 geometry=rotate(t[4], ang, origin=org)) for t in feats if not t[4].is_empty]
     # Тасархай гудамжны хэсэг бүр өөр ээлжид харьяалагдаж болно.
-    st = [dict(scen=scen, zone=zkind, zid=zid, cls=c, geometry=rotate(seg, ang, origin=org))
-          for c, g in streets for seg in shapely.get_parts(g.intersection(zr))
+    st = [dict(scen=scen, zone=zkind, zid=zid, cls=c, geometry=seg)
+          for c, g in streets for seg in shapely.get_parts(rotate(g.intersection(zr), ang, origin=org).difference(CORRIDOR.buffer(3)))
           if seg.geom_type == "LineString" and seg.length > 15]
     return out, st
 
 F, S = [], []
 for scen in PLANS:
-    for n, (zk, z) in enumerate(ZONES):
-        a, b = gen(scen, zk, n + 1, z); F += a; S += b
+    for n, (site, zk, z) in enumerate(ZONES):
+        a, b = gen(scen, zk, n + 1, z)
+        F += [dict(r, site=site) for r in a]; S += [dict(r, site=site) for r in b]
+    for site, g in POCKETS:
+        F.append(dict(scen=scen, zone="ger", zid=0, kind="green", role="pocket", floors=0, com=0, lot=0, full=False, site=site, geometry=g))
+    # Одоогийн гудамж — төлөвлөлтийн тулгуур (талбай дотор)
+    for site, area in SITES.items():
+        for seg in shapely.get_parts(_paths.geometry.intersection(area.buffer(8)).union_all()):
+            if seg.geom_type == "LineString" and seg.length > 15:
+                S.append(dict(scen=scen, zone="ger", zid=0, cls="existing", site=site, geometry=seg))
 F = gpd.GeoDataFrame(F, crs=CRS); S = gpd.GeoDataFrame(S, crs=CRS)
 # ── Цэцэрлэг, сургууль: хүн амын хэрэгцээгээр (params.service), бүтэн блокуудаас жигд тараан сонгоно ──
 from shapely.affinity import translate
@@ -259,7 +269,7 @@ def tagged(frame, points):
     groups = []
     for zone, part in frame.groupby("zone"):
         pts = gpd.GeoDataFrame(geometry=points.loc[part.index], crs=CRS)
-        nn = gpd.sjoin_nearest(pts, u[u.utype == zone][["blk", "phase", "slope", "geometry"]], how="left")
+        nn = gpd.sjoin_nearest(pts, u[["blk", "phase", "slope", "geometry"]], how="left")
         groups.append(nn[~nn.index.duplicated()])
     return pd.concat(groups).loc[frame.index]
 
@@ -267,7 +277,7 @@ def fit_buildings(F):
     # Бүтэн суурийг шалгана. Нэг барилгын суурийг хоёр тасархай хэсэг болгон тоолохгүй.
     output = []
     for zid, part in F.groupby("zid"):
-        land = usable.intersection(ZONES[zid - 1][1]).buffer(-0.15)
+        land = usable.intersection(ZONES[zid - 1][2]).buffer(-0.15) if zid else Polygon()
         shapely.prepare(land)
         for row in part[part.kind == "bld"].itertuples():
             poly = land_under(row.geometry, land)
@@ -323,8 +333,8 @@ def spread(cands, n):
     return [cands.iloc[k] for k in ch]
 add, kill, cut = [], set(), {}
 for scen in PLANS:
-    for zk in ("ger", "vacant"):
-        q = F[(F.scen == scen) & (F.zone == zk)]; r = q[(q.kind == "bld")]
+    for zk in SITES:
+        q = F[(F.scen == scen) & (F.site == zk)]; r = q[(q.kind == "bld")]
         flat = q.slope < SC["slopeLowRise"]
         def civic_sites(candidates, size):
             # Суудлын тоо тодорхой, хэт жижиг болсон суурийг сонгохгүй.
@@ -333,7 +343,7 @@ for scen in PLANS:
         for L in spread(lots, len(lots)):                                  # сургууль — том блок
             if len(mine) * seats >= popf(r[~r.lot.isin(mine)]) / 1000 * SV["schoolPer1000"]: break
             mine.append(L.lot); kill.add(L.lot); g = fac_geom(L.geometry, SV["schoolFp"][scen])
-            base = dict(scen=scen, zone=zk, zid=L.zid, lot=L.lot, full=True, com=0)
+            base = dict(scen=scen, zone="ger", site=zk, zid=L.zid, lot=L.lot, full=True, com=0)
             add += [dict(base, kind="lot", role="school", floors=0, geometry=L.geometry), dict(base, kind="bld", role="school", floors=SV["schoolFloors"][scen], geometry=g),
                     dict(base, kind="green", role="yard", floors=0, geometry=L.geometry.difference(g.buffer(6)).buffer(-3))]
         nk = math.ceil(popf(r[~r.lot.isin(mine)]) / 1000 * SV["kinderPer1000"] / SV["kinderSeats"])
@@ -342,13 +352,13 @@ for scen in PLANS:
         if len(pick) < nk: pick += spread(civic_sites(grn[(grn.role == "court") & (grn.area >= 1500)], SV["kinderFp"]), nk - len(pick))
         small = civic_sites(q[(q.kind == "lot") & flat & ~q.lot.isin(mine) & (q.area >= 1500) & (q.area <= 3200)], SV["kinderFp"])
         for L in (spread(small, nk - len(pick)) if len(pick) < nk else []):                                  # тэгээд ч дутвал жижиг блокийг цэцэрлэгийн талбай болгоно
-            kill.add(L.lot); g = fac_geom(L.geometry, SV["kinderFp"]); base = dict(scen=scen, zone=zk, zid=L.zid, lot=L.lot, full=False, com=0); nk -= 1
+            kill.add(L.lot); g = fac_geom(L.geometry, SV["kinderFp"]); base = dict(scen=scen, zone="ger", site=zk, zid=L.zid, lot=L.lot, full=False, com=0); nk -= 1
             add += [dict(base, kind="lot", role="kinder", floors=0, geometry=L.geometry), dict(base, kind="bld", role="kinder", floors=2, geometry=g),
                     dict(base, kind="green", role="yard", floors=0, geometry=L.geometry.difference(g.buffer(5)).buffer(-3))]
         if len(pick) < nk: print(f"  ! {scen}/{zk}: цэцэрлэг дутав {nk - len(pick)}")
         for L in pick:
             g = fac_geom(L.geometry, SV["kinderFp"]); cut[L.lot] = g.buffer(5)
-            add.append(dict(scen=scen, zone=zk, zid=L.zid, lot=L.lot, full=False, com=0, kind="bld", role="kinder", floors=2, geometry=g))
+            add.append(dict(scen=scen, zone="ger", site=zk, zid=L.zid, lot=L.lot, full=False, com=0, kind="bld", role="kinder", floors=2, geometry=g))
 for lot, g in cut.items():
     m = (F.lot == lot) & (F.kind == "green")
     F.loc[m, "geometry"] = F.loc[m, "geometry"].difference(g)
@@ -356,8 +366,8 @@ if add:
     F = pd.concat([F[~F.lot.isin(kill) | (F.lot == 0)], gpd.GeoDataFrame(add, crs=CRS)], ignore_index=True)
 F = tag_units(clean(F))
 # Ногоон талбайд давхар тоолсон хэсэг, барилгын суурийг хасна.
-for scen in PLANS:
-    part = F[F.scen == scen]
+for scen, site in [(a, b) for a in PLANS for b in SITES]:
+    part = F[(F.scen == scen) & (F.site == site)]
     built = shapely.STRtree(part.loc[part.kind == "bld", "geometry"])
     green = part.loc[part.kind == "green", "geometry"]
     tree = shapely.STRtree(green)
@@ -372,15 +382,17 @@ for scen in PLANS:
 F = clean(F)
 F["area"] = F.area.round(0)
 footprints = F.loc[F.kind == "bld", "geometry"]
-for obstacle in (red_lots, retain.union_all(), flood):
-    assert footprints.intersection(obstacle).area.max() < 1e-5
+for site, area in SITES.items():
+    fp = footprints[F.loc[footprints.index, "site"] == site]
+    assert fp.difference(area.buffer(0.5)).area.max() < 1e-3, site
+assert footprints.intersection(flood).area.max() < 1e-5
 S["blk"] = tagged(S, S.interpolate(0.5, normalized=True)).blk.values
-S["phase"] = S.blk.map(u.set_index("blk").phase)
-delay_proposals(F, S, release_constraints(u, bld, gers, parcels))
+F["phase"] = 1; S["phase"] = 1          # ээлжгүй
 S["len"] = S.length.round(0)
-Z = gpd.GeoDataFrame({"zid": range(1, len(ZONES) + 1), "zone": [k for k, _ in ZONES], "area": [round(g.area) for _, g in ZONES]}, geometry=[g for _, g in ZONES], crs=CRS)
+Z = gpd.GeoDataFrame({"zid": range(1, len(ZONES) + 1), "site": [s for s, _, _ in ZONES], "zone": [k for _, k, _ in ZONES], "area": [round(g.area) for _, _, g in ZONES]}, geometry=[g for _, _, g in ZONES], crs=CRS)
 KG = gpd.GeoDataFrame({"bid": keep.bid, "ug": keep.ug, "floors": keep.floors}, geometry=keep.geometry, crs=CRS)
-for n, g in [("scen_features", F), ("scen_streets", S), ("scen_zones", Z), ("keep_buildings", KG)]: wr(g, n)
+A = lambda g: g[g.site == "A"].reset_index(drop=True)
+for n, g in [("plan_features", F), ("scen_features", A(F)), ("scen_streets", A(S[S.cls != "existing"])), ("scen_zones", A(Z)), ("keep_buildings", KG)]: wr(g, n)
 
 def export_plan(frame, fields, filename):
     g = frame[fields + ["geometry"]].copy()
@@ -391,14 +403,14 @@ def export_plan(frame, fields, filename):
     assert not g.is_empty.any()
     (WEB / filename).write_text(g.to_json(drop_id=True, na="null", separators=(",", ":")), encoding="utf8")
 
-export_plan(F, ["scen", "zone", "zid", "kind", "role", "floors", "com", "lot", "blk", "phase", "slope", "area"], "plans.geojson")
-export_plan(S, ["scen", "zone", "cls", "blk", "phase", "len"], "plan_streets.geojson")
-export_plan(Z, ["zid", "zone", "area"], "scen_zones.geojson")
+export_plan(F, ["scen", "site", "zone", "zid", "kind", "role", "floors", "com", "lot", "blk", "phase", "slope", "area"], "plans.geojson")
+export_plan(S, ["scen", "site", "zone", "cls", "blk", "phase", "len"], "plan_streets.geojson")
+export_plan(Z, ["zid", "site", "zone", "area"], "scen_zones.geojson")
 
 for scen in PLANS:
     f = F[F.scen == scen]
-    for zk in ("ger", "vacant"):
-        q = f[f.zone == zk]; za = Z[Z.zone == zk].area.sum(); b = q[q.kind == "bld"]; r = b[b.role == "res"]
+    for zk in SITES:
+        q = f[f.site == zk]; za = SITES[zk].area; b = q[q.kind == "bld"]; r = b[b.role == "res"]
         if not za: continue
         gfa = (b.area * b.floors).sum(); grn = q[q.kind == "green"].area.sum()
         hh = (r.area * (r.floors - r.com)).sum() * P["pop"]["aptNetRatio"] / SC["unitM2"]

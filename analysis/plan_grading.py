@@ -31,7 +31,7 @@ def balance(lot, heights, transform):
 
 
 def main():
-    features = rd("scen_features")
+    features = rd("plan_features")   # A, B хоёр талбайн бүх блок
     lots = features[features.kind == "lot"]
     assert lots.lot.is_unique
     with rasterio.open(ROOT / "data/dtm_5m.tif") as src:

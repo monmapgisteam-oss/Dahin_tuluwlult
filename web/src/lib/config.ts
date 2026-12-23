@@ -53,16 +53,16 @@ export const CURRENT_LEVELS = SCORE_LEVELS.map((level, index) => ({
 export const CURRENT_UNSCORED = { label: "Оноогүй", color: "#cdd4d9", ink: "#243748" };
 
 export const UTYPE: Record<string, { label: string; color: string; norm: string }> = {
-  ger: { label: "Гэр хороолол", color: "#93bada", norm: "Хашаатай амины сууц" },
-  apt: { label: "Орон сууц", color: "#457cad", norm: "Олон давхар орон сууц" },
-  mixed: { label: "Үйлчилгээ, холимог", color: "#777cab", norm: "Олон төрлийн барилгажилт" },
-  industrial: { label: "Үйлдвэр, агуулах", color: "#8494a6", norm: "Үйлдвэрлэл, агуулах зонхилсон" },
-  public: { label: "Нийгэм, олон нийт", color: "#4ca9a7", norm: "Нийгэм, олон нийтийн" },
-  vacant: { label: "Сул талбай", color: "#c0ccda", norm: "—" },
+  ger: { label: "Гэр хороолол", color: "#00CEE7", norm: "Хашаатай амины сууц" },
+  apt: { label: "Орон сууц", color: "#FC3558", norm: "Олон давхар орон сууц" },
+  mixed: { label: "Үйлчилгээ, холимог", color: "#FFCF24", norm: "Олон төрлийн барилгажилт" },
+  industrial: { label: "Үйлдвэр, агуулах", color: "#9847F5", norm: "Үйлдвэрлэл, агуулах зонхилсон" },
+  public: { label: "Нийгэм, олон нийт", color: "#86D93E", norm: "Нийгэм, олон нийтийн" },
+  vacant: { label: "Сул талбай", color: "#A3B2C9", norm: "—" },
 };
 export const HH: Record<string, readonly [string, string]> = {
-  ger: ["Гэр", UTYPE.ger.color], house: ["Байшин", "#6a98b8"],
-  apt: ["Орон сууц", UTYPE.apt.color], mixedres: ["Үйлчилгээтэй орон сууц", UTYPE.mixed.color],
+  ger: ["Гэр", "#93bada"], house: ["Байшин", "#6a98b8"],
+  apt: ["Орон сууц", "#457cad"], mixedres: ["Үйлчилгээтэй орон сууц", "#777cab"],
 };
 // Газрын зураг дээр барилгын 10 зориулалтыг (ug) 5 бүлгээр тодруулна.
 export const BLD_GROUP = {

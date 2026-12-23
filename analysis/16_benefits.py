@@ -46,6 +46,8 @@ def plan_layer(name, source, columns):
     """Замын уулзвар, барилгын суурийг GeoJSON-д тоймлохоос өмнөх геометрээр бодно."""
     raw = layer(name)
     web = gpd.read_file(WEB / (source + ".geojson"), ignore_geometry=True)
+    if "site" in web:   # вэбд A, B хоёр талбай; шинжилгээний давхарга A талбай, одоогийн гудамжгүй
+        web = web[(web.site == "A") & (web.get("cls", "") != "existing")].reset_index(drop=True)
     if len(web) != len(raw) or any(not np.array_equal(raw[k], web[k]) for k in columns):
         raise ValueError(f"{name} and {source}.geojson differ. Run the plan export again.")
     return raw

@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useApp, metricScore, weightedScore } from "@/lib/store";
 import { useSuitState } from "@/lib/suitStore";
 import { baseline } from "@/lib/baseline";
@@ -11,7 +11,7 @@ import { useCurrentBy } from "@/lib/zoneStore";
 import CurrentZones from "./CurrentZones";
 import { BaselineScope, BaselineTraffic, UrbanBasis, WalkingAccess } from "./CurrentDetails";
 import ScoreGauge from "../ScoreGauge";
-import styles from "../ScoreGauge.module.css";
+import styles from "./CurrentReport.module.css";
 
 function difference(v: number, limit: Indicator) {
   const lo = limit.mode === "band" ? limit.optMin : limit.mode === "higher" ? limit.target : undefined;
@@ -23,12 +23,49 @@ function difference(v: number, limit: Indicator) {
   return "—";
 }
 
+const PAGE_SIZE = 5;
+
+function SectionRanking() {
+  const { visibleRows, selected, setSelected, metric, vacantMap } = useApp();
+  const [descending, setDescending] = useState(false);
+  const [page, setPage] = useState(0);
+  const ranked = useMemo(() => visibleRows.map(r => ({ r, s: metricScore(r, metric, vacantMap) }))
+    .sort((a, b) => {
+      if (a.s == null || b.s == null) return Number(a.s == null) - Number(b.s == null);
+      return descending ? b.s - a.s : a.s - b.s;
+    }), [visibleRows, metric, vacantMap, descending]);
+  const start = page * PAGE_SIZE;
+  const pages = Math.ceil(ranked.length / PAGE_SIZE);
+  return <Section title={vacantMap ? "Сул газрын тохиромж" : "Хэсгийн эрэмбэ"} right={<div className={styles.sort} role="group" aria-label="Оноогоор эрэмбэлэх">
+    {[false, true].map(desc => <button key={String(desc)} type="button" aria-pressed={descending === desc}
+      onClick={() => { setDescending(desc); setPage(0); }}>{desc ? "Ихээс" : "Багаас"}</button>)}
+  </div>}>
+    <div className={styles.rankHead}><span>№</span><span>Хэсэг</span><span>Төрөл</span><span>Талбай</span><span>Оноо</span></div>
+    {ranked.slice(start, start + PAGE_SIZE).map(({ r, s }, i) => {
+      const grade = currentGrade(s);
+      return <button key={r.blk} type="button" className={styles.rankRow} aria-pressed={selected === r.blk}
+        onClick={() => setSelected(selected === r.blk ? null : r.blk)}>
+        <span>{start + i + 1}</span><b>{r.name}</b><span>{UTYPE[r.utype].label}</span><span>{nf(r.area_ha, 1)} га</span>
+        <span className="scoreTag" style={{ background: grade.color, color: grade.ink }} title={scoreLabel(s)}>{nf(s)}</span>
+      </button>;
+    })}
+    {pages > 1 && <div className={styles.pager}>
+      <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>← Өмнөх</button>
+      <select value={page} aria-label="Эрэмбийн хуудас" onChange={e => setPage(+e.target.value)}>
+        {Array.from({ length: pages }, (_, i) => <option key={i} value={i}>
+          {i * PAGE_SIZE + 1}–{Math.min((i + 1) * PAGE_SIZE, ranked.length)} / {ranked.length}
+        </option>)}
+      </select>
+      <button type="button" disabled={page === pages - 1} onClick={() => setPage(page + 1)}>Дараах →</button>
+    </div>}
+  </Section>;
+}
+
 export default function Current() {
   const { data, rows, visibleRows, filters, toggleFilter, overall, inds, dn, metric, setMetric, selected, setSelected, pubOnly, go } = useApp();
   const [, setSuit] = useSuitState();
   const [by, setBy] = useCurrentBy();
   const tab = (metric === "score" ? "score" : metric.startsWith("cat:") ? metric.slice(4) : inds.find((i) => i.id === metric)?.cat ?? "score") as "score" | Cat;
-  const list = useMemo(() => visibleRows.map((r) => ({ r, s: metricScore(r, metric) })).sort((a, b) => (a.s ?? 999) - (b.s ?? 999)), [visibleRows, metric]);
   const sel = visibleRows.find((r) => r.blk === selected);
   const scope = useMemo(() => sel ? [sel] : visibleRows, [sel, visibleRows]);
   const base = useMemo(() => baseline(scope, data?.dw ?? [], filters.homes, inds, pubOnly), [data, scope, filters.homes, inds, pubOnly]);
@@ -50,6 +87,8 @@ export default function Current() {
     return { ind, eff, v, ok: ind.ref ? null : passes(v, eff), grouped };
   });
   const assessed = checks.filter(({ ok }) => ok != null);
+  const differences = checks.filter(c => !c.ind.ref && c.ok !== true &&
+    (!c.grouped.length || c.grouped.includes(false) || c.grouped.length < scope.length));
   const score = weightedScore(scope, r => metricScore(r, metric));
   const measuredHa = scope.reduce((sum, r) => sum + (metricScore(r, metric) != null ? r.area_ha : 0), 0);
   const levels = CURRENT_LEVELS.map((L, i) => ({ key: L.label, label: L.label, color: L.color,
@@ -59,7 +98,6 @@ export default function Current() {
       {byTabs}
       <Section title={title} right={tab === "hazard" && <span className="chip warn" {...tip(data.meta.terrain.source)}>{data.meta.terrain.hasDsm ? "DSM" : "Түр DEM 30 м"}</span>}>
         <BaselineScope scope={scope} />
-        <>
         <ScoreGauge score={score} colorOf={s => currentGrade(s).color} onPick={key => setMetric(key === "cat:" + tab ? "score" : key)} groups={CATS.map((c) => ({
           key: "cat:" + c.key, label: c.short, value: weightedScore(scope, (r) => r.sc.cats[c.key]), active: tab === c.key,
         }))} />
@@ -68,78 +106,102 @@ export default function Current() {
           <Stack segs={levels} fmt={(v) => `${nf(v, 1)} га`} picked={filters.levels} onPick={(key) => toggleFilter("levels", key)} />
           {measuredHa < base.area - .001 && <div className="muted">Үнэлээгүй · {nf(base.area - measuredHa, 2)} га</div>}
         </details>
-        </>
       </Section>
-      {!scope.length ? <p className="muted" role="status">Шүүлтэд тохирох хэсэг алга.</p> : <>
-      <>
-      {access.length > 0 && tab !== "score" && <WalkingAccess access={access} pop={base.samplePop} social={tab === "social" ? base.social : null} />}
-      {tab === "logistic" && <BaselineTraffic households={base.samplePop / P.pop.hhSize} />}
-      <Section title={unit ? `${unit.name} · үзүүлэлт ба норм` : !full ? "Шүүсэн хэсгийн үзүүлэлт" : "Үзүүлэлт ба норм"} right={assessed.length > 0 && (
-        <span className={styles.count}><b>{assessed.filter(({ ok }) => ok).length}</b> / {assessed.length} хангасан</span>
-      )}>
-        <table className="tbl pick">
-          <thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">Норм</th><th className="c">Төлөв</th></tr></thead>
-          <tbody>{checks.map(({ ind, eff, v, ok, grouped }) => {
-            const toggle = () => setMetric(ind.ref || metric === ind.id ? "cat:" + ind.cat : ind.id);
-            return (
-              <tr key={ind.id} className={metric === ind.id ? "on" : ""} onClick={toggle} tabIndex={0}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
-                {...tip(<><b>{IND[ind.id].name}</b><br />{IND[ind.id].norm}{!ind.ref && <><br />Жин: {ind.weight}</>}</>)}>
-                <td>{IND[ind.id].short} <Flag f={IND[ind.id].flag} /></td>
-                <td className="r num val"><b>{nf(v, ind.radius ? 1 : ind.decimals)}</b>{v != null && IND[ind.id].unit && <small>{IND[ind.id].unit}</small>}</td>
-                <td className="r num norm">{grouped.length ? "Төрлөөр" : ind.ref ? "—" : normText(eff, IND[ind.id].unit)}</td>
-                <td className="c">{ind.ref ? <span className="pass na">лавл.</span> : grouped.length
-                  ? <span className="num">{grouped.filter(Boolean).length}/{grouped.length}</span>
-                  : <Pass ok={ok} icon />}</td>
-              </tr>);
-          })}</tbody>
-        </table>
-        {(tab === "urban" || tab === "score") && <UrbanBasis base={base} full={full} unit={unit} />}
-        <details><summary>Нормоос зөрсөн хэмжээ</summary>
-          <ul className="notes">{checks.filter(c => !c.ind.ref && c.ok !== true && !c.grouped.length).map(({ ind, eff, v }) =>
-            <li key={ind.id}><b>{IND[ind.id].short}</b> · {v == null ? "өгөгдөл дутуу" : !eff ? "норм хамаарахгүй" : difference(v, eff)}</li>)}
-            {checks.filter(c => c.grouped.length > 0).map(({ind, grouped}) =>
-              <li key={ind.id}><b>{IND[ind.id].short}</b> · {grouped.filter(x => !x).length} хэсэгт хэтэрсэн · {scope.length - grouped.length} хэсэгт үнэлээгүй</li>)}
-            {assessed.length > 0 && assessed.every(c => c.ok) && <li>Норм хангасан</li>}
-          </ul>
+      {tab === "logistic" && scope.length > 0 && <BaselineTraffic households={base.samplePop / P.pop.hhSize} />}
+      <div className={styles.reports}>
+        {!scope.length ? <p className="muted" role="status">Шүүлтэд тохирох хэсэг алга.</p> : <>
+          <Section title={unit ? `${unit.name} · Үзүүлэлт ба норм` : "Үзүүлэлт ба норм"} right={assessed.length > 0 && (
+            <span className={styles.count}><b>{assessed.filter(c => c.ok).length} / {assessed.length}</b> хангасан</span>
+          )}>
+            <table className={`tbl ${styles.metrics}`}>
+              <thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">Норм</th><th className="r">Төлөв</th></tr></thead>
+              {CATS.map(cat => {
+                const group = checks.filter(c => c.ind.cat === cat.key);
+                if (!group.length) return null;
+                return <tbody key={cat.key}>
+                  {tab === "score" && <tr className={styles.category}><th scope="rowgroup" colSpan={4}>{cat.short}</th></tr>}
+                  {group.map(({ ind, eff, v, ok, grouped }) => {
+                    const meta = IND[ind.id];
+                    const passed = grouped.filter(Boolean).length;
+                    const toggle = () => setMetric(ind.ref || metric === ind.id ? "cat:" + ind.cat : ind.id);
+                    return <tr key={ind.id} className={metric === ind.id ? "on" : ""} onClick={toggle} tabIndex={0}
+                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
+                      {...tip(<><b>{meta.name}</b><br />{meta.norm}{!ind.ref && <><br />Жин · {ind.weight}</>}
+                        {grouped.length > 0 && <><br />{grouped.length} хэсгээс {passed} нь хангасан</>}
+                        {meta.flag && <><br /><Flag f={meta.flag} /></>}</>)}>
+                      <td>{meta.short}{meta.flag && <span className={styles.flag} aria-label={meta.flag} role="img">{meta.flag === "ШАЛГАХ" ? "?" : "≈"}</span>}</td>
+                      <td className="r val"><b>{nf(v, ind.radius ? 1 : ind.decimals)}</b>{v != null && meta.unit && <small>{meta.unit}</small>}</td>
+                      <td className="r norm">{grouped.length ? "Төрлөөр" : ind.ref || !eff ? "—" : normText(eff, meta.unit)}</td>
+                      <td className="r">{ind.ref ? <span className="muted">Лавлах</span> : grouped.length
+                        ? <span className={styles.ratio} aria-label={`${grouped.length} хэсгээс ${passed} нь хангасан`}>{passed}/{grouped.length}</span>
+                        : <Pass ok={ok} />}</td>
+                    </tr>;
+                  })}
+                </tbody>;
+              })}
+            </table>
+            <div className={styles.key}>
+              {checks.some(c => IND[c.ind.id].flag === "ШАЛГАХ") && <span><i className={styles.flag}>?</i> Шалгах</span>}
+              {checks.some(c => IND[c.ind.id].flag === "ТААМАГЛАЛ") && <span><i className={styles.flag}>≈</i> Таамаглал</span>}
+              {checks.some(c => c.grouped.length > 0) && <span>Хангасан / шалгасан хэсэг</span>}
+            </div>
+            <div className={styles.folds}>
+              <details><summary>Нормоос зөрсөн хэмжээ</summary>
+                <dl className={styles.differences}>
+                  {differences.length === 0 && <div><dt>Үнэлсэн үзүүлэлт</dt><dd>Бүгд хангасан</dd></div>}
+                  {differences.map(({ ind, eff, v, grouped }) => <div key={ind.id}>
+                    <dt>{IND[ind.id].short}</dt>
+                    <dd>{grouped.length ? <>
+                      {grouped.filter(x => !x).length} хэсэгт хэтэрсэн
+                      {grouped.length < scope.length && <> · {scope.length - grouped.length} үнэлээгүй</>}
+                    </> : v == null ? "Өгөгдөл дутуу" : !eff ? "Норм хамаарахгүй" : difference(v, eff)}</dd>
+                  </div>)}
+                </dl>
+              </details>
+              {(tab === "urban" || tab === "score") && <UrbanBasis base={base} full={full} unit={unit} />}
+              {sel && <details>
+                <summary>{sel.name} · Онооны задаргаа</summary>
+                <div>
+                  <div className={styles.selected}>
+                    <b>{UTYPE[sel.utype].label}</b>
+                    <button className="link" type="button" onClick={() => setSelected(null)}>Сонголт цуцлах</button>
+                  </div>
+                  <div className="muted">{nf(sel.area_ha, 2)} га · {nf(sel.hh)} өрх · {nf(sel.pop)} хүн · {nf(sel.sc.score)} оноо</div>
+                  <dl className={styles.scores}>
+                    {inds.filter(i => !i.ref).map(({ id }) => {
+                      const value = sel.sc.parts[id], grade = currentGrade(value);
+                      return <div key={id}>
+                        <dt>{IND[id].short}</dt>
+                        <dd className="scoreTag" style={{ background: grade.color, color: grade.ink }}>{nf(value)}</dd>
+                      </div>;
+                    })}
+                  </dl>
+                </div>
+              </details>}
+            </div>
+          </Section>
+          {access.length > 0 && <WalkingAccess access={access} pop={base.samplePop} social={tab === "social" || tab === "score" ? base.social : null} />}
+          {tab === "hazard" && (
+            <Section title="Бүх төсөл · налуугийн ангилал">
+              <Stack fmt={(v) => `${nf(v, 1)}%`} segs={data.meta.terrain.slopeShare.map((v, i) => ({ key: String(i), value: v, label: `${data.meta.terrain.slopeBreaks[i]}${i < 4 ? "–" + data.meta.terrain.slopeBreaks[i + 1] : "+"}%`, color: ["#2e7d32", "#8bc34a", "#fdd835", "#f57c00", "#b71c1c"][i] }))} />
+              <ul className="notes"><li>Өндөр {nf(data.meta.terrain.elevMin)}–{nf(data.meta.terrain.elevMax)} м · дундаж налуу {nf(data.meta.terrain.slopeMean, 1)}%</li>
+                <li>Үерийн замын зурвас {nf(data.meta.terrain.floodAreaHa, 1)} га · эгц налуу (≥{P.hazard.steepPct}%) {nf(data.meta.terrain.steepAreaHa, 1)} га</li></ul>
+            </Section>)}
+          <SectionRanking key={metric + ":" + visibleRows.map(r => r.blk).join(",")} />
+        </>}
+        <details className={styles.related}>
+          <summary>Холбоотой хэсгүүд</summary>
+          <Links items={[{ label: "Гэр, барилгын тохиромж · 5 түвшин", go: () => {
+            setSuit({ tab: "result", shown: "final" });
+            go("suit");
+            // Reapply the selected geography after changing panels. Rating levels differ between maps.
+            for (const group of ["types", "homes"] as const) {
+              for (const value of filters[group]) toggleFilter(group, value);
+            }
+            if (selected != null) setSelected(selected);
+          } }, { label: "Замын хөдөлгөөний симуляци", go: () => go("prep", "benefit", "traffic") }, { label: "Дахин төлөвлөлтийн үр өгөөж", go: () => go("prep", "benefit", "homes") }]} />
         </details>
-      </Section>
-      {tab === "score" && <WalkingAccess access={access} pop={base.samplePop} social={base.social} />}
-      {tab === "hazard" && (
-        <Section title="Бүх төсөл · налуугийн ангилал">
-          <Stack fmt={(v) => `${nf(v, 1)}%`} segs={data.meta.terrain.slopeShare.map((v, i) => ({ key: String(i), value: v, label: `${data.meta.terrain.slopeBreaks[i]}${i < 4 ? "–" + data.meta.terrain.slopeBreaks[i + 1] : "+"}%`, color: ["#2e7d32", "#8bc34a", "#fdd835", "#f57c00", "#b71c1c"][i] }))} />
-          <ul className="notes"><li>Өндөр {nf(data.meta.terrain.elevMin)}–{nf(data.meta.terrain.elevMax)} м · дундаж налуу {nf(data.meta.terrain.slopeMean, 1)}%</li>
-            <li>Үерийн замын зурвас {nf(data.meta.terrain.floodAreaHa, 1)} га · эгц налуу (≥{P.hazard.steepPct}%) {nf(data.meta.terrain.steepAreaHa, 1)} га</li></ul>
-        </Section>)}
-      {sel && (
-        <Section title={`Хэсэг ${sel.name} · ${UTYPE[sel.utype].label}`} right={<button className="link" onClick={() => setSelected(null)}>✕</button>}>
-          <div className="kpis three"><div className="kpi"><div className="kpiLabel">Талбай</div><div className="kpiVal">{nf(sel.area_ha, 2)}<span className="kpiUnit">га</span></div></div>
-            <div className="kpi"><div className="kpiLabel">Өрх / хүн</div><div className="kpiVal">{nf(sel.hh)}<span className="kpiUnit">/ {nf(sel.pop)}</span></div></div>
-            <div className="kpi"><div className="kpiLabel">Оноо</div><div className="kpiVal"><i className="sw" style={{ background: currentGrade(sel.sc.score).color }} />{nf(sel.sc.score, 0)}</div></div></div>
-          <table className="tbl"><tbody>{inds.filter((i) => !i.ref).map((ind) => {
-            const eff = normFor(ind, sel.utype, dn), v = base.raw[ind.id], s = sel.sc.parts[ind.id];
-            return <tr key={ind.id}><td>{IND[ind.id].short}</td><td className="r num">{nf(v, ind.decimals)} {IND[ind.id].unit}</td><td className="r num dim">{normText(eff, IND[ind.id].unit)}</td>
-              <td className="r"><span className="scoreTag" style={{ background: currentGrade(s).color, color: currentGrade(s).ink }}>{s == null ? "—" : nf(s, 0)}</span></td></tr>;
-          })}</tbody></table>
-        </Section>)}
-      <Section title="Хэсгийн эрэмбэ (муугаас)">
-        <div className="rank">{list.slice(0, 40).map(({ r, s }, i) => (
-          <button key={r.blk} className={selected === r.blk ? "on" : ""} onClick={() => setSelected(selected === r.blk ? null : r.blk)}>
-            <span className="num dim">{i + 1}</span><span>{r.name}</span><span className="dim">{UTYPE[r.utype].label}</span><span className="num dim">{nf(r.area_ha, 1)} га</span>
-            <span className="scoreTag" style={{ background: currentGrade(s).color, color: currentGrade(s).ink }} {...tip(scoreLabel(s))}>{s == null ? "—" : nf(s, 0)}</span>
-          </button>))}</div>
-      </Section>
-      </>
-      </>}
-      <Links items={[{ label: "Гэр, барилгын тохиромж · 5 түвшин", go: () => {
-        setSuit({ tab: "result", shown: "final" });
-        go("suit");
-        // Reapply the selected geography after changing panels. Rating levels differ between maps.
-        for (const group of ["types", "homes"] as const) {
-          for (const value of filters[group]) toggleFilter(group, value);
-        }
-        if (selected != null) setSelected(selected);
-      } }, { label: "Замын хөдөлгөөний симуляци", go: () => go("prep", "benefit", "traffic") }, { label: "Дахин төлөвлөлтийн үр өгөөж", go: () => go("prep", "benefit", "homes") }]} />
+      </div>
     </>
   );
 }

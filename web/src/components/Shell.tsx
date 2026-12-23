@@ -13,7 +13,7 @@ import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, CURRENT_LEVELS, CU
 import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
 import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
-import { DEFAULT_LAYERS, GREEN_COLORS, GREEN_ROLE, ROAD_COLORS, SCEN_ROLE, isSansarView, osmDisplay } from "./MapCanvas";
+import { DEFAULT_LAYERS, FLOOR_BREAKS, GREEN_COLORS, GREEN_ROLE, ROAD_COLORS, SCEN_ROLE, isSansarView, osmDisplay } from "./MapCanvas";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
 import Suit from "./sections/Suit";
@@ -137,6 +137,7 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
       }
     }
     else { title = "Нүүлгэлт · давхраар"; items = STATES; }
+  } else if (app.scenView === "floors") { title = "Хувилбар · давхар"; items = FLOOR_BREAKS.map(([, , c, l]) => ({ c, l }));
   } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...(layers.scenGreen ? Object.values(GREEN_ROLE) : [])].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
   if (!title && !bld && !layers.osm && !layers.gers) return null;
   let sideValue = "";
@@ -164,6 +165,23 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
   // Тайлбарыг бүхэлд нь нуух / нээх
   if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
   const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>;
+  const types = items.length > 0 && <ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>;
+  const symbols = (layers.osm || layers.gers) && <ul className="legIcons">
+    {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
+    {roads && <li><i style={{ background: ROAD_COLORS.main }} />Авто зам</li>}
+    {green && <li><i style={{ background: GREEN_COLORS.park }} />Ногоон</li>}
+    {roads && <li><i style={{ background: ROAD_COLORS.local }} />Туслах зам</li>}
+    {roads && <li><i style={{ background: ROAD_COLORS.bridge }} />Гүүр</li>}
+    {layers.gers && <li><img src={GER_ICON} alt="" />Гэр</li>}
+  </ul>;
+  if (section === "overview") return <div className="mapLegend overviewLegend">
+    {hide}
+    <div className="legGroups">
+      {types && <div><b>{title}</b>{types}</div>}
+      {bld && <BuildingLegend {...control} />}
+      {symbols && <div><b>Суурь дата</b>{symbols}</div>}
+    </div>
+  </div>;
   return <>
     {periods}
     {scoreKey && <>
@@ -187,16 +205,9 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
     {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div className={scoreKey ? "mapLegend scoreMapExtra" : compareSide ? "mapLegend " + periodStyle.compact : "mapLegend"}>
     {!scoreKey && hide}
     {title && !scoreKey && <b>{title}</b>}
-    {items.length > 0 && <ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>}
+    {types}
     {bld && <BuildingLegend {...control} />}
-    {(layers.osm || layers.gers) && <ul className="legIcons">
-      {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
-      {roads && <li><i style={{ background: ROAD_COLORS.main }} />Авто зам</li>}
-      {green && <li><i style={{ background: GREEN_COLORS.park }} />Ногоон</li>}
-      {roads && <li><i style={{ background: ROAD_COLORS.local }} />Туслах зам</li>}
-      {roads && <li><i style={{ background: ROAD_COLORS.bridge }} />Гүүр</li>}
-      {layers.gers && <li><img src={GER_ICON} alt="" />Гэр</li>}
-    </ul>}</div>}
+    {symbols}</div>}
   </>;
 }
 
