@@ -14,9 +14,11 @@ const imports = registerHooks({ resolve(id, ctx, next) {
 } });
 const { getTraffic, setTraffic, startReplay, subscribeReplay, runTraffic } = await import("../src/lib/trafficStore.ts");
 const { makeTrafficMonitor } = await import("../src/lib/traffic/trafficMonitor.ts");
+const { KTMS_CENTRE, roundabout, ktmsSnapshot } = await import("../src/lib/traffic/ktms.ts");
+const { inside } = await import("../src/lib/polygons.ts");
 const { CASES, makeSim } = await import("../src/lib/traffic/sim.ts");
 const { DAY_SECONDS, DAY_PEAK_FACTOR, dayFactor } = await import("../src/lib/traffic/diurnal.ts");
-const { exitDistances, isBus, PATIENCE_S, STEP_DT_MAX, stepCars } = await import("../src/lib/traffic/engine.ts");
+const { exitDistances, isBus, PATIENCE_S, STEP_DT_MAX, stepCars, subKey, vehicleSpace } = await import("../src/lib/traffic/engine.ts");
 imports.deregister();
 project.deregister();
 
@@ -45,6 +47,144 @@ test("current traffic uses the clipped UBHub network and all households can reac
     assert.ok(sim.poses().every(({ x, y }) => x >= xmin && x <= xmax && y >= ymin && y <= ymax));
   }
   assert.ok(sim.cars.length > 0);
+});
+
+test("KTMS yields to circulating traffic, tracks only inbound stops and releases the entry immediately when clear", async t => {
+  t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () => read("../public" + url) }));
+  const { n, net } = await makeSim("now", "soft.A");
+  assert.equal((await makeSim("plan", "soft.A")).n.ktms, undefined);
+  const links = n.ktms;
+  assert.equal(links.entry.size, 3);
+  assert.equal(links.circulating.size, 3);
+  const first = roundabout(links), second = roundabout(links);
+  const car = (key, left) => {
+    const e = key >> 1, dir = key & 1 ? -1 : 1, d = left * net.unitsPerMeter;
+    return { e, dir, v: 0, s: dir === 1 ? net.edges[e].length - d : d };
+  };
+  for (const [id, arm] of links.entry) {
+    const entrant = { ...car(id, 22), v: 8 }, ring = [...links.circulating].find(([, i]) => i === arm)[0];
+    const circle = { ...car(ring, 8), v: 4 };
+    first.update([circle, entrant]);
+    assert.ok(first.yieldGap(entrant) > 0);
+    assert.equal(first.yieldGap(circle), undefined);
+    assert.equal(second.yieldGap(entrant), undefined);
+    first.update([entrant]);
+    assert.equal(first.yieldGap(entrant), undefined, "no time lock after a gap opens");
+    // A vehicle turning out past the tunnel splitter does not cross the entering lane.
+    if (links.exits[arm] >> 1 === entrant.e) {
+      circle.route = new Map([[circle.e, entrant.e]]);
+      first.update([circle, entrant]);
+      assert.equal(first.yieldGap(entrant), undefined);
+    }
+  }
+  const entrant = car(links.entry.keys().next().value, 25);
+  const circle = car(links.circulating.keys().next().value, 10);
+  assert.equal(ktmsSnapshot(links, [entrant, circle, { ...entrant, dir: -1 }, { ...entrant, v: 4 }]).stopped, 1);
+  // From the tunnel, travel around the circle to the west instead of taking
+  // the shortcut against traffic through the southern half of the ring.
+  for (const id of links.circulating.keys()) assert.ok(net.edges[id >> 1].oneway);
+});
+
+test("KTMS lanes join continuously, face forward and clear the tunnel hatch on all six routes", async t => {
+  t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () => read("../public" + url) }));
+  const sim = await makeSim("now", "soft.A");
+  const { edges, nodes, unitsPerMeter: u } = sim.net;
+  const [cx, cy] = KTMS_CENTRE;
+  // UBHub anchors relative to the roundabout, in projected metres.
+  const west = [-447,244], east = [244,-115], south = [61,-291];
+  const w = [-118,99], nw = [-52,22], sw = [-40,-3], s = [11,-62], se = [39,-41];
+  const e = [124,-33], ne = [55,16], n = [-22,58], tunnel = [31,-122], fork = [152,-48];
+  const hatch = [[[0,-51],[20.66,-51.9],[20.14,-63.48],[22.3,-82.9],[24.5,-102.7]]];
+  const routes = [
+    [west,w,nw,sw,s,se,e,fork,east], [west,w,nw,sw,s,tunnel,south],
+    [east,fork,e,ne,n,w,west], [east,fork,e,ne,n,nw,sw,s,tunnel,south],
+    [south,tunnel,s,se,e,fork,east], [south,tunnel,s,se,ne,n,w,west],
+  ];
+  const node = ([x,y]) => nodes.findIndex(p => Math.hypot(p.x - cx - x, p.y - cy - y) < 3);
+  for (const path of routes) {
+    const way = path.map(node);
+    const links = way.slice(1).map((to, i) => {
+      const from = way[i];
+      const edge = edges.findIndex(r => r.a === from && r.b === to || !r.oneway && r.b === from && r.a === to);
+      assert.ok(edge >= 0, `missing directed link ${from} → ${to}`);
+      return { edge, dir: edges[edge].a === from ? 1 : -1 };
+    });
+    const route = new Map(links.slice(1).map(({ edge }, i) => [links[i].edge, edge]));
+    for (const ln of [0, 1]) {
+      const car = { route, ln, v: 6, len: 4.6 };
+      sim.cars = [car];
+      let prev;
+      for (const { edge, dir } of links) {
+        const { length } = edges[edge], count = Math.ceil(length / (.5 * u));
+        for (let i = 0; i <= count; i++) {
+          const d = length * i / count;
+          Object.assign(car, { e: edge, dir, s: dir === 1 ? d : length - d });
+          const [p] = sim.poses();
+          const where = `edge ${edge} lane ${ln} at ${(d/u).toFixed(1)}m`;
+          if (prev) {
+            const dx = p.x - prev.x, dy = p.y - prev.y;
+            if (i === 0) assert.ok(Math.hypot(dx, dy) < .25 * u, "jump at " + where);
+            else assert.ok(dx * p.ux + dy * p.uy > 0, "backward at " + where);
+          }
+          if (Math.abs(p.x - cx) < 35 && p.y < cy - 40) {
+            for (const dx of [-p.length / 2, 0, p.length / 2]) for (const dy of [-p.width / 2, p.width / 2]) {
+              const x = p.x - cx + dx * p.ux - dy * p.uy;
+              const y = p.y - cy + dx * p.uy + dy * p.ux;
+              assert.ok(!inside(hatch, x, y), "crossed hatching at " + where);
+            }
+          }
+          prev = p;
+        }
+      }
+    }
+  }
+});
+
+test("KTMS queues form upstream at both weekday peaks, still discharge, and ease off peak", async t => {
+  t.mock.method(globalThis, "fetch", async url => ({ ok: true, json: async () => read("../public" + url) }));
+  const sample = async hour => {
+    const sim = await makeSim("now", "soft.A");
+    const monitor = makeTrafficMonitor(sim.net, sim.n.ktms);
+    const { ktms } = sim.n;
+    let stoppedSeconds = 0, congested = false, reachedUpstream = false, discharged = false;
+    const waiting = new Map();
+    sim.setDay("work", hour * 3600 - 600);
+    // Match the UI's ten-minute seek warmup, then observe five minutes of
+    // playback. Starting from an empty network would undercount the peak.
+    sim.step(900, (cars, dt) => {
+      monitor.advance(cars, dt);
+      const count = sim.t >= 600 ? ktmsSnapshot(ktms, cars).stopped : 0;
+      stoppedSeconds += count * dt;
+      if (count && !congested) {
+        congested = monitor.snapshot(cars).junctions.congested.some(j => j.name === "КТМС-ийн тойрог");
+      }
+      const space = vehicleSpace(sim.net);
+      for (const c of cars) {
+        const key = 2*c.e + Number(c.dir < 0);
+        const approach = ktms.inbound.get(key);
+        if (waiting.has(c) && c.e !== waiting.get(c)) discharged = true;
+        if (sim.t >= 600 && approach && c.v < 1 / 3.6) {
+          waiting.set(c, c.e);
+          if (approach.upstream > 0) reachedUpstream = true;
+        }
+        if (ktms.interior.has(key)) assert.ok(c.v >= 1 / 3.6, "vehicle stopped inside the roundabout");
+        if (!sim.net.lanePaths.has(subKey(c.e, c.dir))) continue;
+        assert.ok(space.fits(c), `overlap at ${hour}h on link ${c.e} at ${sim.t}s`);
+        space.add(c);
+      }
+    });
+    return { sim, stats: monitor.snapshot(sim.cars), stoppedSeconds, reachedUpstream, discharged, congested };
+  };
+  const night = await sample(4.5), noon = await sample(12);
+  for (const hour of [8.5, 19.5]) {
+    const { sim, stats, stoppedSeconds, reachedUpstream, discharged, congested } = await sample(hour);
+    const { ktms } = sim.n;
+    assert.ok(stoppedSeconds > 2 * Math.max(night.stoppedSeconds, noon.stoppedSeconds));
+    assert.ok(congested && reachedUpstream);
+    const stopped = sim.cars.filter(c => c.v < 1 / 3.6 && ktms.inbound.has(2*c.e + Number(c.dir < 0)));
+    assert.equal(stopped.length, stats.ktms.stopped);
+    assert.ok(discharged, "the queue continues to advance");
+  }
 });
 
 test("a waiting UBHub car keeps its direction even after the patience timeout", async t => {

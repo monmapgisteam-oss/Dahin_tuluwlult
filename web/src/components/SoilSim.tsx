@@ -7,19 +7,10 @@ import { BASE_YEAR, FIRST_YEAR, SOIL_BANDS, SOIL_EARTH, SOIL_LIMIT, SOIL_YEARS, 
 import { CELL, PIT_BUFFER_M, createSoilModel, type Dem, type Field, type When } from "@/lib/soil/model";
 import { observeSoil, publishSoil } from "@/lib/soil/appearance";
 import { buildHistory, type History, type HistoryData } from "@/lib/soil/history";
+import { projectDem } from "@/lib/projectDem";
 import h from "./SoilSim.module.css";
 import { Kpi, Section, tip } from "./ui";
 import s from "./sections/Traffic.module.css";
-
-let demP: Promise<Dem | null> | undefined;
-async function loadDem(): Promise<Dem | null> {
-  const [meta, raster] = await Promise.all([fetch("/flood/meta.json"), fetch("/flood/dem.f32")]);
-  if (!meta.ok || !raster.ok) throw Error("DEM unavailable");
-  const m = await meta.json(), z = new Float32Array(await raster.arrayBuffer());
-  const res = m.res * m.demF;
-  if (!(res > 0) || !z.length || z.length !== m.demW * m.demH) throw Error("Invalid DEM");
-  return { z, x0: m.x0, y1: m.y1, res, w: m.demW, h: m.demH };
-}
 
 export function SoilScale({ display, onMap = false }: { display: SoilState["display"]; onMap?: boolean }) {
   const earth = display === "soil";
@@ -52,8 +43,7 @@ export function SoilPanel() {
   const id = useId();
   useEffect(() => {
     let off = false;
-    demP ??= loadDem().catch(() => { demP = undefined; return null; });
-    demP.then(d => { if (!off) setDem(d); });
+    projectDem().then(d => { if (!off) setDem(d); });
     setSoil({ on: true });
     return () => { off = true; publishSoil(null); setSoil({ on: false, playing: false }); };
   }, []);

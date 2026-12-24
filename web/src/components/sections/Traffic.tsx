@@ -5,10 +5,11 @@ import { useApp } from "@/lib/store";
 import { P } from "@/lib/config";
 import { nf, pct } from "@/lib/format";
 import { PLAN_NAMES } from "@/lib/plans";
-import { CASES, CLS, IDLE_COLOR, SPEED_COLOR, trafficKey, type CaseId, type Result, type SignalLight } from "@/lib/traffic/sim";
+import { CASES, CLS, IDLE_COLOR, SPEED_COLOR, trafficKey, type CaseId, type SignalLight } from "@/lib/traffic/sim";
 import { FAST_KMH, SLOW_KMH } from "@/lib/traffic/trafficSnapshot";
 import { DAY_PEAK_FACTOR, DAY_PEAKS, DAY_SECONDS, dayFactor, type TrafficDay } from "@/lib/traffic/diurnal";
 import { APPROACH_M, QUEUE_RULES } from "@/lib/traffic/junctionStats";
+import { KTMS_CENTRE } from "@/lib/traffic/ktms";
 import type { TrafficStats } from "@/lib/traffic/trafficMonitor";
 import { focusSignal, LAMP, mainHeads } from "@/lib/traffic/signalDisplay";
 import { CAR_COLORS, runTraffic, setTraffic, startReplay, subscribeReplay, useTraffic, type TrafficState } from "@/lib/trafficStore";
@@ -25,6 +26,24 @@ const clock = (t: number) => pad(t / 60) + ":" + pad(t % 60);
 const timeOfDay = (t: number) => pad(t / 3600) + ":" + clock(t % 3600);
 const hours = [0, 6, 12, 18, 24];
 const curveY = (day: TrafficDay, t: number) => 44 - 40 * dayFactor(day, t) / DAY_PEAK_FACTOR[day];
+// Зөвхөн харагдацад: 5 минутын алхамтай утгыг ±40 минутаар зөөлрүүлж, Catmull-Rom муруйгаар зурна.
+function smoothDay(day: TrafficDay) {
+  const raw = Array.from({ length: 289 }, (_, i) => curveY(day, i * 300));
+  const k = Array.from({ length: 17 }, (_, j) => Math.exp(-(((j - 8) / 4) ** 2) / 2));
+  return raw.map((_, i) => {
+    let sum = 0, w = 0;
+    k.forEach((kw, j) => { const v = raw[i + j - 8]; if (v != null) { sum += v * kw; w += kw; } });
+    return sum / w;
+  });
+}
+function smoothPath(ys: number[]) {
+  let d = `M0 ${ys[0].toFixed(2)}`;
+  for (let i = 0; i < ys.length - 1; i++) {
+    const y0 = ys[i - 1] ?? ys[i], y1 = ys[i], y2 = ys[i + 1], y3 = ys[i + 2] ?? y2;
+    d += `C${(i + 1 / 3).toFixed(2)} ${(y1 + (y2 - y0) / 6).toFixed(2)} ${(i + 2 / 3).toFixed(2)} ${(y2 - (y3 - y1) / 6).toFixed(2)} ${i + 1} ${y2.toFixed(2)}`;
+  }
+  return d;
+}
 
 function Playback({ st, daily, restart }: { st: TrafficState; daily: boolean; restart: () => void }) {
   const { day = "work", speed, playing, live } = st;
@@ -35,8 +54,9 @@ function Playback({ st, daily, restart }: { st: TrafficState; daily: boolean; re
   const atEnd = daily && t >= DAY_SECONDS;
   const time = timeOfDay(t);
   const x = t / DAY_SECONDS * 288;
-  const curve = useMemo(() => daily ? Array.from({ length: 289 }, (_, i) =>
-    (i ? "L" : "M") + i + " " + curveY(day, i * 300).toFixed(2)).join("") : "", [daily, day]);
+  const ys = useMemo(() => daily ? smoothDay(day) : [], [daily, day]);
+  const curve = useMemo(() => ys.length ? smoothPath(ys) : "", [ys]);
+  const yAt = (sec: number) => { const f = Math.min(288, Math.max(0, sec / 300)), i = Math.floor(f), a = ys[i] ?? 44; return a + ((ys[i + 1] ?? a) - a) * (f - i); };
 
   // Preview a drag locally. Only rebuild the network once the user releases.
   function seek(seconds: number, play = playing) {
@@ -85,7 +105,7 @@ function Playback({ st, daily, restart }: { st: TrafficState; daily: boolean; re
         <path d={curve + "V46H0Z"} fill={`url(#${id})`} />
         <path d={curve} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         <line x1={x} x2={x} y1="0" y2="46" stroke="var(--ink-2)" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-        <path d={`M${x} ${curveY(day, t)}h0`} strokeLinecap="round" stroke="currentColor" strokeWidth="6" vectorEffect="non-scaling-stroke" />
+        <path d={`M${x} ${yAt(t)}h0`} strokeLinecap="round" stroke="currentColor" strokeWidth="6" vectorEffect="non-scaling-stroke" />
       </svg>
       <div className={s.track}><i style={{ width: t / DAY_SECONDS * 100 + "%" }} /></div>
       <input type="range" min={0} max={DAY_SECONDS} step={60} value={t}
@@ -211,7 +231,6 @@ function TrafficSignals() {
           </svg>{name}</span>{lamp(main.phase)}{lamp(main.leftPhase) ?? <span>–</span>}{lamp(cross?.phase)}
         </button>;
       })}
-      <small>Байршил · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a> · UBHub</small>
     </div>
   </details>;
 }
@@ -228,12 +247,6 @@ export default function Traffic() {
   const sides: CaseId[] = compare ? ["now", "plan"] : [st.view];
   const labelFor = (id: CaseId) => id === "now" ? "Одоо · UBHub" : PLAN_NAMES[scen.id];
   const live = st.scen === key ? st.live : null;
-  const busy = CASES.find(c => c.id === st.busy);
-  const row = (label: string, f: (r: Result) => string, hint?: string) => (
-    <tr><td {...(hint ? tip(hint) : {})}>{label}</td>{CASES.map(({ id }) => {
-      const result = st.results[id];
-      return <td key={id} className="r num">{result ? f(result) : st.err ? "—" : "…"}</td>;
-    })}</tr>);
   return (
     <Section title={daily ? "24 цагийн хөдөлгөөн" : "Өглөөний оргил цаг"}>
       {!compare && <div className="trafBar">
@@ -242,6 +255,19 @@ export default function Traffic() {
             onClick={() => setTraffic({ view: c.id })} {...tip(c.note)}>{c.label}</button>))}</div>
       </div>}
       <Playback st={st} daily={daily} restart={() => setRestart(n => n + 1)} />
+      {daily && live?.sides.now?.ktms && <button type="button" className={s.circle}
+        aria-label="КТМС-ийн тойрог руу ойртуулах" onClick={() => focusSignal(KTMS_CENTRE)}
+        {...tip("Тойрог руу ойртуулах · 3 орцод 1 км/ц хүрэхгүй хурдтай машин · 2023 оны тооллого, загварын тооцоо")}>
+        <span className={s.circleTitle}>
+          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
+            <path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/>
+          </svg>
+          КТМС-ийн тойрог <small className="muted">Загвар</small>
+          <span>Зогссон <b>{nf(live.sides.now.ktms.stopped)}</b></span>
+        </span>
+        <span className={s.approaches}>{live.sides.now.ktms.arms.map(a =>
+          <span key={a.name}>{a.name} <b>{nf(a.stopped)}</b></span>)}</span>
+      </button>}
       {daily && <TrafficSignals />}
       {st.replayError ? <p className="statusErr" role="alert">{st.replayError}</p>
         : !live ? <div className="muted" role="status">Хөдөлгөөнийг бэлтгэж байна…</div>
@@ -250,22 +276,6 @@ export default function Traffic() {
       {st.err && st.err !== st.replayError && <p className="statusErr" role="alert">{st.err}</p>}
       {live && sides.map(id => live.sides[id] && <Movement key={id} id={id}
         label={labelFor(id)} stats={live.sides[id]} />)}
-      <details className={s.details} key={compare ? "pair" : "single"} open={!compare}>
-      <summary>{daily ? "Өглөөний оргил цагийн дундаж" : "Дундаж үзүүлэлт"}
-        {busy && <span className="muted">{busy.label} · {pct(100 * st.prog)}</span>}
-      </summary>
-      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th>{CASES.map((c) => <th key={c.id} className="r">{c.label}</th>)}</tr></thead><tbody>
-        {row("Өрх", (r) => nf(r.hh))}
-        {row("Гэрээс гарах машин/цаг", (r) => nf(r.genH), `Өрх × ${T.carsPerHh} машин × оргил цагт гарах ${Math.round(T.peakShare * 100)}%`)}
-        {row("Замын урт, км", (r) => nf(r.km, 1))}
-        {row("Дундаж хурд, км/ц", (r) => nf(r.kmh, 1))}
-        {row("Зогссон хугацаа, %", (r) => nf(r.stopped, 0), "Хэмжилтийн хугацаанд 1 км/ц-аас бага хурдтай байсан хувь")}
-        {row("Гол замд гарах хүртэл, мин", (r) => nf(r.tripMin, 1), "Гэрээс гараад хамгийн ойрын гол замын гарцад хүрэх дундаж хугацаа")}
-        {row("Гарч амжсан машин/цаг", (r) => nf(r.tripsH))}
-        {row("Үйлчилсэн эрэлт, %", (r) => nf(r.served, 0), "Гарч амжсан / гэрээс гарсан машин")}
-        {row("Сүлжээнд байгаа машин", (r) => nf(r.cars), "Хэмжилтийн төгсгөлд")}
-      </tbody></table>
-      </details>
     </Section>
   );
 }

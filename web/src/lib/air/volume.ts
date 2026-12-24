@@ -2,11 +2,13 @@ import type SceneView from "@arcgis/core/views/SceneView";
 import { AIR_SCALE, type AirScene } from "./appearance";
 import { briggsRural, downwind, windAt } from "./dispersion";
 import type { Stove } from "./fields";
+import { HOUSE_FLUE } from "./stoveHouses";
 
 // analysis/11_ger_model.py, ger.glb: local +X points east, Y is up. The
 // skirt goes 0.45 m underground. The nominal 3.75 m symbol height includes it.
 const GER_FLUE = { east: .24, height: 3.30, bore: .132 };
 type XY = { x: number; y: number };
+export type HouseCenters = ReadonlyMap<number, XY & { floors: number }>;
 
 // Service centroids have more precision than the exported household positions.
 // Match only the same ger, once per source, and keep the PM coordinates intact.
@@ -76,12 +78,13 @@ function smokeAtlas() {
 }
 
 type Origin = { sx: number; sy: number; depth: number; px: number; seed: number };
-type Emitter = Origin & { ger: boolean; length: number; lift: number; width: number; intensity: number; terrainRise: number };
+type Emitter = Origin & { bore: number; length: number; lift: number; width: number; intensity: number; terrainRise: number };
 type Haze = Origin & { opacity: number; span: number };
 
 /** Project anchored emitters once per view change. Keep perspective depth
  * for each one so a leaning plume foreshortens as the camera orbits it. */
-export function projectVolume(view: SceneView, scene: AirScene, smoke: boolean, locate?: ReturnType<typeof gerLocator>) {
+export function projectVolume(view: SceneView, scene: AirScene, smoke: boolean,
+  locate?: ReturnType<typeof gerLocator>, houseCenters?: HouseCenters) {
   if (!view.ready || !view.container || !view.groundView) return;
   const terrain = view.groundView.elevationSampler;
   if (!terrain) return;
@@ -121,22 +124,27 @@ export function projectVolume(view: SceneView, scene: AirScene, smoke: boolean, 
   }
 
   for (const s of sources) {
-    const center = s.ger && locate ? locate(s) : { x: s.x / AIR_SCALE, y: s.y / AIR_SCALE };
+    const house = !s.ger && s.bid != null ? houseCenters?.get(s.bid) : undefined;
+    // A filtered or still-loading roof must not leave a floating jet or pin.
+    if (houseCenters && !s.ger && !house) continue;
+    const center = house ?? (s.ger && locate ? locate(s) : { x: s.x / AIR_SCALE, y: s.y / AIR_SCALE });
     const ground = terrain.elevationAt(center.x, center.y);
     if (!Number.isFinite(ground) || ground === terrain.noDataValue) continue;
     // SceneView samples elevation at the object's base, not under its offset chimney.
     const y = center.y;
     const x = center.x + (s.ger ? GER_FLUE.east * Math.cosh(y / 6378137) : 0);
-    const height = s.ger ? GER_FLUE.height : wind.wake.H;
+    const height = s.ger ? GER_FLUE.height : house
+      ? (house.floors === 2 ? HOUSE_FLUE.double : HOUSE_FLUE.single) : wind.wake.H;
+    const bore = s.ger ? GER_FLUE.bore : house ? HOUSE_FLUE.bore : 0;
     const seed = Math.abs(Math.floor(s.x * 13 + s.y * 37));
     const length = 48 + Math.min(52, speed * 16) + seed % 47;
     const o = origin(x, y, ground + height, length + 24, seed);
-    if (!o || (s.ger && obscured(o))) continue;
+    if (!o || (bore > 0 && obscured(o))) continue;
     const end = smoke ? terrain.elevationAt(x + dx * length / AIR_SCALE, y + dy * length / AIR_SCALE) : ground;
     const terrainRise = Number.isFinite(end) && end !== terrain.noDataValue ? Math.max(0, end - ground) : 0;
     const lift = (15 + seed % 15) / (1 + .12 * speed);
     const intensity = 1 - Math.exp(-s.q * rate / .005);
-    emitters.push({ ...o, ger: !!s.ger, length, terrainRise, lift, intensity, width: briggsRural(wind.cls, length).sy });
+    emitters.push({ ...o, bore, length, terrainRise, lift, intensity, width: briggsRural(wind.cls, length).sy });
   }
 
   // The broad advected haze uses mass-weighted horizontal positions from the
@@ -211,7 +219,7 @@ export function paintVolume(ctx: CanvasRenderingContext2D, volume: NonNullable<R
   for (const o of volume.emitters) {
     const lifetime = o.length / speed + 2;
     const angle = ((o.seed % 101) / 100 - .5) * .23;
-    if (o.ger && o.px > 1) {
+    if (o.bore > 0 && o.px > 1) {
       // At street level the flue is only a few pixels wide. Sample densely at
       // its lip, increasing spacing as the smoke entrains air and expands.
       const count = Math.min(96, Math.round(36 + o.px * 3));
@@ -228,7 +236,7 @@ export function paintVolume(ctx: CanvasRenderingContext2D, volume: NonNullable<R
         const roll = Math.sin(phase + 2.3 * a) + .48 * Math.sin(phase * .3 + 5.6 * a);
         const curl = Math.sin(phase * .7 + 3.1 * a) + .32 * Math.cos(phase + 8.5 * a);
         const spread = .48 * up + (.18 + .5 * o.width / o.length) * along;
-        const size = GER_FLUE.bore * 1.8 + spread * (1 + .16 * roll);
+        const size = o.bore * 1.8 + spread * (1 + .16 * roll);
         const sway = Math.min(2.8, .16 * spread) * Math.min(1, age * 2);
         const rise = up + t * o.terrainRise + .45 * sway * roll;
         const across = angle * along + sway * curl;

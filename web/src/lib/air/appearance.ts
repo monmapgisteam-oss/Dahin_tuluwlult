@@ -1,4 +1,5 @@
 import { AIR_BANDS } from "./airStore";
+import { paintCalm, type CalmScene } from "./calm";
 import { downwind, windAt, type PlumeCase, type Grid } from "./dispersion";
 import type { HourGrid, Stove } from "./fields";
 
@@ -74,12 +75,13 @@ function haze(values: Float32Array, nx: number) {
 }
 
 export type AirScene = {
-  field: HourGrid; grid: Grid; sources: Stove[]; wind: PlumeCase; rate: number;
+  calm?: false; field: HourGrid; grid: Grid; sources: Stove[]; wind: PlumeCase; rate: number;
 };
+export type AirMapScene = AirScene | CalmScene;
 
 export type StoveLayers = { gers: boolean; buildings: boolean };
 
-// Only local chimney jets and markers follow the structure layers. The field
+// Only local chimney jets follow the structure layers. The field
 // still represents all emissions, including sources on hidden layers.
 export function visibleStacks(scene: AirScene, layers: StoveLayers): AirScene {
   if (layers.gers && layers.buildings) return scene;
@@ -87,25 +89,27 @@ export function visibleStacks(scene: AirScene, layers: StoveLayers): AirScene {
 }
 
 // Sample the original 20 m cell, never the composited colour or the visual haze.
-export function sampleAir({ grid, field }: AirScene, x: number, y: number) {
+export function sampleAir({ grid, field }: AirMapScene, x: number, y: number) {
   const i = Math.floor((x * AIR_SCALE - grid.x0) / grid.cell);
   const j = Math.floor((y * AIR_SCALE - grid.y0) / grid.cell);
   if (i < 0 || j < 0 || i >= grid.nx || j >= grid.ny) return null;
   return field.values[j * grid.nx + i];
 }
 
-export function makeRaster(scene: AirScene, pm: boolean) {
-  const { field, grid, wind } = scene, { nx, ny } = grid;
-  const factor = pm ? 1 : 4;
+export function makeRaster(scene: AirMapScene, pm: boolean) {
+  const { field, grid } = scene, { nx, ny } = grid;
+  const factor = pm || scene.calm ? 1 : 4;
   const canvas = document.createElement("canvas");
   canvas.width = nx * factor; canvas.height = ny * factor;
   const ctx = canvas.getContext("2d")!;
   const img = ctx.createImageData(canvas.width, canvas.height), buf = img.data;
-  if (pm) {
-    paintConcentration(buf, field.values, grid);
+  if (pm || scene.calm) {
+    if (scene.calm) paintCalm(buf, field.values, grid);
+    else paintConcentration(buf, field.values, grid);
     ctx.putImageData(img, 0, 0);
     return { canvas, animate: null };
   }
+  const { wind } = scene;
   const density = haze(field.values, nx);
   const noise = turbulence(), [dx, dy] = downwind(wind.sector);
   const u = windAt(wind.u10, wind.wake.H, wind.cls);

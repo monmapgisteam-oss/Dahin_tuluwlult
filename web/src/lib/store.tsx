@@ -7,6 +7,7 @@ import type { Unit, SFeat, SStreet, ScenOpt } from "./model";
 import { isGone, type Site } from "./planLand";
 import { INIT_SCREEN, withRelocation, type Inventory, type Focus, type Screen, type SuitFilter } from "./screening";
 import type { BenefitId } from "./benefit";
+import type { UnitArea } from "./polygons";
 
 export type Section = "overview" | "current" | "suit" | "prep" | "scenario" | "assume";
 export type Meta = {
@@ -15,8 +16,8 @@ export type Meta = {
   parcelGrp: Record<string, { n: number; ha: number }>;
   terrain: { source: string; hasDsm: boolean; slopeMean: number; slopeShare: number[]; slopeBreaks: number[]; elevMin: number; elevMax: number; floodAreaHa: number; steepAreaHa: number; maxAccHa: number };
 };
-export type Dw = { keep?: boolean; /** талбай (A/B) бүрд төлөвлөлтөөр чөлөөлөгдөж, шинэ сууцанд шилжих өрх эсэх */ gone?: Record<Site, boolean>; approx?: number; blk: number; pop: number; kind: string; lon: number; lat: number; d: Record<string, number> };
-export type Data = { inventory: Inventory; meta: Meta; units: Unit[]; dw: Dw[]; feats: SFeat[]; streets: SStreet[] };
+export type Dw = { /** зуухтай: гэр эсвэл яндантай байшин */ stove?: boolean; stoveBid?: number; keep?: boolean; /** талбай (A/B) бүрд төлөвлөлтөөр чөлөөлөгдөж, шинэ сууцанд шилжих өрх эсэх */ gone?: Record<Site, boolean>; approx?: number; blk: number; pop: number; kind: string; lon: number; lat: number; d: Record<string, number> };
+export type Data = { inventory: Inventory; meta: Meta; units: Unit[]; unitAreas: UnitArea[]; dw: Dw[]; feats: SFeat[]; streets: SStreet[]; /** яндантай байшингийн bid */ stoveBid: number[] };
 export type PrepView = "reloc" | "cost" | "site" | "benefit";
 export type BenefitPage = "overview" | "detail" | "traffic" | "air" | "soil" | "finance";
 export type DN = Record<string, { far: number; bcr: number }>;
@@ -123,15 +124,19 @@ export function Provider({ children }: { children: ReactNode }) {
       if (s?.cost) setCost({ ...DEFAULT_COST, ...s.cost, usd: { ...DEFAULT_COST.usd, ...s.cost.usd } });
     } catch {}
     const load = new AbortController();
-    Promise.all(["meta.json", "units.geojson", "dwellings.json", "plans.geojson", "plan_streets.geojson", "screening.json"]
+    Promise.all(["meta.json", "units.geojson", "dwellings.json", "plans.geojson", "plan_streets.geojson", "screening.json", "stoves.json"]
       .map(file => j("/data/" + file, load.signal)))
-      .then(([meta, u, d, f, s, inventory]) => {
+      .then(([meta, u, d, f, s, inventory, stoves]) => {
+        // Both arrays follow occupied buildings ordered by bid in 24_stoves.py.
+        const stoveDw = new Map<number, number>(stoves.dw.map((index: number, i: number) => [index, stoves.bid[i]]));
         if (load.signal.aborted) return;
         const keepDid = new Set<number>(inventory.keepDid);
         const ci = (n: string) => d.cols.indexOf(n);
         setData({
           meta, inventory, units: withRelocation(u.features.map((x: { properties: Unit }) => x.properties), inventory.assets),
-          dw: d.rows.map((r: (number | string)[], i: number) => ({ keep: keepDid.has(i + 1), gone: { A: isGone("A", "d", i + 1), B: isGone("B", "d", i + 1) }, blk: r[ci("blk")], pop: r[ci("pop")], kind: r[ci("kind")], approx: r[ci("approx")] ?? 0, lon: r[ci("lon")], lat: r[ci("lat")], d: { bus: r[ci("bus")], kinder: r[ci("kinder")], school: r[ci("school")], health: r[ci("health")], schoolpub: r[ci("schoolpub")], healthfam: r[ci("healthfam")] } })),
+          unitAreas: u.features,
+          stoveBid: stoves.bid,
+          dw: d.rows.map((r: (number | string)[], i: number) => ({ stove: r[ci("kind")] === "ger" || stoveDw.has(i), stoveBid: stoveDw.get(i), keep: keepDid.has(i + 1), gone: { A: isGone("A", "d", i + 1), B: isGone("B", "d", i + 1) }, blk: r[ci("blk")], pop: r[ci("pop")], kind: r[ci("kind")], approx: r[ci("approx")] ?? 0, lon: r[ci("lon")], lat: r[ci("lat")], d: { bus: r[ci("bus")], kinder: r[ci("kinder")], school: r[ci("school")], health: r[ci("health")], schoolpub: r[ci("schoolpub")], healthfam: r[ci("healthfam")] } })),
           feats: f.features.map((x: { properties: SFeat; geometry: { type: string; coordinates: number[][][] | number[][][][] } }) => ({ ...x.properties, c: centre(x.geometry) })), streets: s.features.map((x: { properties: SStreet }) => x.properties),
         });
       }).catch((e) => { if (!load.signal.aborted) setErr(String(e)); });

@@ -4,8 +4,8 @@ export type When = "before" | "after";
 type Summary = { max: number; over50: number; over15: number };
 export type HourGrid = Summary & { values: Float32Array };
 export type Day = Summary & { pop50: number };
-// Only the 3D renderer needs to distinguish a modelled ger flue from a house.
-export type Stove = PointSource & { ger?: boolean };
+// The renderer joins a house stove to its roof by building ID. Dispersion always uses x/y.
+export type Stove = PointSource & { ger?: boolean; bid?: number };
 export type AirInput = {
   grid: Grid;
   sources: Record<When, Stove[]>; // q is the relative weight of each stove

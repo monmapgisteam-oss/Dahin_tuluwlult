@@ -17,7 +17,7 @@ const unit = (blk, hh, added, moved) => {
   u.after.green = (hh + added) * 20;
   u.before.access.school = { people: 100, reached: 20 };
   u.after.access.school = { people: 100, reached: 80 };
-  return { ...u, blk, lowHh: hh, newHh: added, removedHh: moved, homes: added - moved,
+  return { ...u, blk, lowHh: hh, stoveHh: hh, stoveMovingHh: moved, newHh: added, removedHh: moved, homes: added - moved,
     green: u.after.green - u.before.green, stove: moved * 0.4, latrine: moved * 0.4 };
 };
 const group = [unit(1, 100, 180, 50), unit(2, 230, 0, 0), unit(3, 10, 30, 10), unit(4, 20, 10, 0)];

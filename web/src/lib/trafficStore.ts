@@ -60,7 +60,7 @@ export function runTraffic(scen: string) {
   return () => { cancelled = true; if (state.busy) setTraffic({ busy: null }); };
 }
 
-/** Эхний 5 минутын дундаж хурд. Бүрэн хэмжилт дуусмагц зураг түүнийг ашиглана. */
+/** Бэлтгэл үеийн дундаж хурд. Бүрэн хэмжилт дуусмагц зураг түүнийг ашиглана. */
 function previewRoads(sim: Sim): Result["edge"] {
   return sim.net.edges.map((edge, i) => {
     const c = sim.n.file.edges[edge.src].c;
@@ -152,9 +152,10 @@ export function startReplay(scen: string, mode: CaseId | "compare") {
   async function prepare() {
     sims = await Promise.all(ids.map(id => makeSim(id, scen, 7)));
     if (disposed) return;
-    monitors = sims.map(sim => makeTrafficMonitor(sim.net));
+    monitors = sims.map(sim => makeTrafficMonitor(sim.net, sim.n.ktms));
     // Бэлтгэл үеийг хэсэгчлэн гүйцэтгэж газрын зургийн удирдлагыг чөлөөтэй үлдээнэ.
-    const warmup = 300;
+    // Allow trips from the far side of the crop to reach the circle and queue.
+    const warmup = daily ? 600 : 300;
     if (daily) sims.forEach(sim => sim.setDay(day, startTime - warmup));
     let start = performance.now();
     for (let second = 0; second < warmup; second++) {

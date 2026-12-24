@@ -17,7 +17,8 @@ const SURVIVAL = Math.exp(-LOSS), INPUT = (1 - SURVIVAL) / LOSS;
 
 export type When = "before" | "after";
 /** North-first raster. Origin at upper left corner, horizontal units EPSG:3857, z in metres. */
-export type Dem = { z: Float32Array; x0: number; y1: number; res: number; w: number; h: number };
+export type { Dem } from "../projectDem";
+import type { Dem } from "../projectDem";
 /** South-first, lower left corner, local ground metres (EPSG:3857 × SOIL_SCALE). */
 export type Grid = { x0: number; y0: number; nx: number; ny: number; cell: number };
 /** Dwelling as proxy for pit location. weight is expected pits, retired a fraction, n retained kg N/year. */

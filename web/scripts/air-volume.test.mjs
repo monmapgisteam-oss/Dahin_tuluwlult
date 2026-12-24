@@ -93,6 +93,50 @@ test("at street level a closer surface can hide a ger jet without removing its P
   assert.deepEqual(behindWall.haze, open.haze);
 });
 
+test("the house ID anchors both the smoke and pin to the rendered one- or two-storey roof", () => {
+  const view = cameraForTest(), scene = sceneForTest();
+  scene.sources[0].bid = 7;
+  const original = structuredClone(scene);
+  // The nearest roof is not necessarily the correct one.
+  const houses = new Map([[9, { x: 0, y: 0, floors: 1 }], [7, { x: 12, y: 18, floors: 1 }]]);
+  const project = smoke => projectVolume(view, scene, smoke, undefined, houses).emitters[0];
+  for (const [floors, height] of [[1, 5.1], [2, 8]]) {
+    houses.get(7).floors = floors;
+    const jet = project(true);
+    assert.equal(jet.sx, 412);
+    assert.ok(Math.abs(jet.sy - (300 - 18 - 6.2 - height)) < 1e-6);
+    assert.ok(jet.bore > 0);
+    const pin = project(false);
+    assert.equal(pin.sx, jet.sx);
+    assert.equal(pin.sy, jet.sy);
+  }
+  assert.deepEqual(scene, original);
+});
+
+test("missing and occluded house models suppress only local jets and markers", () => {
+  const view = cameraForTest(), scene = sceneForTest();
+  scene.sources[0].bid = 7;
+  view.camera.tilt = 86;
+  view.camera.position.z = 12;
+  view.camera.position.y = -70;
+  const houses = new Map([[7, { x: 0, y: 0, floors: 2 }]]);
+  const project = () => projectVolume(view, scene, true, undefined, houses);
+  const open = project();
+  assert.equal(open.emitters.length, 1);
+  assert.ok(open.haze.length);
+  view.toMap = () => ({ x: 0, y: -15, z: 9 });
+  assert.equal(project().emitters.length, 0);
+  assert.deepEqual(project().haze, open.haze);
+  view.toMap = () => null;
+  houses.clear();
+  assert.equal(project().emitters.length, 0);
+  assert.deepEqual(project().haze, open.haze);
+  assert.equal(projectVolume(view, scene, false, undefined, houses).emitters.length, 0);
+  assert.equal(projectVolume(view, scene, true).emitters.length, 1);
+  scene.sources.push({ x: 0, y: 1, q: 1, ger: true });
+  assert.equal(project().emitters.length, 1);
+});
+
 test("paused smoke is repeatable, moves on playback and does not alter the visual field", t => {
   const previous = globalThis.document;
   const atlas = {
@@ -123,21 +167,24 @@ test("paused smoke is repeatable, moves on playback and does not alter the visua
 
   // Sample the first puff at multiple playback phases. It must never detach
   // from the pipe as subsequent puffs move and grow.
-  scene.sources[0].ger = true;
   view.camera.position.y = -50;
   view.camera.position.z = 11;
   view.camera.tilt = 86;
-  const near = projectVolume(view, scene, true);
-  const tip = near.emitters[0];
-  for (const time of [0, .02, 1, 7.34, 90]) {
-    const draws = [];
-    const ctx = { drawImage(_, sx, sy, sw, sh, x, y, w, h) {
-      draws.push({ x: x + w / 2, y: y + h / 2, w, alpha: this.globalAlpha });
-    } };
-    paintVolume(ctx, near, time, { canvas: {}, setTransform() {}, clearRect() {}, drawImage() {} });
-    const first = draws.at(-1);
-    assert.ok(Math.hypot(first.x - tip.sx, first.y - tip.sy) < .01);
-    assert.ok(first.alpha > .1 && first.w < .3 * tip.px);
-    assert.ok(draws.at(-6).y < first.y && draws.at(-6).w > first.w);
+  const houses = new Map([[7, { x: 12, y: 16, floors: 2 }]]);
+  for (const source of [{ ger: true }, { bid: 7 }]) {
+    scene.sources = [{ x: 0, y: 0, q: 1, ...source }];
+    const near = projectVolume(view, scene, true, undefined, houses);
+    const tip = near.emitters[0];
+    for (const time of [0, .02, 1, 7.34, 90]) {
+      const draws = [];
+      const ctx = { drawImage(_, sx, sy, sw, sh, x, y, w, h) {
+        draws.push({ x: x + w / 2, y: y + h / 2, w, alpha: this.globalAlpha });
+      } };
+      paintVolume(ctx, near, time, { canvas: {}, setTransform() {}, clearRect() {}, drawImage() {} });
+      const first = draws.at(-1);
+      assert.ok(Math.hypot(first.x - tip.sx, first.y - tip.sy) < .01);
+      assert.ok(first.alpha > .1 && first.w < (source.ger ? .3 : .4) * tip.px);
+      assert.ok(draws.at(-6).y < first.y && draws.at(-6).w > first.w);
+    }
   }
 });

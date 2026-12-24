@@ -189,6 +189,8 @@ export type NetEdge = Segment & {
   /** Хашлага хоорондын өргөнөөс тогтоосон нэг эгнээний өргөн (м). */
   laneWidthM?: number;
   vlim?: number;
+  /** Modelled speed through a tight bend (m/s), separate from the road limit. */
+  bendSpeed?: number;
   oneway?: boolean;
 };
 
@@ -226,6 +228,8 @@ export const subKey = (edge: number, dir: 1 | -1, ln = 0): number =>
 const keyFwd = (key: number): boolean => Math.floor(key / LANE_SLOTS) % 2 === 0;
 
 export type Network = {
+  /** Directed links with continuous marked lanes, keyed by subKey(edge, dir). */
+  lanePaths?: ReadonlyMap<number, (car: Car) => Pose | undefined>;
   /** Урьдчилж гарц сонгосон одоогийн сүлжээнд түгжрэлээс болж буцаж эргэхгүй. */
   noUTurns?: boolean;
   /** Дахин төлөвлөлт төсөлд нэмсэн: орц/гарцын зангилаанууд (заавал биш) — байвал захын мухрын дүрмийг орлоно. */
@@ -1364,7 +1368,7 @@ type Pose = ReturnType<typeof poseAt>;
 type LaneTurn = { from: number; to: number; ln: number; through: boolean; reach: number; start: Pose; end: Pose };
 
 /** Эрмитийн муруй хоёр үзүүртээ замын чиглэлтэй шүргэлцэнэ. */
-function turnPose(a: Pose, b: Pose, t: number, r: number): Pose {
+export function turnPose(a: Pose, b: Pose, t: number, r: number): Pose {
   const t2 = t * t;
   const t3 = t2 * t;
   const h01 = 3 * t2 - 2 * t3;
@@ -1382,7 +1386,7 @@ function turnPose(a: Pose, b: Pose, t: number, r: number): Pose {
 }
 
 /** Тэнхлэгээс баруун тийш шилжүүлсэн эгнээний төв. */
-function offsetPose(p: Pose, off: number): Pose {
+export function offsetPose(p: Pose, off: number): Pose {
   return { x: p.x + p.uy * off, y: p.y - p.ux * off, ux: p.ux, uy: p.uy };
 }
 
@@ -1433,7 +1437,9 @@ function pathPose(net: Network, car: Car, s: number): Pose {
 }
 
 /** Автобусны урд, хойд үзүүрийг замналаас авч эргэлт дээрх чиглэлийг олно. */
-export function carPose(net: Network, car: Car): Pose {
+export function carPose(net: Network, car: Car): Pose & { guided?: boolean } {
+  const guided = net.lanePaths?.get(subKey(car.e, car.dir))?.(car);
+  if (guided) return { ...guided, guided: true };
   const p = pathPose(net, car, car.s);
   if (!isBus(car) || (!net.directed && !sharedAxis(net, net.edges[car.e]))) return p;
   const h = carLen(car) / 2 * net.unitsPerMeter;
@@ -1571,6 +1577,9 @@ export function stepCars(
    */
   plan: SignalPlan = DEFAULT_SIGNAL_PLAN,
   turnChoice?: TurnChoice,
+  merge?: { continuous: ReadonlySet<number>; yieldGap(c: Car): number | undefined;
+    followsArm(c: Car, next: number, dir: number): boolean;
+    approachLane(c: Car, e: number, dir: number): number | undefined },
 ): void {
   if (dt <= 0 || !cars.length) return;
 
@@ -1593,6 +1602,12 @@ export function stepCars(
    * тэр нэг цэг рүү үсэрч, бие бие дээрээ бууна.
    */
   const leadIdx = new Array<number>(cars.length).fill(-1);
+  // The lane around the tunnel splitter is shorter than its routing link.
+  // Also check the actual vehicle centres when following across short arcs.
+  const bumperGap = (c: Car, lead: Car) => {
+    const a = carPose(net, c), b = carPose(net, lead);
+    return Math.hypot(a.x - b.x, a.y - b.y) - (carLen(c) + carLen(lead)) * upm / 2;
+  };
   for (const idx of lanes.values()) {
     idx.sort((p, q) => cars[p].s - cars[q].s);
     // dir=+1 бол s ӨСӨХ тийш явна → урдах нь дараагийнх; dir=−1 бол эсрэгээр
@@ -1602,6 +1617,9 @@ export function stepCars(
       if (ahead !== undefined) {
         gap[me] = Math.abs(cars[ahead].s - cars[me].s)
           - ((carLen(cars[me]) + carLen(cars[ahead])) / 2) * upm;
+        if (gap[me] < 35 * upm && net.lanePaths?.has(subKey(cars[me].e, cars[me].dir))) {
+          gap[me] = Math.min(gap[me], bumperGap(cars[me], cars[ahead]));
+        }
         // Огцом тахирт нэг эгнээний хоёр машины хоорондох бодит зай
         // тэнхлэг дагуух нумын уртаас богино. Автобусны буланд зай үлдээнэ.
         if (gap[me] < 12 * upm && (isBus(cars[me]) || isBus(cars[ahead]))) {
@@ -1659,7 +1677,17 @@ export function stepCars(
   // шинээр орсон машины аль ойрыг нь тооцно.
   const probe = net.directed ? realClearance(net, cars, time, plan, dt) : null;
   const entrySpace = (c: Car, next: number, node: number) => {
-    const lane = entryOf(next, net.edges[next].a === node ? 1 : -1);
+    const dir = net.edges[next].a === node ? 1 : -1;
+    // Follow the moving tail in the same lane through a curve or fork.
+    // Using the emptiest lane here causes hard braking at the graph vertex.
+    if (merge?.continuous.has(node) || merge?.followsArm(c, next, dir)) {
+      const ln = c.ln ?? 0, key = subKey(next, dir, ln);
+      const line = lanes.get(key);
+      const tail = line?.[dir === 1 ? 0 : line.length - 1];
+      const lead = tail == null ? undefined : cars[tail];
+      return { ln, clear: laneFront.get(key), speed: lead?.v ?? 0, lead, red: false };
+    }
+    const lane = entryOf(next, dir);
     const obstacle = probe?.(c, next, node);
     if (obstacle && Number.isFinite(obstacle.clear) && obstacle.clear <= (lane.clear ?? Infinity)) {
       return { ...lane, ...obstacle };
@@ -1749,6 +1777,7 @@ export function stepCars(
   const groups = net.directed ? realJunctions(net) : null;
   const group = (n: number) => groups?.[n] ?? n;
   const isJunction = (n: number): boolean => {
+    if (merge?.continuous.has(n)) return false;
     const arms = net.nodes[group(n)].out;
     return arms.length >= 3 || (arms.length === 2 && edgeLanes(net.edges[arms[0]]) !== edgeLanes(net.edges[arms[1]]));
   };
@@ -1762,6 +1791,15 @@ export function stepCars(
   const nextLane = (c: Car, next: number, node: number, travel: Pt, need: number) => {
     const edge = net.edges[next];
     const dir = edge.a === node ? 1 : -1;
+    // A bend in a pair of continuous lanes isn't a request to change lanes.
+    // Wait for space in the same lane even when its neighbour is free.
+    if (merge?.followsArm(c, next, dir) ||
+        (net.lanePaths?.has(subKey(c.e, c.dir)) && net.lanePaths.has(subKey(next, dir)))) {
+      const ln = c.ln ?? 0;
+      return { ln, clear: laneFront.get(subKey(next, dir, ln)) };
+    }
+    const target = net.lanePaths?.has(subKey(next, dir)) ? merge?.approachLane(c, next, dir) : undefined;
+    if (target != null) return { ln: target, clear: laneFront.get(subKey(next, dir, target)) };
     const free = entrySpace(c, next, node);
     if (!sharedAxis(net, net.edges[c.e]) || !sharedAxis(net, edge) || edgeLanes(edge) < 2) return free;
     const h = outHeading(edge, node);
@@ -2006,6 +2044,11 @@ export function stepCars(
     let g = gap[i] / upm;
     let vl = leadV[i];
     let yielding = false;
+    const stop = merge?.yieldGap(c);
+    if (stop != null) {
+      if (stop < g) { g = stop; vl = 0; }
+      yielding = true;
+    }
     // ── УЛААН ГЭРЛИЙН ЗОГСОЛТ — ЗУРААСАН ДЭЭР ──
     // `gerlen_dohio` line ирмэгийг огтолсон ЯГ ТЭР цэгт (`stopBars`) зогсоно —
     // дэлгэц дээрх улаан зураас ба зогсох байрлал үргэлж таарна. Шугамыг аль
@@ -2041,7 +2084,12 @@ export function stepCars(
         if (net.directed && c.approach && c.approach.to !== ei) continue;
         if (!canEnter(net, ei, endNode, c.e)) continue;
         anyCand = true;
-        const { clear, speed, red: stop } = entrySpace(c, ei, endNode);
+        const ahead = entrySpace(c, ei, endNode);
+        const { clear, speed, red: stop } = ahead;
+        if ("lead" in ahead && ahead.lead?.e === ei && leadIdx[i] < 0) {
+          const actual = bumperGap(c, ahead.lead) / upm;
+          if (actual < g) { g = actual; vl = speed; }
+        }
         if (clear === undefined) { bestClear = Infinity; break; }
         if (clear > bestClear) { bestClear = clear; bestSpeed = speed; red = stop; }
       }
@@ -2076,7 +2124,16 @@ export function stepCars(
 
     /** Ирмэгийн хурдны хязгаар (өгөгдөлд байвал) — машины өөрийн хурдыг давахгүй */
     const vCap = Math.min(c.vmax, net.edges[c.e]?.vlim ?? Infinity);
-    let want = vCap;
+    let want = Math.min(vCap, net.edges[c.e].bendSpeed ?? Infinity);
+    // Slow down for the bend on the chosen route before entering it.
+    if (net.lanePaths && c.route) {
+      const next = c.route.get(c.e);
+      const bend = next == null ? undefined : net.edges[next]?.bendSpeed;
+      if (bend != null && bend < want) {
+        const room = (c.dir === 1 ? net.edges[c.e].length - c.s : c.s) / upm;
+        want = Math.min(want, Math.sqrt(bend * bend + 2 * DEC * Math.max(0, room - c.v * dt)));
+      }
+    }
     // Хос урсгалыг холбосон богино нумд орохоосоо өмнө удааширна.
     if (net.directed) {
       const e = net.edges[c.e], room = (e.length - c.s) / upm;

@@ -26,7 +26,7 @@ import { useFloodView, useSuitImage } from "@/lib/suitStore";
 import Prep from "./sections/Prep";
 import Scenario from "./sections/Scenario";
 import Assume from "./sections/Assume";
-import { useAir } from "@/lib/air/airStore";
+import { HOUSE_STOVE, useAir } from "@/lib/air/airStore";
 import { AirScale } from "./AirSim";
 import { BASE_YEAR, FIRST_YEAR, setSoil, useSoil } from "@/lib/soil/soilStore";
 import { SoilCompareValue, SoilScale } from "./SoilSim";
@@ -144,7 +144,7 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
       }
     }
     else if (prepView === "benefit" && benefit === "stove" && airOn) {
-      title = air.display === "pm" ? "PM2.5, мкг/м³" : "Утааны тархалт";
+      title = air.display === "calm" ? "Утаа · Салхигүй" : air.display === "pm" ? "PM2.5, мкг/м³" : "Утааны тархалт";
       items = [];
     }
     else if (prepView === "benefit" && benefit === "latrine" && soilOn) {
@@ -213,9 +213,9 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
   if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
   const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>;
   const types = items.length > 0 && <ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>;
-  const symbols = (layers.osm || layers.gers || (airOn && air.chimneys) || (soilOn && soil.sources)) && <ul className="legIcons">
+  const symbols = (layers.osm || layers.gers || airOn || (soilOn && soil.sources)) && <ul className="legIcons">
     {soilOn && soil.sources && <li><i style={{ background: "#422211", border: "1px solid #fff3ce", borderRadius: "50%" }} />Эх үүсвэр ≈</li>}
-    {airOn && air.chimneys && <li><i style={{ background: "#593422", border: "1px solid #ffe1ac", borderRadius: "50%" }} />Яндан</li>}
+    {airOn && layers.buildings && <li><i style={{ background: HOUSE_STOVE, border: "1px solid #5a2f17" }} />Яндантай байшин</li>}
     {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
     {roads && <li><i style={{ background: ROAD_COLORS.main }} />Авто зам</li>}
     {green && <li><i style={{ background: GREEN_COLORS.park }} />Ногоон</li>}
@@ -254,7 +254,7 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
     {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div className={scoreKey ? "mapLegend scoreMapExtra" : compareSide ? "mapLegend " + periodStyle.compact : "mapLegend"}>
     {!scoreKey && hide}
     {title && !scoreKey && <b>{title}</b>}
-    {airOn && <AirScale smoke={air.display === "smoke"} onMap />}
+    {airOn && <AirScale display={air.display} onMap />}
     {soilOn && <SoilScale display={soil.display} onMap />}
     {types}
     {bld && <BuildingLegend {...control} />}
@@ -282,7 +282,7 @@ function Inner() {
   // Эдгээр хэсгээс бусад руу гарахад өмнөх давхаргын төлөв буцна.
   const preLayers = useRef<Record<string, boolean> | null>(null);
   useEffect(() => {
-    const preset = pollutionPage === "air" ? ["gers", "boundary"] :
+    const preset = pollutionPage === "air" ? ["buildings", "gers", "boundary"] :   // хэрэглэгчийн хүсэлт (2026-12-24): агаарын бохирдол дээр барилга асна
       pollutionPage === "soil" ? ["buildings", "gers", "boundary"] :
       overviewPair ? ["units", "buildings", "gers", "osm", "boundary", "scenGreen"] :
       ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];

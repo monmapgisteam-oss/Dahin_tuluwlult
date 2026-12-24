@@ -1,11 +1,12 @@
 import { edgeLanes, outHeading, type BoundaryEntry, type Car, type Network } from "./engine";
+import { KTMS_COUNTS, type ktmsApproaches } from "./ktms";
 
 type Route = ReadonlyMap<number, number>;
 const direction = (edge: number, dir: 1 | -1) => edge * 2 + (dir === 1 ? 0 : 1);
 
 /** Routes on the clipped UBHub pavement. Each orientation of a two-way road
  * is a distinct state, so the cost of an exit cannot include reversing. */
-export function currentRoutes(net: Network, classes: number[]) {
+export function currentRoutes(net: Network, classes: number[], links: ReturnType<typeof ktmsApproaches>, hourly: number) {
   const { edges, nodes, unitsPerMeter: upm } = net;
   const portals = [...net.portalSet!];
   const arcs = edges.flatMap(({ a, b }, i) => [
@@ -116,10 +117,17 @@ export function currentRoutes(net: Network, classes: number[]) {
   }
 
   const exits = portals.map(to => ({ to, ...towards([to]) }));
-  const entrances = entries.map(entry => {
+  // An outbound tunnel trip shares the entry edge in reverse. Match the
+  // transition onto the ring so only inbound demand contributes to the count.
+  function entryArm(route: Route) {
+    for (const [id, arm] of links.entry) if (route.get(id >> 1) === links.outgoing[arm]) return arm;
+    return -1;
+  }
+  const baseline = KTMS_COUNTS.map(() => 0);
+  const choices = entries.map(entry => {
     const s = direction(entry.e, entry.dir);
     const origin = arcs[s].from;
-    const options: { route: Route; weight: number }[] = [];
+    const options: { route: Route; weight: number; arm: number }[] = [];
     for (const exit of exits) {
       if (exit.to === origin) continue;
       const path = exit.trace(s);
@@ -129,17 +137,33 @@ export function currentRoutes(net: Network, classes: number[]) {
       // Prefer direct cross-site travel to a short detour between adjacent portals.
       const seconds = exit.cost[s] + edges[entry.e].length / upm / (edges[entry.e].vlim ?? 8);
       const weight = Math.min(1, reach / 700) * (reach / seconds) ** 2;
-      options.push({ route: itinerary(path), weight });
+      const route = itinerary(path);
+      options.push({ route, weight, arm: entryArm(route) });
     }
     if (!options.length) throw Error("Гарц хүртэлх зам тасарсан байна");
     const total = options.reduce((a, b) => a + b.weight, 0);
+    for (const o of options) {
+      o.weight /= total;
+      if (o.arm >= 0) baseline[o.arm] += hourly * o.weight;
+    }
+    return { options, bus: entry.ln === edgeLanes(edges[entry.e]) - 1 ? busRoutes.get(origin) : undefined };
+  });
+
+  // The peak count covers a larger catchment than the clipped model and
+  // includes local trips. Blend part of the gap into through arrivals only.
+  const peakBlend = .3, throughShare = .9;
+  const extra = baseline.map((v, i) => v > 0 ? peakBlend * Math.max(0, throughShare * KTMS_COUNTS[i] / v - 1) : 0);
+  const entrances = choices.map(({ options, bus }) => {
+    const weights = options.map(o => ({ ...o, gain: o.weight * (extra[o.arm] ?? 0) }));
+    const gain = weights.reduce((sum, o) => sum + o.gain, 0);
     return {
-      bus: entry.ln === edgeLanes(edges[entry.e]) - 1 ? busRoutes.get(origin) : undefined,
-      choose: (rnd: number) => {
-        let n = rnd * total;
-        return (options.find(o => (n -= o.weight) <= 0) ?? options[0]).route;
+      bus, gain,
+      choose: (rnd: number, peak = 0) => {
+        let n = rnd * (1 + peak * gain);
+        return (weights.find(o => (n -= o.weight + peak * o.gain) <= 0) ?? weights[0]).route;
       },
     };
   });
-  return { entries, entrances, fromHome };
+  const totalGain = entrances.reduce((sum, e) => sum + e.gain, 0);
+  return { entries, entrances, fromHome, totalGain };
 }

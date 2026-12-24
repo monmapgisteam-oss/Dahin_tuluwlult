@@ -1,14 +1,15 @@
 import type SceneView from "@arcgis/core/views/SceneView";
 import type MapView from "@arcgis/core/views/MapView";
 import { watch } from "@arcgis/core/core/reactiveUtils";
-import { AIR_SCALE, makeRaster, makeWisps, visibleStacks, type AirScene, type StoveLayers } from "./appearance";
+import { AIR_SCALE, makeRaster, makeWisps, visibleStacks, type AirMapScene, type AirScene, type StoveLayers } from "./appearance";
+import type { CalmScene } from "./calm";
 import { downwind, windAt } from "./dispersion";
-import { gerLocator, paintVolume, projectVolume } from "./volume";
+import { gerLocator, paintVolume, projectVolume, type HouseCenters } from "./volume";
 import type { When } from "./fields";
 import type { AirState } from "./airStore";
 
-type Frame = Record<When, AirScene | null> & { air: AirState };
-type Listener = (scene: AirScene | null, air?: AirState) => void;
+type Frame = Record<When, AirMapScene | null> & { air: AirState };
+type Listener = (scene: AirMapScene | null, air?: AirState) => void;
 let frame: Frame | null = null;
 const listeners = new Set<() => void>();
 
@@ -27,6 +28,42 @@ export function observeAir(side: When | undefined, draw: Listener) {
 
 type View = MapView | SceneView;
 type Stack = { sx: number; sy: number; len: number; heading: number; seed: number; q: number };
+
+// Anchor the peak marker to the same cell centre as the map and hover value.
+function markPeak(ctx: CanvasRenderingContext2D, view: View, { field, hotspot }: CalmScene, dpr: number) {
+  if (!hotspot || !view.center) return;
+  const p = view.center.clone();
+  p.x = hotspot.x;
+  p.y = hotspot.y;
+  if (view.type === "3d") {
+    const ground = view.groundView?.elevationSampler;
+    if (!ground) return;
+    const z = ground.elevationAt(p.x, p.y);
+    if (!Number.isFinite(z) || z === ground.noDataValue) return;
+    p.z = z;
+  }
+  const pt = view.toScreen(p);
+  if (!pt || pt.x < 0 || pt.x > view.width || pt.y < 0 || pt.y > view.height) return;
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.translate(pt.x, pt.y);
+  ctx.fillStyle = "#161f33";
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+  ctx.font = "600 12px system-ui";
+  const label = ["Оргил", hotspot.unit, field.max.toFixed(1)].filter(Boolean).join(" · ");
+  const half = Math.ceil(ctx.measureText(label).width / 2) + 10;
+  const dx = Math.max(half + 4 - pt.x, Math.min(0, view.width - half - 4 - pt.x));
+  const dy = pt.y > 41 ? -25 : 25;
+  ctx.beginPath(); ctx.roundRect(dx - half, dy - 12, half * 2, 24, 8);
+  ctx.fillStyle = "#141d30f2"; ctx.fill();
+  ctx.lineWidth = 1; ctx.stroke();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#fff";
+  ctx.fillText(label, dx, dy);
+  ctx.restore();
+}
 
 function projectStacks(view: MapView, scene: AirScene) {
   const { wind, sources } = scene;
@@ -54,10 +91,10 @@ function projectStacks(view: MapView, scene: AirScene) {
 }
 
 export function drawAir(canvas: HTMLCanvasElement, view: View, side: When | undefined,
-  gerCenters: readonly { x: number; y: number }[], layers: StoveLayers) {
+  gerCenters: readonly { x: number; y: number }[], layers: StoveLayers, houseCenters?: HouseCenters) {
   const ctx = canvas.getContext("2d")!;
   const locate = view.type === "3d" ? gerLocator(gerCenters) : undefined;
-  let current: AirScene | null = null, visible: AirScene | null = null, options: AirState | undefined;
+  let current: AirMapScene | null = null, visible: AirScene | null = null, options: AirState | undefined;
   let raster: ReturnType<typeof makeRaster> | undefined;
   let wisps: ReturnType<typeof makeWisps> | undefined;
   let volume: ReturnType<typeof projectVolume>;
@@ -77,7 +114,7 @@ export function drawAir(canvas: HTMLCanvasElement, view: View, side: When | unde
   const camera = watch(() => view.type === "2d"
     ? [view.center?.x, view.center?.y, view.rotation, view.resolution, view.width, view.height]
     : [view.camera, view.width, view.height, view.ready, view.updating], refresh);
-  // Finer terrain tiles can shift the whole ger after the camera stops.
+  // Finer terrain tiles can shift a modelled building after the camera stops.
   let elevation: { remove(): void } | undefined;
   const ground = view.type === "3d" ? watch(() => view.groundView?.elevationSampler, sampler => {
     elevation?.remove();
@@ -87,7 +124,7 @@ export function drawAir(canvas: HTMLCanvasElement, view: View, side: When | unde
   const unsubscribe = observeAir(side, (scene, air) => {
     if (scene?.field !== current?.field || options?.display !== air?.display) {
       // Blend only consecutive hours of the same running scenario.
-      const blend = air?.playing && options?.playing && scene && current &&
+      const blend = air?.playing && options?.playing && scene && current && !scene.calm && !current.calm &&
         options.display === air.display && current.sources === scene.sources && current.grid === scene.grid &&
         air.hour === (options.hour + 1) % 24;
       prev = blend ? raster?.canvas : undefined;
@@ -97,7 +134,7 @@ export function drawAir(canvas: HTMLCanvasElement, view: View, side: When | unde
     }
     if (!air?.playing) prev = undefined;
     current = scene;
-    visible = scene && visibleStacks(scene, layers);
+    visible = scene && !scene.calm ? visibleStacks(scene, layers) : null;
     options = air;
     refresh();
   });
@@ -142,11 +179,15 @@ export function drawAir(canvas: HTMLCanvasElement, view: View, side: When | unde
       ctx.drawImage(raster.canvas, 0, 0);
       ctx.restore();
     }
+    if (scene.calm) {
+      markPeak(ctx, view, scene, dpr);
+      return;
+    }
     const smoke = air.display === "smoke" && scene.rate > 0 && scene.field.max > 0;
-    if (visible && (air.chimneys || smoke)) {
+    if (visible && smoke) {
       if (view.type === "2d") projected ??= projectStacks(view, visible);
       else {
-        volume ??= projectVolume(view, visible, smoke, locate);
+        volume ??= projectVolume(view, visible, smoke, locate, houseCenters);
         if (smoke && volume) {
           ctx.save();
           ctx.scale(dpr, dpr);
@@ -167,23 +208,6 @@ export function drawAir(canvas: HTMLCanvasElement, view: View, side: When | unde
         const span = len * wisps.h / wisps.w;
         ctx.drawImage(wisps.canvas, 0, (seed % wisps.count) * wisps.h, wisps.w, wisps.h, 0, -span / 2, len, span);
       }
-      ctx.restore();
-    }
-    if (air.chimneys && (projected || volume)) {
-      ctx.save();
-      ctx.scale(dpr, dpr);
-      ctx.fillStyle = "#593422";
-      ctx.strokeStyle = "#ffe1ac";
-      ctx.lineWidth = .85;
-      ctx.beginPath();
-      for (const stack of projected?.stacks ?? volume?.emitters ?? []) {
-        const { sx, sy } = stack;
-        const len = "len" in stack ? stack.len : stack.px * stack.length;
-        const r = Math.max(1.3, Math.min(3.6, len / 30));
-        ctx.moveTo(sx + r, sy);
-        ctx.arc(sx, sy, r, 0, 2 * Math.PI);
-      }
-      ctx.fill(); ctx.stroke();
       ctx.restore();
     }
     if (animate || prev) request();

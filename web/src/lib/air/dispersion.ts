@@ -45,8 +45,9 @@ export function downwind(sector: number): XY {
   const a = (sector * 22.5) * Math.PI / 180;
   return [-Math.sin(a), -Math.cos(a)];
 }
+export const windAtHeight = (u10: number, z: number, cls: Stability) => u10 * (Math.max(z, 1) / 10) ** P_EXP[cls];
 /** Ялгарлын өндөр дэх салхины хурд (м/с), хамгийн багадаа 1 м/с (тайван үед Гауссын загвар хүчингүй) */
-export const windAt = (u10: number, z: number, cls: Stability) => Math.max(1, u10 * (Math.max(z, 1) / 10) ** P_EXP[cls]);
+export const windAt = (u10: number, z: number, cls: Stability) => Math.max(1, windAtHeight(u10, z, cls));
 
 export type PlumeCase = { u10: number; sector: number; cls: Stability; wake: Wake; vs: number; maxDist: number };
 type Table = { step: number; sy: Float64Array; sz: Float64Array; dep: Float64Array; u: number };

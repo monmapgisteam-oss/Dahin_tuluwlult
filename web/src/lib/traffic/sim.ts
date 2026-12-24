@@ -1,7 +1,7 @@
 // Замын хөдөлгөөний симуляцийн жолоодлого — Сэлбэ төслийн микросимуляцийн хөдөлгүүр (./engine) дээр.
 // Одоо: analysis/ubhub_traffic.py. Төлөвлөлт: analysis/13_traffic.py. Эрэлт (params.json → traffic, ТААМАГЛАЛ):
 //   • оргил цагт өрх бүрээс carsPerHh × peakShare машин гарч, хамгийн ойрын гол замын гарц руу явна
-//   • гол замын орц бүрээс throughPerEntryH машин/цаг дамжин өнгөрнө (тооллогын өгөгдөл байхгүй)
+//   • орц бүрийн суурь урсгал throughPerEntryH машин/цаг. КТМС-ээр дамжих чиглэлийн оргил эрэлтийг тооллогоор тохируулна.
 // Хэмжилт: тогтворжуулалтын дараах measureS секундэд дундаж хурд, зогссон хувь, гарах хугацаа, ирмэг бүрийн хурд.
 import { P } from "../config";
 import ubhub from "@/config/ubhub.json";
@@ -9,6 +9,7 @@ import { boundaryEntries, buildNetwork, carLen, carPose, carWidth, edgeLanes, is
   type BoundaryEntry, type Car, type EdgeAttrs, type Network, type Pt, type SignalDef, type SignalLine, type SignalPhase, type SignalPlan, type SpawnTable } from "./engine";
 import { currentRoutes } from "./currentRoutes";
 import { currentSignals } from "./currentSignals";
+import { ktmsApproaches, ktmsLoad, roundabout } from "./ktms";
 import { dayFactor, type TrafficDay } from "./diurnal";
 import { speedBin } from "./trafficSnapshot";
 
@@ -22,7 +23,7 @@ export type NetFile = {
   alt?: Record<string, { hh: number; h: number[] }>;
 };
 export type SignalLight = SignalLine & { phase: SignalPhase; leftPhase?: SignalPhase };
-export type Net = { key: string; file: NetFile; net: Network; entries: BoundaryEntry[]; routes?: ReturnType<typeof currentRoutes>; signalPlan?: SignalPlan };
+export type Net = { key: string; file: NetFile; net: Network; entries: BoundaryEntry[]; routes?: ReturnType<typeof currentRoutes>; signalPlan?: SignalPlan; ktms?: ReturnType<typeof ktmsApproaches> };
 
 // Assumed two-stage timing. If only the main road is marked, the second
 // stage is a pedestrian crossing interval without a moving vehicle group.
@@ -76,8 +77,9 @@ export function loadNet(key: string): Promise<Net> {
       const ps = new Set<number>();
       net.nodes.forEach((n, i) => { if ((current || n.out.length === 1) && file.portals.some((q) => Math.abs(q[0] - n.x) < 2 && Math.abs(q[1] - n.y) < 2)) ps.add(i); });
       net.portalSet = ps;
-      const routes = current ? currentRoutes(net, net.edges.map(e => file.edges[e.src].c)) : undefined;
-      return { key, file, net, routes, signalPlan, entries: routes?.entries ?? boundaryEntries(net) };
+      const ktms = current ? ktmsApproaches(net) : undefined;
+      const routes = ktms ? currentRoutes(net, net.edges.map(e => file.edges[e.src].c), ktms, T.throughPerEntryH) : undefined;
+      return { key, file, net, routes, signalPlan, entries: routes?.entries ?? boundaryEntries(net), ktms };
     })();
     cache.set(key, p); p.catch(() => cache.delete(key));
   }
@@ -101,9 +103,10 @@ export class Sim {
   private tbl: SpawnTable; private rnd: () => number; private due = 0; private dueIn: number[]; private pending = 0;
   private lamHome: number; private lamIn: number;
   private busDue: number[];
+  private merge?: ReturnType<typeof roundabout>;
   private daily?: { day: TrafficDay; start: number };
   setDay(day: TrafficDay, start: number) { this.daily = { day, start }; }
-  // A seek replays five minutes before the selected time. Use that same
+  // A seek replays traffic before the selected time. Use that same
   // signed clock for the stop bars and the lights, including across midnight.
   // A non-daily UBHub run measures the morning peak with constant demand.
   private get signalTime() {
@@ -123,6 +126,7 @@ export class Sim {
   edgeV: Float64Array; edgeN: Float64Array;
   constructor(readonly n: Net, readonly hh: number, h: number[], seed = 7, homeFactor = 1) {
     this.net = n.net; this.tbl = demandTable(n, h); this.rnd = rng(seed);
+    if (n.ktms) this.merge = roundabout(n.ktms);
     if (!(homeFactor>0 && homeFactor<=1)) throw new Error("Гэрээс гарах эрэлтийн хувь буруу");
     this.lamHome = (hh * T.carsPerHh * T.peakShare * homeFactor) / 3600; this.lamIn = T.throughPerEntryH / 3600;
     this.dueIn = n.entries.map(() => n.routes ? this.rnd() : 0);
@@ -142,13 +146,14 @@ export class Sim {
     for (const h of subSteps(dt)) {
       this.t += h; this.mT += h;
       const demand = this.daily ? dayFactor(this.daily.day, this.daily.start + this.t) : 1;
+      const peak = this.n.routes && this.daily ? ktmsLoad(this.daily.day, this.signalTime) : 1;
       // Selbe estimates simultaneous vehicles as 5% of the hour's volume.
       // Keep origins separate so a slow approach cannot fill the whole map.
       let homes = Infinity, places = Infinity;
       if (this.n.routes) {
         const target = 3600 * .05 * demand;
         homes = Math.round(this.lamHome * target);
-        places = Math.round(this.lamIn * this.n.entries.length * target);
+        places = Math.round(this.lamIn * (this.n.entries.length + peak * this.n.routes.totalGain) * target);
         for (const c of this.cars) if (c.leaving) homes--; else places--;
       }
       // гэрээс гарах машин
@@ -162,9 +167,10 @@ export class Sim {
       // гол замаар дамжих урсгал
       this.n.entries.forEach((en, i) => {
         if (places <= 0) return;
-        this.dueIn[i] += this.lamIn * h * demand * (0.6 + 0.8 * this.rnd());
-        if (this.dueIn[i] < 1) return;
         const source = this.n.routes?.entrances[i];
+        const rate = this.lamIn * (1 + peak * (source?.gain ?? 0));
+        this.dueIn[i] += rate * h * demand * (0.6 + 0.8 * this.rnd());
+        if (this.dueIn[i] < 1) return;
         // Count a scheduled bus in the existing main-road flow, on the outer lane.
         const share = source?.bus ? busShare * edgeLanes(this.net.edges[en.e]) : 0;
         const bus = this.busDue[i] + share >= 1;
@@ -172,11 +178,12 @@ export class Sim {
         if (!this.fits(c)) return;
         if (source) {
           this.busDue[i] += share - Number(bus);
-          c.route = bus ? source.bus : source.choose(this.rnd());
+          c.route = bus ? source.bus : source.choose(this.rnd(), peak);
         }
         this.dueIn[i]--; this.cars.push(c); places--;
       });
-      stepCars(this.net, this.cars, h, this.rnd, this.signalTime, this.n.signalPlan);
+      this.merge?.update(this.cars);
+      stepCars(this.net, this.cars, h, this.rnd, this.signalTime, this.n.signalPlan, undefined, this.merge);
       let k = 0;
       for (const c of this.cars) {
         if (c.done) { if (c.leaving && c.bornT != null) { this.trips++; this.tripS += this.t - c.bornT; } continue; }
@@ -197,7 +204,9 @@ export class Sim {
   private position(c: Car) {
     const p = carPose(this.net, c), edge = this.net.edges[c.e];
     const radii = this.n.file.edges[edge.src].clearanceDm;
-    if (!radii) return p;
+    // Calibrated lanes already follow the individual carriageways. Clamping
+    // to the shared graph axis here would pull them back across the islands.
+    if (!radii || p.guided) return p;
     const t = Math.max(0, Math.min(1, c.s / edge.length)) * (radii.length - 1);
     const i = Math.min(Math.floor(t), radii.length - 2);
     const radius = (radii[i] + (radii[i + 1] - radii[i]) * (t - i)) / 10;

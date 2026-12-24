@@ -36,7 +36,8 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
   const [movers, setMovers] = useState(false);
   const cohort = movers ? impact.removedHh : impact.lowHh;
   const gers = movers ? impact.movingGers : impact.gerHh;
-  const { before: b, after: a, retired, cleaned, pending } = environmentalLoad(cohort, cost.coalT, input, impact.removedHh);
+  const { before: b, after: a, retired, cleaned, pending } = environmentalLoad(cohort, cost.coalT, input, impact.removedHh,
+    movers ? impact.stoveMovingHh : impact.stoveHh, impact.stoveMovingHh);
   const change = (old: number | null, next: number | null) =>
     old == null || next == null || old === 0 ? "—" : signed(100 * (next - old) / old, 1) + "%";
   const tonnes = (kg: number | null) => kg == null ? null : kg / 1000;
