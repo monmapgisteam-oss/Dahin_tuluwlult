@@ -15,6 +15,7 @@ import { Flag, HBars, Kpi, Num, Section, Tabs } from "../ui";
 import CitizenOverview from "./CitizenOverview";
 import Traffic from "./Traffic";
 import { AirPanel } from "../AirSim";
+import { SoilPanel } from "../SoilSim";
 
 type Comparison = [string, number | null, number | null, number?];
 function Compare({ rows }: { rows: Comparison[] }) {
@@ -35,7 +36,8 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
   const [movers, setMovers] = useState(false);
   const cohort = movers ? impact.removedHh : impact.lowHh;
   const gers = movers ? impact.movingGers : impact.gerHh;
-  const { before: b, after: a, retired, cleaned, pending } = environmentalLoad(cohort, cost.coalT, input, impact.removedHh);
+  const { before: b, after: a, retired, cleaned, pending } = environmentalLoad(cohort, cost.coalT, input, impact.removedHh,
+    movers ? impact.stoveMovingHh : impact.stoveHh, impact.stoveMovingHh);
   const change = (old: number | null, next: number | null) =>
     old == null || next == null || old === 0 ? "—" : signed(100 * (next - old) / old, 1) + "%";
   const tonnes = (kg: number | null) => kg == null ? null : kg / 1000;
@@ -228,7 +230,7 @@ export default function Benefits() {
   const { summary } = benefitScope(ben, rows, visibleRows, selected);
   const def = BENEFITS.find(b => b.id === benefit)!;
   const title = benefit === "stove" ? "Яндан ба PM2.5 ялгарал" : benefit === "latrine" ? "Нүхэн жорлон ба хөрс" : def.title;
-  const rank = page === "detail" || page === "soil" ? ranks(ben, visibleRows, benefit) : null;
+  const rank = page === "detail" ? ranks(ben, visibleRows, benefit) : null;
   const needsSurvey = isService(benefit) || benefit === "green";
   const status = needsSurvey && ben.status !== "ready";
   return <>
@@ -243,7 +245,10 @@ export default function Benefits() {
     {page === "air" && <><AirPanel />
       <details><summary>Зуух, түлшний тохиргоо</summary><Environmental impact={summary} air /></details>
     </>}
-    {(page === "detail" || page === "soil") && <>
+    {page === "soil" && <><SoilPanel />
+      <details><summary>Нүхэн жорлон, азотын тохиргоо</summary><Environmental impact={summary} air={false} /></details>
+    </>}
+    {page === "detail" && <>
       {page === "detail" && <select aria-label="Газрын зурагт харуулах үр өгөөж" value={benefit} onChange={e => openBenefit("detail", e.target.value as BenefitId)}>
         {BENEFITS.filter(b => b.id !== "traffic" && b.id !== "stove" && b.id !== "latrine").map(b => <option value={b.id} key={b.id}>{b.label}</option>)}
       </select>}

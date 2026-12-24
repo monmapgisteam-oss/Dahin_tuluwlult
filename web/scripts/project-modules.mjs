@@ -11,7 +11,7 @@ export const registerProject = () => registerHooks({
     if (id.startsWith("@/config/")) {
       return { url: new URL(id.slice(2), root).href, importAttributes: { type: "json" }, shortCircuit: true };
     }
-    if (ctx.parentURL?.startsWith(root.href) && id.startsWith("./")) {
+    if (ctx.parentURL?.startsWith(root.href) && (id.startsWith("./") || id.startsWith("../"))) {
       return { url: new URL(id + (id === "./store" ? ".tsx" : ".ts"), ctx.parentURL).href, shortCircuit: true };
     }
     return next(id, ctx);

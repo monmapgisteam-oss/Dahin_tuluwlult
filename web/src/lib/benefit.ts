@@ -64,6 +64,8 @@ export type Impact = {
   before: Timepoint; after: Timepoint;
   sameHome: Record<Service, SameHome>;
   newHh: number; removedHh: number; homes: number; lowHh: number; gerHh: number; movingGers: number;
+  /** зуухтай өрх (гэр + яндантай байшин, stoves.json) ба тэдгээрээс нүүх нь */
+  stoveHh: number; stoveMovingHh: number;
   stove: number; latrine: number | null; green: number | null;
 };
 export type UnitBenefit = Impact & { blk: number; scope: boolean };
@@ -101,10 +103,11 @@ export function greenPerPerson(t: Timepoint) {
 }
 
 /** Нэг бүлэг өрхийн жилийн ачаалал. Зөвхөн нүүх өрхөөс холболтын тоог авна. */
-export function environmentalLoad(households: number, fuel: number, r: Rates, movingHh = households) {
+/** stoveHh: зуухтай өрх (бүх байшин биш, зөвхөн яндантай). Өгөхгүй бол бүх гэр, байшин. */
+export function environmentalLoad(households: number, fuel: number, r: Rates, movingHh = households, stoveHh = households, stoveMoving = movingHh) {
   const eligible = Math.min(households, Math.max(0, movingHh));
-  const stove = households * r.stoveShare / 100;
-  const heat = eligible * r.stoveShare / 100 * (r.heatShare / 100);
+  const stove = stoveHh * r.stoveShare / 100;
+  const heat = Math.min(stoveHh, Math.max(0, stoveMoving)) * r.stoveShare / 100 * (r.heatShare / 100);
   const pit = r.pitShare == null ? null : households * r.pitShare / 100;
   const sewer = r.pitShare == null ? null : eligible * r.pitShare / 100 * (r.sewerShare / 100);
   function quantities(stoves: number, heating: number, pitHomes: number | null) {
@@ -134,7 +137,7 @@ function emptyImpact(before: number | null, after: number | null): Impact {
   return {
     before: timepoint(before), after: timepoint(after),
     sameHome: { bus: pair(), kinder: pair(), school: pair(), health: pair() },
-    newHh: 0, removedHh: 0, homes: 0, lowHh: 0, gerHh: 0, movingGers: 0,
+    newHh: 0, removedHh: 0, homes: 0, lowHh: 0, gerHh: 0, movingGers: 0, stoveHh: 0, stoveMovingHh: 0,
     stove: 0, latrine: null, green: gap(before, after),
   };
 }
@@ -144,7 +147,7 @@ export function sumImpacts(units: Iterable<UnitBenefit>, projectGreen?: [number,
   const total = emptyImpact(0, 0);
   total.latrine = 0;
   for (const u of units) {
-    for (const k of ["newHh", "removedHh", "homes", "lowHh", "gerHh", "movingGers", "stove"] as const) total[k] += u[k];
+    for (const k of ["newHh", "removedHh", "homes", "lowHh", "gerHh", "movingGers", "stoveHh", "stoveMovingHh", "stove"] as const) total[k] += u[k];
     total.latrine = total.latrine == null || u.latrine == null ? null : total.latrine + u.latrine;
     for (const key of SERVICES) {
       const pair = total.sameHome[key], row = u.sameHome[key];
@@ -226,6 +229,9 @@ export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: R
     if (!u) return;
     const low = w.kind === "house" || w.kind === "ger";
     if (low) u.lowHh += w.pop / P.pop.hhSize;
+    const stove = w.stove ?? low;
+    if (stove) u.stoveHh += w.pop / P.pop.hhSize;
+    if (stove && w.gone?.[scen.site]) u.stoveMovingHh += w.pop / P.pop.hhSize;
     if (w.kind === "ger") u.gerHh += w.pop / P.pop.hhSize;
     add(u, "before", w.pop, i, w);
     if (w.gone?.[scen.site]) { u.removedHh += w.pop / P.pop.hhSize; if (w.kind === "ger") u.movingGers++; }
@@ -240,7 +246,7 @@ export function computeBenefit(data: Data, rows: Row[], scen: ScenOpt, radius: R
   });
   for (const u of units.values()) {
     u.homes = u.newHh - u.removedHh;
-    const model = environmentalLoad(u.removedHh, 0, inputs);
+    const model = environmentalLoad(u.removedHh, 0, inputs, u.removedHh, u.stoveMovingHh);
     u.stove = model.heat;
     u.latrine = model.sewer;
   }
@@ -310,7 +316,7 @@ export function mapPair(u: Impact, id: Exclude<BenefitId, "traffic">, r: Rates):
   if (isService(id)) return [coverage(u.before, id), coverage(u.after, id)];
   if (id === "green") return [u.before.green, u.after.green];
   if (id === "homes") return [u.before.pop / P.pop.hhSize, u.after.pop / P.pop.hhSize];
-  const load = environmentalLoad(u.lowHh, 0, r, u.removedHh);
+  const load = environmentalLoad(u.lowHh, 0, r, u.removedHh, u.stoveHh, u.stoveMovingHh);
   return id === "stove" ? [load.before.stoves, load.after.stoves] : [load.before.pitHomes, load.after.pitHomes];
 }
 

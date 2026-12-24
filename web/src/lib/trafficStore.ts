@@ -1,6 +1,6 @@
 // Замын хөдөлгөөний симуляцийн төлөв: самбар (Traffic.tsx), газрын зураг (MapCanvas), тайлбар гурав хуваалцана.
 import { useSyncExternalStore } from "react";
-import { CLS, makeSim, measure, type CaseId, type Result, type Sim } from "./traffic/sim";
+import { CLS, makeSim, measure, type CaseId, type Result, type SignalLight, type Sim } from "./traffic/sim";
 import { STEP_DT_MAX, type Car } from "./traffic/engine";
 import { DAY_SECONDS, type TrafficDay } from "./traffic/diurnal";
 import { makeTrafficMonitor, type TrafficStats, type TrafficMonitor } from "./traffic/trafficMonitor";
@@ -8,14 +8,15 @@ import { makeTrafficMonitor, type TrafficStats, type TrafficMonitor } from "./tr
 export const CAR_COLORS = ["#ed7775", "#f3b868", "#70b6ef", "#55cfaa"] as const;
 type ByCase<T> = Partial<Record<CaseId, T>>;
 export type Pose = ReturnType<Sim["poses"]>[number];
-type Draw = (poses: Pose[]) => void;
+type Draw = (poses: Pose[], lights: SignalLight[]) => void;
 const poses: ByCase<Pose[]> = {};
+const signals: ByCase<SignalLight[]> = {};
 const drawings: Record<CaseId, Set<Draw>> = { now: new Set(), plan: new Set(), dense: new Set() };
 
 /** Хоёр газрын зураг нэг цагтай. Түр зогсоосон үед ч сүүлчийн байрлалыг өгнө. */
 export function subscribeReplay(id: CaseId, draw: Draw) {
   drawings[id].add(draw);
-  draw(poses[id] ?? []);
+  draw(poses[id] ?? [], signals[id] ?? []);
   return () => { drawings[id].delete(draw); };
 }
 
@@ -59,7 +60,7 @@ export function runTraffic(scen: string) {
   return () => { cancelled = true; if (state.busy) setTraffic({ busy: null }); };
 }
 
-/** Эхний 5 минутын дундаж хурд. Бүрэн хэмжилт дуусмагц зураг түүнийг ашиглана. */
+/** Бэлтгэл үеийн дундаж хурд. Бүрэн хэмжилт дуусмагц зураг түүнийг ашиглана. */
 function previewRoads(sim: Sim): Result["edge"] {
   return sim.net.edges.map((edge, i) => {
     const c = sim.n.file.edges[edge.src].c;
@@ -98,7 +99,8 @@ export function startReplay(scen: string, mode: CaseId | "compare") {
           ux: norm > .01 ? ux / norm : p.ux, uy: norm > .01 ? uy / norm : p.uy };
       }) : sim.poses();
       poses[id] = points;
-      drawings[id].forEach(draw => draw(points));
+      const lights = signals[id] = sim.signalLights();
+      drawings[id].forEach(draw => draw(points, lights));
       if (stats) sides[id] = monitors[i].snapshot(sim.cars);
     });
     if (stats) setTraffic({ live: { t: startTime + ticks * STEP_DT_MAX, sides } });
@@ -150,9 +152,10 @@ export function startReplay(scen: string, mode: CaseId | "compare") {
   async function prepare() {
     sims = await Promise.all(ids.map(id => makeSim(id, scen, 7)));
     if (disposed) return;
-    monitors = sims.map(sim => makeTrafficMonitor(sim.net));
+    monitors = sims.map(sim => makeTrafficMonitor(sim.net, sim.n.ktms));
     // Бэлтгэл үеийг хэсэгчлэн гүйцэтгэж газрын зургийн удирдлагыг чөлөөтэй үлдээнэ.
-    const warmup = 300;
+    // Allow trips from the far side of the crop to reach the circle and queue.
+    const warmup = daily ? 600 : 300;
     if (daily) sims.forEach(sim => sim.setDay(day, startTime - warmup));
     let start = performance.now();
     for (let second = 0; second < warmup; second++) {
@@ -181,7 +184,8 @@ export function startReplay(scen: string, mode: CaseId | "compare") {
     if (frame != null) cancelAnimationFrame(frame);
     for (const id of ids) {
       delete poses[id];
-      drawings[id].forEach(draw => draw([]));
+      delete signals[id];
+      drawings[id].forEach(draw => draw([], []));
     }
     setTraffic({ live: null, preview: {} });
   };

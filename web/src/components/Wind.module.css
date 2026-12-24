@@ -1,0 +1,37 @@
+.flow.flow {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 9px 0; color: var(--ink-2); font-size: 12px;
+}
+.flow:has([aria-expanded=true]) {
+  background: var(--surface-2); padding: 9px 12px;
+  border: 1px solid var(--line); border-radius: 13px;
+}
+.switches { display: flex; width: 100%; gap: 8px; container-type: inline-size; }
+.flow .toggle { flex: 1 0 auto; gap: 7px; }
+.flow .toggle i { margin-left: auto; }
+@container (max-width: 310px) {
+  .flow .toggle { padding-inline: 6px; gap: 4px; font-size: 11px; }
+  .toggle svg { display: none; }
+}
+.toggle svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; }
+.toggle i { width: 22px; height: 12px; border-radius: 20px; background: var(--line-strong); padding: 2px; }
+.toggle i::before { content: ""; display: block; border-radius: 50%; width: 8px; height: 8px; background: var(--ink-2); }
+.toggle[aria-pressed=true] i { background: var(--good); }
+.toggle[aria-pressed=true] i::before { margin-left: auto; background: var(--surface-2); }
+.velocity { margin-left: auto; color: var(--ink); font-size: 13px; }
+.flow .pause { width: 29px; padding: 0; }
+.pause svg { width: 12px; height: 12px; fill: currentColor; }
+.levels, .scale { width: 100%; display: flex; align-items: center; gap: 10px; }
+.levels > div { flex: 1; }
+.scale { font-size: 11px; gap: 7px; }
+.scale i { height: 5px; border-radius: 8px; flex: 1; }
+.flow small { font-size: 11px; color: var(--ink-3); }
+.flow .calmWind {
+  flex: 1 0 auto; align-self: center; font-weight: 600; padding-left: 5px; color: var(--ink);
+}
+button.danger[aria-pressed=true] {
+  color: var(--ink); border-color: #ec795d; background: #ef693633;
+}
+.danger[aria-pressed=true] svg { color: #ef7959; }
+.selected td { font-weight: 650; color: var(--ui-ink); }
+.reference { color: var(--ink-2); font-size: 11px; margin-top: 8px; }

@@ -53,7 +53,7 @@ function Chain({ rows, metric, open }: Pick<Props, "open"> & { rows: Step[]; met
 function Environment({ summary: u, open }: Pick<Props, "summary" | "open">) {
   const { cost } = useApp();
   const rates = useRates();
-  const { before: b, after: a } = environmentalLoad(u.lowHh, cost.coalT, rates, u.removedHh);
+  const { before: b, after: a } = environmentalLoad(u.lowHh, cost.coalT, rates, u.removedHh, u.stoveHh, u.stoveMovingHh);
   if (!u.lowHh) return null;
   return <section className={s.card}>
     <header><h3>Агаар ба хөрс</h3><small>Жилийн тооцоо</small></header>

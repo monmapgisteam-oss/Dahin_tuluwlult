@@ -45,8 +45,9 @@ export function downwind(sector: number): XY {
   const a = (sector * 22.5) * Math.PI / 180;
   return [-Math.sin(a), -Math.cos(a)];
 }
+export const windAtHeight = (u10: number, z: number, cls: Stability) => u10 * (Math.max(z, 1) / 10) ** P_EXP[cls];
 /** Ялгарлын өндөр дэх салхины хурд (м/с), хамгийн багадаа 1 м/с (тайван үед Гауссын загвар хүчингүй) */
-export const windAt = (u10: number, z: number, cls: Stability) => Math.max(1, u10 * (Math.max(z, 1) / 10) ** P_EXP[cls]);
+export const windAt = (u10: number, z: number, cls: Stability) => Math.max(1, windAtHeight(u10, z, cls));
 
 export type PlumeCase = { u10: number; sector: number; cls: Stability; wake: Wake; vs: number; maxDist: number };
 type Table = { step: number; sy: Float64Array; sz: Float64Array; dep: Float64Array; u: number };
@@ -69,20 +70,53 @@ export function plumeTable(c: PlumeCase, step = 10): Table {
 export type PointSource = { x: number; y: number; q: number }; // q — г/с
 export type Grid = { x0: number; y0: number; nx: number; ny: number; cell: number }; // x0,y0 — баруун доод булан
 
-/** Газрын түвшний концентрац (мкг/м³) — цэгийн эх үүсвэрүүдийн нийлбэр. out[j·nx + i], j = 0 нь өмнөд мөр */
-export function plumeField(sources: PointSource[], c: PlumeCase, g: Grid, T = plumeTable(c)): Float32Array {
-  const out = new Float32Array(g.nx * g.ny), [dx, dy] = downwind(c.sector), H2 = c.wake.H ** 2, last = T.sy.length - 1;
+/** Conservative row spans relative to the cell containing a chimney.
+ * Each rounded distance bin covers a rectangle in wind coordinates. Project
+ * its four-sigma bounds once and reuse them for every chimney. Rounding
+ * outwards covers any position within the source cell. */
+function plumeSpans(dx: number, dy: number, cell: number, t: Table) {
+  const radius = Math.ceil(Math.hypot(t.step * t.sy.length, 4 * t.sy[t.sy.length - 1]) / cell) + 1;
+  const left = new Int32Array(2 * radius + 1).fill(radius);
+  const right = new Int32Array(left.length).fill(-radius);
+  let first = radius, last = -radius;
+  for (let k = 0; k < t.sy.length; k++) {
+    const distance = k * t.step;
+    const width = Math.abs(dy) * 4 * t.sy[k] + Math.abs(dx) * t.step / 2;
+    const height = Math.abs(dx) * 4 * t.sy[k] + Math.abs(dy) * t.step / 2;
+    const x0 = Math.floor((dx * distance - width) / cell), x1 = Math.ceil((dx * distance + width) / cell);
+    const y0 = Math.floor((dy * distance - height) / cell), y1 = Math.ceil((dy * distance + height) / cell);
+    first = Math.min(first, y0);
+    last = Math.max(last, y1);
+    for (let row = y0 + radius; row <= y1 + radius; row++) {
+      left[row] = Math.min(left[row], x0);
+      right[row] = Math.max(right[row], x1);
+    }
+  }
+  return { first, last, radius, left, right };
+}
+
+/** Газрын түвшний концентрац (мкг/м³) — цэгийн эх үүсвэрүүдийн нийлбэр. out[j·nx + i], j = 0 нь өмнөд мөр.
+ * Эх үүсвэрийг хэсэгчлэн тооцохдоо өмнөх out хүснэгтэд үргэлжлүүлэн нэмнэ. */
+export function plumeField(sources: PointSource[], c: PlumeCase, g: Grid, T = plumeTable(c),
+  out: Float32Array = new Float32Array(g.nx * g.ny)): Float32Array {
+  const [dx, dy] = downwind(c.sector), H2 = c.wake.H ** 2, last = T.sy.length - 1;
+  if (!sources.length) return out;
+  const span = plumeSpans(dx, dy, g.cell, T);
+  const vertical = T.sz.map(sz => H2 / (2 * sz * sz));
+  const lateral = T.sy.map(sy => 2 * sy * sy);
   for (const s of sources) {
     const k = 1e6 * s.q / (Math.PI * T.u);
-    for (let j = 0; j < g.ny; j++) {
+    const col = Math.floor((s.x - g.x0) / g.cell), row = Math.floor((s.y - g.y0) / g.cell);
+    const endRow = Math.min(g.ny - 1, row + span.last);
+    for (let j = Math.max(0, row + span.first); j <= endRow; j++) {
       const py = g.y0 + (j + 0.5) * g.cell - s.y;
-      for (let i = 0; i < g.nx; i++) {
+      const r = j - row + span.radius, endCol = Math.min(g.nx - 1, col + span.right[r]);
+      for (let i = Math.max(0, col + span.left[r]); i <= endCol; i++) {
         const px = g.x0 + (i + 0.5) * g.cell - s.x, x = px * dx + py * dy;
         if (x <= 0 || x > c.maxDist) continue;
         const idx = Math.min(last, Math.round(x / T.step)), sy = T.sy[idx], yc = px * dy - py * dx;
         if (Math.abs(yc) > 4 * sy) continue;
-        const sz = T.sz[idx];
-        out[j * g.nx + i] += k / (sy * sz) * Math.exp(-(yc * yc) / (2 * sy * sy) - H2 / (2 * sz * sz)) * T.dep[idx];
+        out[j * g.nx + i] += k / (sy * T.sz[idx]) * Math.exp(-(yc * yc) / lateral[idx] - vertical[idx]) * T.dep[idx];
       }
     }
   }

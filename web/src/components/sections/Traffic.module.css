@@ -118,6 +118,37 @@
 .card > header + .totals { margin-top: 9px; grid-template-columns: .7fr 1fr 1.2fr; }
 .wait { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; margin-top: 8px; font-size: 11px; color: var(--ink-3); }
 .details > summary span { margin-left: auto; text-align: right; }
+.circle {
+  display: grid; width: 100%; gap: 8px; padding: 9px 12px; margin: 9px 0;
+  border-radius: 12px; border: 1px solid var(--line); color: var(--ink);
+  background: var(--surface-2); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.circle:hover { border-color: var(--ui); }
+.circleTitle, .approaches { display: flex; align-items: center; gap: 6px; }
+.circleTitle { font-weight: 650; }
+.circleTitle svg { color: var(--ui-ink); }
+.circleTitle > span { margin-left: auto; font-weight: 500; color: var(--ink-2); }
+.circleTitle b { color: var(--ink); margin-left: 3px; }
+.approaches { justify-content: space-between; font-size: 11.5px; color: var(--ink-2); }
+.approaches b { color: var(--ink); margin-left: 4px; }
+.signalList > div, .signalList button {
+  display: grid; grid-template-columns: 1fr 14% 14% 17%; align-items: center;
+  font-size: 11px; color: var(--ink-3); width: 100%; text-align: center;
+}
+.signalList button {
+  min-height: 32px; border-bottom: 1px solid var(--line); color: var(--ink-2);
+  font-size: 11.5px; padding: 4px 0;
+}
+.signalList button:hover { color: var(--ui-ink); background: var(--glass-2-hover); }
+.signalList span:first-child { text-align: left; }
+.signalList button span:first-child { display: flex; gap: 6px; align-items: center; }
+.signalList button svg { color: var(--ui-ink); flex-shrink: 0; }
+.signalList i {
+  width: 9px; height: 9px; display: inline-block; border-radius: 50%;
+  box-shadow: 0 0 0 2px #182939;
+}
+.signalList small { display: block; margin-top: 8px; color: var(--ink-3); font-size: 10.5px; }
+.signalList a { color: inherit; }
 .details > table:global(.trafTbl) { width: calc(100% - 24px); table-layout: fixed; overflow-wrap: anywhere; }
 .details > table th:first-child { width: 47%; }
 .details > table th, .details > table td { font-size: 11.5px; }

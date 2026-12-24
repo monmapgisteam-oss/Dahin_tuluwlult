@@ -3,9 +3,10 @@
 import { isBus, type Car, type Network } from "./engine";
 import { makeJunctionMonitor } from "./junctionStats";
 import { speedBin, trafficSnapshot } from "./trafficSnapshot";
+import { ktmsSnapshot, type ktmsApproaches } from "./ktms";
 
-export function makeTrafficMonitor(net: Network) {
-  const junctions = makeJunctionMonitor(net);
+export function makeTrafficMonitor(net: Network, ktms?: ReturnType<typeof ktmsApproaches>) {
+  const junctions = makeJunctionMonitor(net, ktms);
   const waits = new WeakMap<Car, { current: number; total: number }>();
   return {
     advance(cars: readonly Car[], seconds: number) {
@@ -30,6 +31,7 @@ export function makeTrafficMonitor(net: Network) {
         buses: cars.reduce((n, car) => n + Number(isBus(car)), 0),
         meanWait: cars.length ? total / cars.length : 0,
         junctions: junctions.sample(cars, c => waits.get(c)?.current ?? 0),
+        ktms: ktms ? ktmsSnapshot(ktms, cars) : undefined,
       };
     },
   };

@@ -1,6 +1,7 @@
 // Сэлбэ · Тохиромжтой байдал · suit/junctionStats.ts
 import { canEnter, poseAt, SIGNAL_SNAP_M, type Car, type Network } from './engine';
 import { speedBin } from './trafficSnapshot';
+import { KTMS_CENTRE, type ktmsApproaches } from "./ktms";
 
 type Hub = { id: number; x: number; y: number; name?: string };
 type Approach = { hub: Hub; dir: 1 | -1; s: number };
@@ -23,7 +24,7 @@ export const APPROACH_M = 60;
 export const QUEUE_RULES = [{ cars: 3, seconds: 10 }, { cars: 6, seconds: 5 }] as const;
 
 /** Геометрийн холбоосыг нэг удаа тогтооно. Хэмжилт нь камерын харах хүрээнээс үл хамаарна. */
-export function makeJunctionMonitor(net: Network) {
+export function makeJunctionMonitor(net: Network, ktms?: ReturnType<typeof ktmsApproaches>) {
   const u = net.unitsPerMeter;
   const reach = APPROACH_M * u;
   const lights: Hub[] = [];
@@ -65,6 +66,14 @@ export function makeJunctionMonitor(net: Network) {
       const node = net.nodes[ni];
       // Урт шугамын алс үзүүрт дараагийн тусдаа уулзвар байж болно.
       if (Math.hypot(node.x - hub.x, node.y - hub.y) <= 30 * u) at.set(ni, hub);
+    }
+  }
+  // Three physical merges serve a single named junction in the current view.
+  if (ktms) {
+    const circle = { id: ++total, name: "КТМС-ийн тойрог", x: KTMS_CENTRE[0], y: KTMS_CENTRE[1] };
+    for (const key of ktms.entry.keys()) {
+      const edge = net.edges[key >> 1];
+      at.set(key & 1 ? edge.a : edge.b, circle);
     }
   }
   net.nodes.forEach(({ x, y }, ni) => {

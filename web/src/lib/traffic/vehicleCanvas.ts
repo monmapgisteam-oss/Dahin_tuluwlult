@@ -1,7 +1,8 @@
 import type MapView from "@arcgis/core/views/MapView";
 import ubhub from "@/config/ubhub.json";
 import { CAR_COLORS, subscribeReplay, type Pose } from "../trafficStore";
-import type { CaseId } from "./sim";
+import type { CaseId, SignalLight } from "./sim";
+import { drawSignals } from "./signalDisplay";
 
 // Сэлбэ · TrafficOverlay. Машин бүрийг эгнээнийх нь чиглэлээр эргүүлнэ.
 // Зураг холдоход машины дүрс тэмдэглэгээний хамгийн бага хэмжээтэй үлдэнэ.
@@ -9,6 +10,7 @@ export function drawVehicles(canvas: HTMLCanvasElement, view: MapView, id: CaseI
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   let vehicles: Pose[] = [];
+  let lights: SignalLight[] = [];
   function paint() {
     if (!ctx || !view.ready || view.destroyed || !view.center || !view.resolution) return;
     const { width, height, center, resolution, rotation } = view;
@@ -35,15 +37,18 @@ export function drawVehicles(canvas: HTMLCanvasElement, view: MapView, id: CaseI
       const dx = (p.x - center.x) / resolution, dy = (p.y - center.y) / resolution;
       const x = width / 2 + dx * cos + dy * sin, y = height / 2 + dx * sin - dy * cos;
       const bus = id === "now" && p.bus;
-      const len = Math.max(bus ? 15 : id === "now" ? 7.5 : 5.2, p.length / resolution);
-      const w = Math.max(bus ? 5.5 : id === "now" ? 3.9 : 3.4, p.width / resolution);
+      // Keep queued vehicles legible without drawing across neighbouring
+      // marked lanes when the user zooms out from the roundabout.
+      const scale = p.guided ? Math.max(.32, Math.min(1, .8 / resolution)) : 1;
+      const len = Math.max((bus ? 15 : id === "now" ? 7.5 : 5.2) * scale, p.length / resolution);
+      const w = Math.max((bus ? 5.5 : id === "now" ? 3.9 : 3.4) * scale, p.width / resolution);
       if (x < -len || y < -len || x > width + len || y > height + len) continue;
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle - Math.atan2(p.uy, p.ux));
       ctx.fillStyle = CAR_COLORS[p.bin];
       ctx.strokeStyle = "rgba(8,18,30,.85)";
-      ctx.lineWidth = Math.max(.8, w * .06);
+      ctx.lineWidth = Math.max(.8 * scale, w * .06);
       ctx.beginPath();
       ctx.roundRect(-len / 2, -w / 2, len, w, w * (bus ? .15 : .31));
       ctx.fill();
@@ -78,9 +83,15 @@ export function drawVehicles(canvas: HTMLCanvasElement, view: MapView, id: CaseI
       }
       ctx.restore();
     }
-    if (id === "now") ctx.restore();
+    if (id === "now") {
+      drawSignals(ctx, lights, resolution, ([x, y]) => {
+        const dx = (x - center.x) / resolution, dy = (y - center.y) / resolution;
+        return [width / 2 + dx * cos + dy * sin, height / 2 + dx * sin - dy * cos];
+      });
+      ctx.restore();
+    }
   }
-  const stop = subscribeReplay(id, points => { vehicles = points; paint(); });
+  const stop = subscribeReplay(id, (points, heads) => { vehicles = points; lights = heads; paint(); });
   let closed = false, unwatch: (() => void) | undefined;
   void import("@arcgis/core/core/reactiveUtils").then(({ watch }) => {
     if (closed) return;
