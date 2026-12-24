@@ -5,9 +5,10 @@
 // Хэмжилт: тогтворжуулалтын дараах measureS секундэд дундаж хурд, зогссон хувь, гарах хугацаа, ирмэг бүрийн хурд.
 import { P } from "../config";
 import ubhub from "@/config/ubhub.json";
-import { boundaryEntries, buildNetwork, carLen, carPose, carWidth, edgeLanes, isBus, MIN_GAP_M, poseAt, spawnCar, spawnCarAt, spawnTable, stepCars, subKey, subSteps, VEHICLE_TYPES,
-  type BoundaryEntry, type Car, type EdgeAttrs, type Network, type Pt, type SpawnTable } from "./engine";
+import { boundaryEntries, buildNetwork, carLen, carPose, carWidth, edgeLanes, isBus, laneShares, MIN_GAP_M, poseAt, signalPhase, spawnCar, spawnCarAt, spawnTable, stepCars, subKey, subSteps, VEHICLE_TYPES, YELLOW_S,
+  type BoundaryEntry, type Car, type EdgeAttrs, type Network, type Pt, type SignalDef, type SignalLine, type SignalPhase, type SignalPlan, type SpawnTable } from "./engine";
 import { currentRoutes } from "./currentRoutes";
+import { currentSignals } from "./currentSignals";
 import { dayFactor, type TrafficDay } from "./diurnal";
 import { speedBin } from "./trafficSnapshot";
 
@@ -17,9 +18,45 @@ export const CLS = T.cls as { k: string; label: string; lanes: number; kmh: numb
 export type NetFile = {
   name: string; upm: number; hh: number; portals: Pt[];
   edges: { p: Pt[]; c: number; h: number; laneWidthM?: number; clearanceDm?: number[]; oneway?: boolean }[];
+  signals?: SignalDef[];
   alt?: Record<string, { hh: number; h: number[] }>;
 };
-export type Net = { key: string; file: NetFile; net: Network; entries: BoundaryEntry[]; routes?: ReturnType<typeof currentRoutes> };
+export type SignalLight = SignalLine & { phase: SignalPhase; leftPhase?: SignalPhase };
+export type Net = { key: string; file: NetFile; net: Network; entries: BoundaryEntry[]; routes?: ReturnType<typeof currentRoutes>; signalPlan?: SignalPlan };
+
+// Assumed two-stage timing. If only the main road is marked, the second
+// stage is a pedestrian crossing interval without a moving vehicle group.
+export function currentSignalPlan(net: Network, signals: SignalDef[]): SignalPlan {
+  const plan: SignalPlan = {
+    key: "ubhub", label: "Төв зам", desc: "Төв зам, хөндлөн зам эсвэл явган гарц",
+    stages: [[1], [2]], cycle: 90, yellow: YELLOW_S,
+    offsets: Object.fromEntries(signals.filter(s => s.name).map(s => [s.name!, s.offsetS ?? 0])),
+  };
+  // Монелийн уулзвар, судалгааны хүснэгт 36, х. 64 (07:30–08:30, 17:30–18:30).
+  // https://sudalgaa.gov.mn/download/gol-koridor-daguukh-achaalal-ikhtey-uulzvaruudyn-bayrlalyg-todorkhoylokh-9iv#page=64
+  // Хэмжилтгүй цагуудад өглөө, оройн хуваарийг өдрийн хагаст нь сунгасан.
+  for (const s of signals) if (s.timing === "monel" && s.name) {
+    (plan.programs ??= {})[s.name] = {
+      stages: [[1], [3], [2]], left: { 1: 3 },
+      periods: [{ since: 0, seconds: [60, 15, 25] }, { since: 12 * 3600, seconds: [55, 20, 25] }],
+    };
+  }
+  plan.shares = laneShares(net, plan);
+  // JICA, Сансарын туннелийн зүүн уулзвар, х. 1558. Сүлжээнд гурван салаа
+  // таарч байгаа тул нийт мөчлөгийг хадгалж, ээлжийн хувийг загвараар авна.
+  // https://openjicareport.jica.go.jp/pdf/1000053100_07.pdf#page=129
+  for (const s of signals) if (s.timing === "sansar" && s.name) {
+    const share = plan.shares[s.name]?.[0] ?? .5;
+    (plan.programs ??= {})[s.name] = {
+      stages: plan.stages,
+      periods: [[-2, 110], [6, 120], [16, 130], [22, 110]].map(([hour, cycle]) => {
+        const main = Math.round(cycle * share);
+        return { since: hour * 3600, seconds: [main, cycle - main] };
+      }),
+    };
+  }
+  return plan;
+}
 const cache = new Map<string, Promise<Net>>();
 export function loadNet(key: string): Promise<Net> {
   let p = cache.get(key);
@@ -27,17 +64,20 @@ export function loadNet(key: string): Promise<Net> {
     p = (async () => {
       const r = await fetch(`/traffic/plans/${key}.json`); if (!r.ok) throw new Error(`/traffic/plans/${key}.json ${r.status}`);
       const file = (await r.json()) as NetFile;
+      const current = key === "now-ubhub";
+      if (current) file.signals = currentSignals(file);
       const attrs: EdgeAttrs[] = file.edges.map((e) => ({
         lanes: e.oneway ? 2 : CLS[e.c].lanes, oneway: e.oneway,
         laneWidthM: e.laneWidthM, vlim: CLS[e.c].kmh / 3.6,
       }));
-      const net = buildNetwork(file.edges.map((e) => e.p), { unitsPerMeter: file.upm, attrs });
+      const signals = current ? file.signals : undefined;
+      const net = buildNetwork(file.edges.map((e) => e.p), { unitsPerMeter: file.upm, attrs, signals });
+      const signalPlan = signals?.length ? currentSignalPlan(net, signals) : undefined;
       const ps = new Set<number>();
-      const current = key === "now-ubhub";
       net.nodes.forEach((n, i) => { if ((current || n.out.length === 1) && file.portals.some((q) => Math.abs(q[0] - n.x) < 2 && Math.abs(q[1] - n.y) < 2)) ps.add(i); });
       net.portalSet = ps;
       const routes = current ? currentRoutes(net, net.edges.map(e => file.edges[e.src].c)) : undefined;
-      return { key, file, net, routes, entries: routes?.entries ?? boundaryEntries(net) };
+      return { key, file, net, routes, signalPlan, entries: routes?.entries ?? boundaryEntries(net) };
     })();
     cache.set(key, p); p.catch(() => cache.delete(key));
   }
@@ -63,6 +103,21 @@ export class Sim {
   private busDue: number[];
   private daily?: { day: TrafficDay; start: number };
   setDay(day: TrafficDay, start: number) { this.daily = { day, start }; }
+  // A seek replays five minutes before the selected time. Use that same
+  // signed clock for the stop bars and the lights, including across midnight.
+  // A non-daily UBHub run measures the morning peak with constant demand.
+  private get signalTime() {
+    const start = this.daily?.start ?? (this.n.signalPlan ? 8 * 3600 : 0);
+    return Math.round((start + this.t) * 1e6) / 1e6;
+  }
+  signalLights(): SignalLight[] {
+    const time = this.signalTime, plan = this.n.signalPlan;
+    return this.net.signalLines.map(line => {
+      const left = line.j ? plan?.programs?.[line.j]?.left?.[line.code] : undefined;
+      return { ...line, phase: signalPhase(line.code, time, plan, line.j),
+        leftPhase: left != null ? signalPhase(left, time, plan, line.j) : undefined };
+    });
+  }
   // хэмжилт
   private mT = 0; private sumV = 0; private nV = 0; private nStop = 0; private nSlow = 0; private trips = 0; private tripS = 0; private born = 0;
   edgeV: Float64Array; edgeN: Float64Array;
@@ -78,6 +133,7 @@ export class Sim {
   private fits(c: Car): boolean {
     const upm = this.net.unitsPerMeter, key = subKey(c.e, c.dir, c.ln ?? 0), half = (carLen(c) / 2 + MIN_GAP_M) * upm, len = this.net.edges[c.e].length;
     if (len >= half * 2.5 && (c.s < half || c.s > len - half)) return false;
+    if (this.net.stopBars.get(c.e)?.some(b => b.dir === c.dir && Math.abs(b.s - c.s) < half)) return false;
     for (const o of this.cars) if (subKey(o.e, o.dir, o.ln ?? 0) === key && Math.abs(o.s - c.s) < half + (carLen(o) / 2) * upm) return false;
     return true;
   }
@@ -120,7 +176,7 @@ export class Sim {
         }
         this.dueIn[i]--; this.cars.push(c); places--;
       });
-      stepCars(this.net, this.cars, h, this.rnd, this.t);
+      stepCars(this.net, this.cars, h, this.rnd, this.signalTime, this.n.signalPlan);
       let k = 0;
       for (const c of this.cars) {
         if (c.done) { if (c.leaving && c.bornT != null) { this.trips++; this.tripS += this.t - c.bornT; } continue; }

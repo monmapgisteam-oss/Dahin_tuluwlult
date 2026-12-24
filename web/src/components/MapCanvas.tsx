@@ -19,6 +19,11 @@ import { loadBaseLayers, type BaseUrls } from "@/lib/svcdata";
 import { useFloodMap } from "@/lib/flood/map";
 import { onMainView, setMainView } from "@/lib/mainView";
 import { useAir } from "@/lib/air/airStore";
+import { drawAir, observeAir } from "@/lib/air/overlay";
+import { AIR_SCALE, makeRaster, sampleAir, type AirScene } from "@/lib/air/appearance";
+import { useSoil } from "@/lib/soil/soilStore";
+import { SOIL_SCALE, type Field as SoilField } from "@/lib/soil/model";
+import { makeSoilRaster, observeSoil, sampleSoil, type SoilScene } from "@/lib/soil/appearance";
 import { syncViews } from "@/lib/compareViews";
 import type MapView from "@arcgis/core/views/MapView";
 import { useCurrentBy, useZoneSel, setZoneSel, ZONES_URL } from "@/lib/zoneStore";
@@ -26,6 +31,7 @@ import { useFloodView, useSuitImage } from "@/lib/suitStore";
 import { FAC_ICON, GER_ICON, facilityLevel, facilityLabels, facRenderer, facilitySpacing, gerRenderer } from "@/lib/symbols";
 import { CAR_COLORS, subscribeReplay, useTraffic } from "@/lib/trafficStore";
 import { drawVehicles } from "@/lib/traffic/vehicleCanvas";
+import { mainHeads, onSignalFocus, signalIcon } from "@/lib/traffic/signalDisplay";
 import { IDLE_COLOR, SPEED_COLOR, speedClass } from "@/lib/traffic/sim";
 import { DETOUR, useBenefit, useBenefitMap } from "@/lib/benefit";
 import { PLAN_LAND } from "@/lib/planLand";
@@ -144,6 +150,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const [opacity, setOpacity] = useState<Record<string, number>>({});
   const [labels, setLabels] = useState(false);
   const [gerDuplicates, setGerDuplicates] = useState<number[]>([]);
+  const gerCenters = useRef<{ x: number; y: number }[]>([]);
   const [dsmImage, setDsmImage] = useState<ImageryLayer | null>(null);
   const R = useRef<{ view?: Any; map?: Any; initialLayers?: Any[]; surf?: Any; suitCanvas?: HTMLCanvasElement; symMode?: string; bm?: Record<string, Any>; treeR?: Any; views: Partial<Record<Mode, Any>>; makeScene?: (vp: Any) => Promise<Any>; L: Record<string, Any>; oid: Map<number, number>; hl?: Any; zhl?: Any; unitsView?: Any }>({ views: {}, L: {}, oid: new Map() });
   const [ready, setReady] = useState(false);
@@ -162,7 +169,12 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const app = useApp();
   const { data, section, metric, rows, visibleRows, selected, selectOnMap, focusRequest, setParcelCounts, scen, prepView, benefit } = app;
   const {screen, suitFilter, focus, setFocus, vacantMap, cleared, scenView, scenExisting, scenMask} = app;
-  const airOn = useAir().on;
+  const air = useAir(), soil = useSoil();
+  const soilOn = soil.on && section === "prep" && prepView === "benefit" && app.benefitPage === "soil";
+  const soilHistory = soilOn && soil.period === "history";
+  const airOn = air.on && section === "prep" && prepView === "benefit" && app.benefitPage === "air";
+  const airCanvas = useRef<HTMLCanvasElement>(null);
+  const pollutionProbe = useRef<HTMLDivElement>(null);
   const relocView = section === "prep" && (prepView === "reloc" || prepView === "cost");
   const floodView = useFloodView(section);
   const [currentBy] = useCurrentBy();
@@ -188,9 +200,11 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const trafficCase = compareSide === "before" ? "now" : secondary ? "plan" : traf.view;
   const currentTraffic = trafOn && trafficCase === "now";
   const planRoads = trafOn && trafficCase === "plan";
-  const showProposal = planRoads || benefitLayer?.period === "after";
+  // The right side of a historical comparison is 2026, before redevelopment.
+  const showProposal = planRoads || (!soilHistory && (airOn || soilOn
+    ? (compareSide ?? (airOn ? air.when : soil.when)) === "after" : benefitLayer?.period === "after"));
   const { green: osmGreen, roads: contextRoads, facOnly } = osmDisplay(layers.osm, app, before);
-  const osmRoads = currentTraffic || contextRoads;
+  const osmRoads = currentTraffic || contextRoads || airOn || soilOn;
   const facilityType = app.pubOnly && benefitLayer && (facOnly === "school" || facOnly === "health")
     ? " AND sub = '" + (facOnly === "school" ? "төрийн" : "өрхийн") + "'" : "";
   const facilityFilter = overviewPair ? "inside = 1 AND ftype IN ('school','kinder')" : facOnly ? "ftype = '" + facOnly + "'" + facilityType : "";
@@ -203,7 +217,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   // Нэгтгэсэн mesh-д хэсгийн дугаар байхгүй тул шүүлтүүртэй үед хэсэгтэй холбогдсон дүрслэлийг ашиглана.
   const highlightGers = buildingStyle === "ger";
   const highlightStructures = section === "overview" && buildingStyle !== "all" && buildingStyle !== "outline";
-  const allowMesh = mode === "3d" && !filtering && !highlightStructures && !relocView && !suitView && !floodView;
+  const allowMesh = mode === "3d" && !filtering && !highlightStructures && !relocView && !suitView && !floodView && !soilHistory;
   const showMesh = allowMesh && layers.imesh;
   const showBuildings3d = allowMesh && layers.bmesh;
   const imUse = showMesh && meshRings !== null;
@@ -212,10 +226,10 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const real = im || (surfOn && showBuildings3d && bmOn);
   // Талбай сонгох хүснэгтийн шүүлт идэвхтэй үед л сонгосон объектын давхаргыг түр харуулна.
   const showBuildings = (layers.buildings || (section === "prep" && matchBuildings)) && !real;
-  const buildingLegend = showBuildings && !floodView && section !== "scenario" && !relocView && !suitView;
+  const buildingLegend = showBuildings && !airOn && !soilOn && !floodView && section !== "scenario" && !relocView && !suitView;
   const neutral = section === "overview" && buildingLegend;
   const currentMap = section === "current" && !floodView;
-  const lightMap = (currentMap || overviewPair || currentTraffic) && mode === "2d" && !layers.ortho && !showDsm;
+  const lightMap = (currentMap || overviewPair || currentTraffic || airOn || soilOn) && mode === "2d" && !layers.ortho && !showDsm;
 
   // ── нэг удаа: view + давхарга ──
   useEffect(() => {
@@ -258,6 +272,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       // тохиромжийн үнэлгээний raster (lib/suit) — «Тохиромж» хэсэгт л харагдана
       L.suit = new MediaLayer({ id: "suit", source: [], opacity: 0.82, visible: false });
       L.inundation = new MediaLayer({ id: "inundation", source: [], opacity: 0.91, visible: false });
+      L.air = new MediaLayer({ id: "air", source: [], visible: false });
+      L.soil = new MediaLayer({ id: "soil", source: [], visible: false });
+      L.soilSources = new GraphicsLayer({ id: "soilSources", visible: false });
       mods.current.media = { ImageElement, ExtentGeoref, Extent };
       L.units = gj("units", "units", { renderer: { type: "simple", symbol: fill("#64748b", 0.3) } });
       L.parcels = gj("parcels", "parcels", { visible: false });
@@ -308,11 +325,15 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         .then(({ features }: { features: Any[] }) => {
           if (dead) return;
           const points = new Set<string>(), duplicates: number[] = [];
+          gerCenters.current = [];
           for (const f of features) {
             const { x, y } = f.geometry;
             const key = `${x},${y}`;
             if (points.has(key)) duplicates.push(f.attributes.gid);
-            else points.add(key);
+            else {
+              points.add(key);
+              gerCenters.current.push({ x, y });
+            }
           }
           setGerDuplicates(duplicates);
         }).catch((e: unknown) => console.warn("[gers]", e));
@@ -341,7 +362,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       const basemaps = BASEMAPS.map((id) => Basemap.fromId(id)).filter(Boolean);
       mods.current = { ...mods.current, BasemapGallery, LocalBasemapsSource, Measurement, watch, basemaps };
       const map = new ArcGISMap({ basemap: basemaps[0] });
-      R.current.initialLayers = [L.suit, L.units, L.zones, L.green, L.roads, L.roadBridges, L.roadMarks, L.roadContext, L.clearedHatch, L.cleared, L.parcels, L.hazard, L.scenGround, L.scenLot, L.scenGreen, L.scenStreet, L.flow, L.buildings, L.bmesh, L.scenBld, L.scenMesh, L.scenTrees, L.gers, L.inundation, L.khoroo, L.boundary, L.trafRoads, L.trafCars, L.fx, L.facilities];
+      R.current.initialLayers = [L.suit, L.units, L.zones, L.green, L.soil, L.roads, L.roadBridges, L.roadMarks, L.roadContext, L.clearedHatch, L.cleared, L.parcels, L.hazard, L.scenGround, L.scenLot, L.scenGreen, L.scenStreet, L.flow, L.buildings, L.bmesh, L.scenBld, L.scenMesh, L.scenTrees, L.gers, L.inundation, L.air, L.soilSources, L.khoroo, L.boundary, L.trafRoads, L.trafCars, L.fx, L.facilities];
       R.current.map = map;
       const base = { map, popupEnabled: false, ui: { components: ["attribution"] } };
       const configure = (v: Any) => {
@@ -473,7 +494,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         const alpha = a * (real && !o ? .62 : 1) * (paintLots && !overview ? .22 : 1);
         return { value: r.blk, symbol: fill(c, alpha, o ?? "rgba(255,255,255,.45)", w ?? .5) };
       }) };
-    L.units.visible = layers.units && !zoneView && !(airOn && benefit === "stove");   // агаарын симуляцид хэсгийн будалт, дугаар нуугдана
+    L.units.visible = layers.units && !zoneView && !(airOn && benefit === "stove") && !(soilOn && benefit === "latrine");   // агаарын симуляцид хэсгийн будалт, дугаар нуугдана
     const field = "clr";   // нүүлгэлтийн өнгө — давхраар
     const showCleared = section === "prep" && prepView === "site" && !!cleared;
     L.parcels.visible = layers.parcels && !zoneView;   // бүсээр харахад нэгж талбар нуугдана
@@ -512,12 +533,18 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     L.scenLot.renderer = { type: "simple", symbol: plannedOverview ? fill("#f0f3f5", .8, "transparent", 0)
       : real ? fill("#cbc4b6", 1, "rgba(60,60,60,.25)", 0.4) : fill("#d9d4c8", 0.55, "rgba(30,40,55,.8)", 0.7) };
     const sym = mode === "3d" ? extrude : flat;
+    const pollution = airOn || soilOn;
     L.bmesh.visible = real && !im;
     L.imesh.visible = im;
     for (const [g, gr] of Object.entries(R.current.bm ?? {})) gr.visible = !(sc && (+g === 1 || (+g === 2 && scen.site === "B")));      // "1" = A-д, "2" = зөвхөн B-д чөлөөлөх барилга
-    L.scenBld.renderer = { type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
+    const buildingSymbols = pollution ? {
+      type: "simple", symbol: mode === "3d" ? extrude("#fafaf9") : fill("#fafaf9", .97, "rgba(82,103,120,.76)", .5),
+    } : {
+      type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
       uniqueValueInfos: Object.entries(SCEN_ROLE).map(([k, v]) => ({ value: k, symbol: plannedOverview
         ? fill(k === "res" ? COMPARISON.home : v.color, .99, "rgba(32,63,93,.72)", .38) : sym(v.color) })),
+    };
+    L.scenBld.renderer = { ...buildingSymbols,
       ...(mode === "3d" ? { visualVariables: [{ type: "size", valueExpression: `IIf($feature.role == 'res', Max(2, $feature.floors + (${scen.floorDelta})), $feature.floors) * ${FLOOR_H}`, valueUnit: "meters" }] } : {}) };
     // Харагдац (Бөөрөлжүүтийн FinalCityLayers): давхраар өнгө, эсвэл гудамж/ногоонд анхаарал
     if (sc && scenView === "floors") {
@@ -551,7 +578,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       L.facilities.labelingInfo = facilityLabels(mode);
       if (mode === "3d") L.facilities.renderer = facRenderer(mode, facilityLevel(R.current.view.scale));
     }
-    L.gers.minScale = highlightGers || activeSuit?.kind==="g" || relocView || overviewPair ? 0 : im ? 5000 : 20000;
+    L.gers.minScale = highlightGers || activeSuit?.kind==="g" || relocView || overviewPair || airOn || soilHistory ? 0 : im ? 5000 : 20000;
     L.gers.visible = layers.gers || (section === "prep" && activeSuit?.kind === "g");
     L.green.visible = osmGreen;
     L.roads.visible = osmRoads;
@@ -570,6 +597,15 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     L.boundary.visible = layers.boundary;
     for (const [k, ids] of Object.entries(OPACITY_OF)) for (const id of ids) L[id].opacity = (opacity[k] ?? 1) * (id === "buildings" && sc ? 0.55 : 1);
     L.roadContext.opacity = L.roads.opacity * L.buildings.opacity;
+    if (pollution) {
+      for (const layer of [L.roads, L.roadBridges, L.roadMarks]) layer.opacity *= airOn ? .36 : .62;
+      // Keep extrusions opaque. Changing their opacity while a scenario unloads
+      // can leave SceneView trying to update edges that no longer exist.
+      if (mode === "2d") {
+        for (const layer of [L.buildings, L.scenBld]) layer.opacity *= airOn ? .6 : .74;
+        if (soilOn) L.gers.opacity *= .74;
+      }
+    }
     const imagery = showDsm || im || layers.ortho;
     if (suitView || floodView || imagery) L.green.opacity *= .38;
     if (imagery) {
@@ -606,7 +642,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
           : { type: "picture-marker", url: href, width: "28px", height: "28px" } }));
       }
     }
-  }, [ready, currentBy, cleared, rows, visibleRows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, planRoads, overviewPair, plannedOverview, showProposal, compareSide, scenView, scenMask, airOn]);
+  }, [ready, currentBy, cleared, rows, visibleRows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, planRoads, overviewPair, plannedOverview, showProposal, compareSide, scenView, scenMask, airOn, soilOn, soilHistory]);
 
   // Төрөл сонгоход хэсгийн шүүлтүүр, тооцоог өөрчлөхгүй, зөвхөн тэмдгийг солино.
   useEffect(() => {
@@ -764,16 +800,29 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       [L.gers,where(retained("g","gid"),clearance,category,lotIn("g","gid"),activeSuit?.kind==="g" ? objectWhere("gid") : "",
         gerDuplicates.length ? `gid NOT IN (${gerDuplicates.join(",")})` : "")],
     ];
+    const off: (() => void)[] = [];
     for (const [layer,rule] of filters) {
       view.whenLayerView(layer).then((lv: Any) => {
-        if (obsolete || view !== R.current.view || (lv.filter?.where ?? "") === rule) return;
-        lv.filter = rule ? { where: rule } : null;
+        if (obsolete || view !== R.current.view) return;
+        const apply = (sql: string) => {
+          if ((lv.filter?.where ?? "") !== sql) lv.filter = sql ? { where: sql } : null;
+        };
+        // Only the two structure layers depend on the historical year. Append
+        // their exclusions to the existing block and duplicate filters.
+        if (!soilHistory || (layer !== L.gers && layer !== L.buildings)) return apply(rule);
+        const ger = layer === L.gers;
+        off.push(observeSoil(compareSide, scene => {
+          if (view !== R.current.view) return;
+          const hidden = ger ? scene?.history?.gers : scene?.history?.buildings;
+          const exclude = hidden?.length ? `${ger ? "gid" : "bid"} NOT IN (${hidden.join(",")})` : "";
+          apply([rule, exclude].filter(Boolean).join(" AND "));
+        }));
       }).catch((e: Error) => {
         if (!obsolete && view === R.current.view && e.name !== "AbortError") console.warn("[block filter]", e);
       });
     }
-    return () => { obsolete = true; };
-  }, [ready, tick, blockWhere, rows, scen.id, scen.site, scenExisting, scen.maxPhase, facilityFilter, prepView, screen, relocView, section, activeSuit, matchBuildings, gerDuplicates, data, showProposal, overviewPair, secondary]);
+    return () => { obsolete = true; off.forEach(stop => stop()); };
+  }, [ready, tick, blockWhere, rows, scen.id, scen.site, scenExisting, scen.maxPhase, facilityFilter, prepView, screen, relocView, section, activeSuit, matchBuildings, gerDuplicates, data, showProposal, overviewPair, secondary, soilHistory, compareSide]);
 
   // Далд давхаргыг ч ArcGIS ачаалдаг тул сонгосон үед нь л зурагт нэмнэ.
   useEffect(() => {
@@ -888,6 +937,18 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   }, [ready, trafOn, trafRoads, compareSide, currentTraffic]);
   // Хоёр зураг нэг цагтай. Зураг тус бүр зөвхөн өөрийн сүлжээний машиныг зурна.
   useEffect(() => {
+    if (!ready || !currentTraffic) return;
+    return onSignalFocus(([x, y]) => {
+      const view = R.current.view;
+      if (!view?.ready) return;
+      const point = view.center.clone();
+      point.x = x; point.y = y;
+      view.goTo({ center: [point.longitude, point.latitude], scale: view.type === "3d" ? 1250 : 1850 },
+        { duration: 460 }).catch((err: Error) => { if (err.name !== "AbortError") console.warn(err); });
+    });
+  }, [ready, currentTraffic]);
+
+  useEffect(() => {
     const lyr = R.current.L.trafCars, G = mods.current.Graphic; if (!ready || !lyr || !G) return;
     if (!trafOn) return;
     if (mode === "2d" && vehicles.current && R.current.view?.type === "2d") {
@@ -895,7 +956,8 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     }
     const pool: Any[] = [], sym = CAR_COLORS.map(c => ({ type: "simple-marker", style: "circle", size: 5,
       color: hex(c, 1), outline: { color: [10, 16, 28, 0.9], width: 0.6 } }));
-    const stop = subscribeReplay(trafficCase, poses => {
+    const heads = new Map<string, Any>();
+    const stop = subscribeReplay(trafficCase, (poses, lights) => {
       for (const [i, p] of poses.entries()) {
         const geometry = { type: "point", x: p.x, y: p.y, spatialReference: { wkid: 102100 } };
         if (pool[i]) {
@@ -907,9 +969,115 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         }
       }
       if (pool.length > poses.length) lyr.removeMany(pool.splice(poses.length));
+      const active = mainHeads(lights);
+      for (const [name, graphic] of heads) {
+        if (!active.has(name)) { lyr.remove(graphic); heads.delete(name); }
+      }
+      for (const [name, light] of active) {
+        const old = heads.get(name);
+        if (old?.attributes.phase === light.phase) continue;
+        const symbol = { type: "picture-marker", url: signalIcon(light.phase), width: 13, height: 30, yoffset: 15 };
+        if (old) { old.symbol = symbol; old.attributes.phase = light.phase; continue; }
+        const [x, y] = light.hub!;
+        const graphic = new G({ geometry: { type: "point", x, y, spatialReference: { wkid: 102100 } },
+          attributes: { phase: light.phase }, symbol });
+        heads.set(name, graphic);
+        lyr.add(graphic);
+      }
     });
     return () => { stop(); lyr.removeAll(); };
   }, [ready, trafOn, trafficCase, mode, tick]);
+
+  useEffect(() => {
+    const { view, L } = R.current;
+    if (!ready || busy || !airOn || !view?.ready || view.type !== mode || !airCanvas.current) return;
+    const stop = drawAir(airCanvas.current, view, compareSide, gerCenters.current,
+      { gers: layers.gers, buildings: showBuildings || real });
+    if (mode === "2d") return stop;
+    // Only the concentration map is draped on the ground. Smoke is projected in the air.
+    const M = mods.current.media, layer = L.air;
+    const clear = () => { layer.visible = false; layer.source.elements.removeAll(); };
+    const unsubscribe = observeAir(compareSide, (scene, options) => {
+      clear();
+      if (!scene || options?.display !== "pm") return;
+      const { x0, y0, nx, ny, cell } = scene.grid;
+      const extent = new M.Extent({ xmin: x0 / AIR_SCALE, xmax: (x0 + nx * cell) / AIR_SCALE,
+        ymin: y0 / AIR_SCALE, ymax: (y0 + ny * cell) / AIR_SCALE, spatialReference: { wkid: 3857 } });
+      const raster = makeRaster(scene, true);
+      layer.source.elements.add(new M.ImageElement({ image: raster.canvas, georeference: new M.ExtentGeoref({ extent }) }));
+      layer.visible = true;
+    });
+    return () => { stop(); unsubscribe(); clear(); };
+  }, [ready, busy, airOn, mode, compareSide, tick, layers.gers, showBuildings, real]);
+
+  useEffect(() => {
+    const { view, L } = R.current;
+    if (!ready || busy || !soilOn || !view?.ready || view.type !== mode) return;
+    const M = mods.current.media, layer = L.soil;
+    let shown: SoilScene["field"] | undefined;
+    const clear = () => { shown = undefined; layer.visible = false; layer.source.elements.removeAll(); };
+    const unsubscribe = observeSoil(compareSide, scene => {
+      if (!scene) return clear();
+      // The reference year stays fixed as the historical map plays.
+      if (shown === scene.field) return;
+      shown = scene.field;
+      const { x0, y0, nx, ny, cell } = scene.field.g;
+      const extent = new M.Extent({ xmin: x0 / SOIL_SCALE, xmax: (x0 + nx * cell) / SOIL_SCALE,
+        ymin: y0 / SOIL_SCALE, ymax: (y0 + ny * cell) / SOIL_SCALE, spatialReference: { wkid: 3857 } });
+      const image = makeSoilRaster(scene, soil.display);
+      layer.source.elements.removeAll();
+      layer.source.elements.add(new M.ImageElement({ image, georeference: new M.ExtentGeoref({ extent }) }));
+      layer.visible = true;
+    });
+    return () => { unsubscribe(); clear(); };
+  }, [ready, busy, soilOn, soil.display, mode, compareSide, tick]);
+
+  useEffect(() => {
+    if (!ready || busy || !soilOn || !soil.sources) return;
+    const layer = R.current.L.soilSources, Graphic = mods.current.Graphic;
+    let prev: SoilScene | null = null;
+    const clear = () => { layer.visible = false; layer.removeAll(); };
+    const unsubscribe = observeSoil(compareSide, scene => {
+      if (prev && prev.pits === scene?.pits && prev.when === scene.when) return;
+      prev = scene;
+      clear();
+      if (!scene) return;
+      layer.elevationInfo = mode === "3d" ? { mode: "relative-to-scene", offset: 1 } : { mode: "on-the-ground" };
+      const active = scene.pits.filter(p => p.weight > 0 && (scene.when === "before" || p.retired < 1));
+      layer.addMany(active.map(p => new Graphic({
+        geometry: { type: "point", x: p.x / SOIL_SCALE, y: p.y / SOIL_SCALE, spatialReference: { wkid: 3857 } },
+        symbol: { type: "simple-marker", size: 4.2, color: "#422211", outline: { width: .85, color: "#fff3ce" } },
+      })));
+      layer.visible = true;
+    });
+    return () => { unsubscribe(); clear(); };
+  }, [ready, busy, soilOn, soil.sources, mode, compareSide, tick]);
+
+  useEffect(() => {
+    const { view } = R.current, label = pollutionProbe.current;
+    if (!ready || busy || !label || !view?.ready || !(soilOn || (airOn && air.display === "pm"))) return;
+    let scene: AirScene | null = null;
+    let field: SoilField | null = null;
+    let cursor: { x: number; y: number } | null = null;
+    const hide = () => { cursor = null; label.hidden = true; };
+    const show = () => {
+      if (!cursor || measuring.current) { label.hidden = true; return; }
+      const p = view.toMap(cursor);
+      const value = p && (field ? sampleSoil(field, p.x, p.y) : scene ? sampleAir(scene, p.x, p.y) : null);
+      if (!(value >= (soilOn ? .5 : .1))) { label.hidden = true; return; }
+      label.textContent = soilOn ? `Азот · ${Math.round(value)} кг/га` : `PM2.5 · ${value.toFixed(1)} мкг/м³`;
+      label.hidden = false;
+      label.style.left = Math.min(view.width - label.offsetWidth - 6, cursor.x + 14) + "px";
+      label.style.top = Math.max(4, cursor.y - 34) + "px";
+    };
+    const unsubscribe = soilOn ? observeSoil(compareSide, next => { field = next?.field ?? null; show(); })
+      : observeAir(compareSide, next => { scene = next; show(); });
+    const move = view.on("pointer-move", (e: Any) => { cursor = { x: e.x, y: e.y }; show(); });
+    const leave = view.on("pointer-leave", hide);
+    const drag = view.on("drag", hide);
+    const wheel = view.on("mouse-wheel", hide);
+    return () => { hide(); unsubscribe(); move.remove(); leave.remove(); drag.remove(); wheel.remove(); };
+  }, [ready, busy, airOn, soilOn, air.display, compareSide, mode, tick]);
 
   // ── тохиромжийн raster: зураг солигдох бүрд MediaLayer-ийн элементийг шинэчилнэ ──
   // Keep the model above the vector context and independent of the suitability map.
@@ -1066,6 +1234,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   return (
     <div className="mapWrap" ref={wrap}>
       <div ref={el} className="mapView" />
+      {airOn && <canvas ref={airCanvas} data-air={compareSide ?? air.when} aria-hidden="true"
+        style={{ position: "absolute", inset: 0, pointerEvents: "none", width: "100%", height: "100%" }} />}
+      {(soilOn || (airOn && air.display === "pm")) && <div className="floodProbe" ref={pollutionProbe} hidden />}
       {trafOn && mode === "2d" && <canvas ref={vehicles} aria-hidden="true"
         style={{ position: "absolute", inset: 0, pointerEvents: "none", width: "100%", height: "100%" }} />}
       {floodView && <div ref={probe} hidden className="floodProbe" />}
@@ -1073,7 +1244,8 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       {relocView && <MapAssetCard />}
       <MapTools getView={() => R.current.view} wrap={wrap} mods={mods} ready={ready} busy={busy} tick={tick} mode={mode} setMode={setMode} filtering={filtering}
         showScale={!!compareSide || (lightMap && (layers.parcels || layers.units))}
-        defs={LAYER_DEFS.filter((d) => (!d.mode || d.mode === mode) && (d.k !== "scenGreen" || showPlannedGreen))}
+        defs={LAYER_DEFS.filter((d) => (!d.mode || d.mode === mode) && (d.k !== "scenGreen" || showPlannedGreen)
+          && !(soilHistory && (d.k === "imesh" || d.k === "bmesh")))}
         layers={layers} setLayers={setLayers} opacity={opacity} setOpacity={setOpacity} labels={labels} setLabels={setLabels} measuring={measuring}
         onHome={() => { const v = R.current.view; if (v && home.current) v.goTo(v.type === "3d" ? { target: home.current, tilt: 50, heading: 0 } : { target: home.current, rotation: 0 }, { duration: 700 }).catch(() => {}); }} />
       {!ready && <div className="mapLoad">Газрын зураг ачаалж байна…</div>}

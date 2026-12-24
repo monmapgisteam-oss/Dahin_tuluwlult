@@ -5,12 +5,13 @@ import { useApp } from "@/lib/store";
 import { P } from "@/lib/config";
 import { nf, pct } from "@/lib/format";
 import { PLAN_NAMES } from "@/lib/plans";
-import { CASES, CLS, IDLE_COLOR, SPEED_COLOR, trafficKey, type CaseId, type Result } from "@/lib/traffic/sim";
+import { CASES, CLS, IDLE_COLOR, SPEED_COLOR, trafficKey, type CaseId, type Result, type SignalLight } from "@/lib/traffic/sim";
 import { FAST_KMH, SLOW_KMH } from "@/lib/traffic/trafficSnapshot";
 import { DAY_PEAK_FACTOR, DAY_PEAKS, DAY_SECONDS, dayFactor, type TrafficDay } from "@/lib/traffic/diurnal";
 import { APPROACH_M, QUEUE_RULES } from "@/lib/traffic/junctionStats";
 import type { TrafficStats } from "@/lib/traffic/trafficMonitor";
-import { CAR_COLORS, runTraffic, setTraffic, startReplay, useTraffic, type TrafficState } from "@/lib/trafficStore";
+import { focusSignal, LAMP, mainHeads } from "@/lib/traffic/signalDisplay";
+import { CAR_COLORS, runTraffic, setTraffic, startReplay, subscribeReplay, useTraffic, type TrafficState } from "@/lib/trafficStore";
 import { Section, tip } from "../ui";
 import s from "./Traffic.module.css";
 
@@ -181,6 +182,40 @@ function Movement({ id, label, stats }: { id: CaseId; label: string; stats: Traf
   </article>;
 }
 
+const phaseName = { red: "Улаан", yellow: "Шар", green: "Ногоон" };
+function TrafficSignals() {
+  const [lights, setLights] = useState<SignalLight[]>([]);
+  useEffect(() => {
+    let previous: SignalLight[] = [];
+    return subscribeReplay("now", (_, next) => {
+      if (previous.length === next.length && next.every((h, i) =>
+        h.phase === previous[i].phase && h.leftPhase === previous[i].leftPhase)) return;
+      previous = next;
+      setLights(next);
+    });
+  }, []);
+  const heads = mainHeads(lights);
+  if (!heads.size) return null;
+  const lamp = (p?: SignalLight["phase"]) => p && <span aria-label={phaseName[p]} role="img" title={phaseName[p]}>
+    <i style={{ background: LAMP[p] }} />
+  </span>;
+  return <details className={s.details}>
+    <summary>Гэрлэн дохио<span className="muted">{heads.size} уулзвар · Загвар</span></summary>
+    <div className={s.signalList}>
+      <div><span>Уулзвар</span><span>Гол зам</span><span {...tip("Гол замаас зүүн эргэх тусдаа дохио")}>↰ Зүүн</span><span>Хөндлөн</span></div>
+      {Array.from(heads, ([name, main]) => {
+        const cross = lights.find(l => l.j === name && l.code === 2);
+        return <button type="button" key={name} onClick={() => focusSignal(main.hub!)} title={name + " руу ойртуулах"}>
+          <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>
+          </svg>{name}</span>{lamp(main.phase)}{lamp(main.leftPhase) ?? <span>–</span>}{lamp(cross?.phase)}
+        </button>;
+      })}
+      <small>Байршил · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a> · UBHub</small>
+    </div>
+  </details>;
+}
+
 export default function Traffic() {
   const { scen, benefitCompare: compare } = useApp();
   const st = useTraffic(), key = trafficKey(scen);
@@ -207,6 +242,7 @@ export default function Traffic() {
             onClick={() => setTraffic({ view: c.id })} {...tip(c.note)}>{c.label}</button>))}</div>
       </div>}
       <Playback st={st} daily={daily} restart={() => setRestart(n => n + 1)} />
+      {daily && <TrafficSignals />}
       {st.replayError ? <p className="statusErr" role="alert">{st.replayError}</p>
         : !live ? <div className="muted" role="status">Хөдөлгөөнийг бэлтгэж байна…</div>
         : sides.map(id => live.sides[id] && <Speeds key={id} id={id}

@@ -26,7 +26,10 @@ import { useFloodView, useSuitImage } from "@/lib/suitStore";
 import Prep from "./sections/Prep";
 import Scenario from "./sections/Scenario";
 import Assume from "./sections/Assume";
-import { AIR_BANDS, useAir } from "@/lib/air/airStore";
+import { useAir } from "@/lib/air/airStore";
+import { AirScale } from "./AirSim";
+import { BASE_YEAR, FIRST_YEAR, setSoil, useSoil } from "@/lib/soil/soilStore";
+import { SoilCompareValue, SoilScale } from "./SoilSim";
 
 const MapCanvas = dynamic(() => import("./MapCanvas"), { ssr: false });
 
@@ -92,7 +95,7 @@ const LegIco = ({ open }: { open: boolean }) => <svg width="14" height="14" view
 function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void; compareSide?: "before" | "after" } & BuildingControl) {
   const app = useApp();
   const { section, metric, prepView, benefit, setBenefitCompare } = app;
-  const airOn = useAir().on;
+  const air = useAir(), airOn = air.on, soil = useSoil(), soilOn = soil.on;
   const overviewPair = !!compareSide && app.benefitPage === "overview";
   const planned = compareSide === "after";
   const trafficView = useTraffic().view;
@@ -141,8 +144,12 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
       }
     }
     else if (prepView === "benefit" && benefit === "stove" && airOn) {
-      title = "PM2.5, мкг/м³";
-      items = [...AIR_BANDS.map(([v, c], i) => ({ c, l: i ? `${AIR_BANDS[i - 1][0]}–${v}` : `< ${v}` })), { c: "#3b2f2a", l: "Яндан (гэр, байшин)" }];
+      title = air.display === "pm" ? "PM2.5, мкг/м³" : "Утааны тархалт";
+      items = [];
+    }
+    else if (prepView === "benefit" && benefit === "latrine" && soilOn) {
+      title = soil.display === "soil" ? "Азотын хуримтлал" : "Азот, кг N/га";
+      items = [];
     }
     else if (prepView === "benefit" && benefit === "traffic") {
       const carSpeed = compareSide || trafficView === "now";
@@ -161,7 +168,7 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
   } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...(layers.scenGreen ? Object.values(GREEN_ROLE) : [])].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
   if (!title && !bld && !layers.osm && !layers.gers) return null;
   let sideValue = "";
-  if (compareSide && ben && benefit !== "traffic" && app.visibleRows.length) {
+  if (compareSide && ben && benefit !== "traffic" && !soilOn && app.visibleRows.length) {
     const { active, summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
     const v = mapPair(summary, benefit, rates)[compareSide === "before" ? 0 : 1];
     if (v != null) sideValue = isService(benefit) ? IND[benefit].short + " · " + nf(v, 1) + "%" :
@@ -169,19 +176,25 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
       (benefit === "stove" ? "Зуухтай · " : benefit === "latrine" ? "Нүхэн жорлонтой · " : "") + nf(v) + " өрх";
     if (overviewPair && active && sideValue) sideValue = active.name + " · " + sideValue;
   }
-  const beforeLabel = overviewPair ? "Одоогийн байдал" : benefit === "traffic" ? "Одоо · UBHub" : "Одоо";
+  const beforeLabel = overviewPair ? "Одоогийн байдал" : soilOn ? "Одоогийн хэвээр" : benefit === "traffic" ? "Одоо · UBHub" : "Одоо";
+  const history = soilOn && soil.period === "history";
+  const calendar = FIRST_YEAR + soil.year;
   const periods = compareSide ? <div className="sideLabel" data-side={compareSide}>
-    {planned ? (overviewPair ? "Дараа · " : "") + PLAN_NAMES[app.scen.id] : beforeLabel}
-    {sideValue && <b>{sideValue}</b>}
+    {history ? `${planned ? BASE_YEAR : calendar} он` : planned ? (overviewPair ? "Дараа · " : "") + PLAN_NAMES[app.scen.id] : beforeLabel}
+    {soilOn ? <SoilCompareValue side={compareSide} /> : sideValue && <b>{sideValue}</b>}
   </div> : section === "prep" && prepView === "benefit" &&
     <div className={periodStyle.bar} role="group" aria-label="Үр өгөөжийн зураг">
-      {benefitLayer && (Object.keys(BENEFIT_PERIODS) as BenefitPeriod[]).map(key =>
+      {benefitLayer && !airOn && !soilOn && (Object.keys(BENEFIT_PERIODS) as BenefitPeriod[]).map(key =>
         <button type="button" key={key} aria-pressed={benefitLayer.period === key} onClick={() => setBenefitPeriod(key)}>{BENEFIT_PERIODS[key]}</button>)}
-      <button type="button" onClick={() => setBenefitCompare(true)}>
+      {history && <span className={periodStyle.year}>{calendar} он</span>}
+      <button type="button" onClick={() => {
+        if (history && calendar === BASE_YEAR) setSoil({ year: 0, playing: false });
+        setBenefitCompare(true);
+      }}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
           <rect x="2" y="4" width="20" height="16" rx="3" /><path d="M12 2v20M9 12H5m10 0h4" />
         </svg>
-        Харьцуулах
+        {history ? `${calendar === BASE_YEAR ? FIRST_YEAR : BASE_YEAR} онтой харьцуулах` : "Харьцуулах"}
       </button>
     </div>;
   if (!open && overviewPair && (layers.buildings || layers.osm)) return <>
@@ -200,7 +213,9 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
   if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
   const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>;
   const types = items.length > 0 && <ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>;
-  const symbols = (layers.osm || layers.gers) && <ul className="legIcons">
+  const symbols = (layers.osm || layers.gers || (airOn && air.chimneys) || (soilOn && soil.sources)) && <ul className="legIcons">
+    {soilOn && soil.sources && <li><i style={{ background: "#422211", border: "1px solid #fff3ce", borderRadius: "50%" }} />Эх үүсвэр ≈</li>}
+    {airOn && air.chimneys && <li><i style={{ background: "#593422", border: "1px solid #ffe1ac", borderRadius: "50%" }} />Яндан</li>}
     {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
     {roads && <li><i style={{ background: ROAD_COLORS.main }} />Авто зам</li>}
     {green && <li><i style={{ background: GREEN_COLORS.park }} />Ногоон</li>}
@@ -239,6 +254,8 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
     {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div className={scoreKey ? "mapLegend scoreMapExtra" : compareSide ? "mapLegend " + periodStyle.compact : "mapLegend"}>
     {!scoreKey && hide}
     {title && !scoreKey && <b>{title}</b>}
+    {airOn && <AirScale smoke={air.display === "smoke"} onMap />}
+    {soilOn && <SoilScale display={soil.display} onMap />}
     {types}
     {bld && <BuildingLegend {...control} />}
     {symbols}</div>}
@@ -260,18 +277,21 @@ function Inner() {
   const [navMin, setNavMin] = useState(true);
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const showServices = active === "benefit" && (overviewPair || isService(benefit));
+  const pollutionPage = active === "benefit" && (benefitPage === "air" || benefitPage === "soil") ? benefitPage : null;
   // Хэсгийн анхдагч давхарга: Бэлтгэл — нэгж талбар, барилга, хил; Тохиромж — зөвхөн хил.
   // Эдгээр хэсгээс бусад руу гарахад өмнөх давхаргын төлөв буцна.
   const preLayers = useRef<Record<string, boolean> | null>(null);
   useEffect(() => {
-    const preset = overviewPair ? ["units", "buildings", "gers", "osm", "boundary", "scenGreen"] :
+    const preset = pollutionPage === "air" ? ["gers", "boundary"] :
+      pollutionPage === "soil" ? ["buildings", "gers", "boundary"] :
+      overviewPair ? ["units", "buildings", "gers", "osm", "boundary", "scenGreen"] :
       ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];
     if (preset) {
       setLayers((prev) => { if (!preLayers.current) preLayers.current = prev; return Object.fromEntries(Object.keys(prev).map((k) => [k, preset.includes(k)])); });
     } else if (preLayers.current) {
       const saved = preLayers.current; preLayers.current = null; setLayers(saved);
     }
-  }, [active, overviewPair]);
+  }, [active, overviewPair, pollutionPage]);
   useEffect(() => {
     if (active === "benefit") setLayers(prev => ({ ...prev, osm: showServices }));
   }, [active, showServices, overviewPair]);

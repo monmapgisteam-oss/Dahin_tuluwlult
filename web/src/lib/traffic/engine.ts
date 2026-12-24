@@ -308,6 +308,9 @@ export type SignalCode = number;
 export type SignalLine = {
   pts: Pt[];
   code: SignalCode;
+  /** Заасан бол зөвхөн тухайн эх замын өгөгдсөн урсгалд үйлчилнэ. */
+  src?: number;
+  dir?: 1 | -1;
   hub?: Pt;
   /**
    * Харьяалагдах уулзварын НЭР (`uulzwar_name`).
@@ -321,12 +324,12 @@ export type SignalLine = {
  *   `dir`  — аль чиглэлийн урсгалд үйлчлэх вэ (уулзварын төв РҮҮ явж буй тал)
  *   `code` — эх өгөгдлийн зураасны код (`SignalPlan`-аар ээлж рүү буулгана)
  */
-export type StopBar = { s: number; dir: 1 | -1; code: SignalCode; j?: string };
+export type StopBar = { s: number; dir: 1 | -1; code: SignalCode; j?: string; hub?: Pt };
 
 /**
  * Гэрлэн дохионы тодорхойлолт — уулзварын ТӨВ (`pt`) ба approach `lines`.
  */
-export type SignalDef = { pt: Pt; lines?: SignalLine[]; name?: string };
+export type SignalDef = { pt: Pt; lines?: SignalLine[]; name?: string; offsetS?: number; timing?: 'monel' | 'sansar' };
 
 /**
  * Үүнээс богино хэрчим ИРМЭГ болохгүй (доройтсон оройнууд).
@@ -578,9 +581,9 @@ export function buildNetwork(
   if (signalDefs?.length) {
     const tolU = SIGNAL_SNAP_M * unitsPerMeter;
     for (const sd of signalDefs) {
-      const lines = sd.lines ?? [];
+      const lines = sd.lines?.filter(line => line.pts.length >= 2) ?? [];
       if (!lines.length) continue;
-      for (const ln of lines) signalLines.push({ ...ln, hub: sd.pt, j: sd.name });
+      const approached = new Set<number>();
 
       /* ── Зогсолтын ШУГАМЫГ ирмэг дээр буулгах ──
          Line замаа ХӨНДЛӨН огтолдог тул centerline ирмэгтэй огтолцоно. Шугамыг
@@ -588,6 +591,7 @@ export function buildNetwork(
          Үйлчлэх чиглэл = уулзварын төв (`sd.pt`) РҮҮ явж буй урсгал: гарч буй
          урсгал өөрийн шугамыг АРААСАА давсан тул түүнд хамаагүй. */
       for (const ln of lines) {
+        let matched = false;
         const A = ln.pts[0];
         const B = ln.pts[ln.pts.length - 1];
         const ex = (B[0] - A[0]) * 0.3;
@@ -596,6 +600,7 @@ export function buildNetwork(
         const B2: Pt = [B[0] + ex, B[1] + ey];
         for (let ei = 0; ei < edges.length; ei++) {
           const e = edges[ei];
+          if (ln.src != null && e.src !== ln.src) continue;
           for (let i = 1; i < e.pts.length; i++) {
             const P = e.pts[i - 1];
             const Q = e.pts[i];
@@ -605,13 +610,19 @@ export function buildNetwork(
             const s = e.cum[i - 1] + h.t * segLen;
             const hx = P[0] + (Q[0] - P[0]) * h.t;
             const hy = P[1] + (Q[1] - P[1]) * h.t;
-            const dir: 1 | -1 =
-              ((Q[0] - P[0]) * (sd.pt[0] - hx) + (Q[1] - P[1]) * (sd.pt[1] - hy)) > 0 ? 1 : -1;
+            const dir = ln.dir ??
+              (((Q[0] - P[0]) * (sd.pt[0] - hx) + (Q[1] - P[1]) * (sd.pt[1] - hy)) > 0 ? 1 : -1);
+            if (dir === -1 && (directed || e.oneway)) continue;
             let list = stopBars.get(ei);
             if (!list) { list = []; stopBars.set(ei, list); }
-            list.push({ s, dir, code: ln.code, j: sd.name });
+            // A stop line through a polyline vertex can hit both adjacent segments.
+            if (list.some(b => b.dir === dir && b.j === sd.name && Math.abs(b.s - s) < .01 * unitsPerMeter)) continue;
+            list.push({ s, dir, code: ln.code, j: sd.name, hub: sd.pt });
+            approached.add(dir === 1 ? e.b : e.a);
+            matched = true;
           }
         }
+        if (matched) signalLines.push({ ...ln, hub: sd.pt, j: sd.name });
       }
       const lineDirs = lines.map((ln) => {
         const a = ln.pts[0];
@@ -623,7 +634,10 @@ export function buildNetwork(
       });
       for (let i = 0; i < nodes.length; i++) {
         if (nodes[i].out.length < 3) continue;
-        if (Math.hypot(nodes[i].x - sd.pt[0], nodes[i].y - sd.pt[1]) > tolU) continue;
+        // Divided roads can have multiple physical nodes at one light. Only
+        // extend the snap distance for nodes actually fed by this hub's bars.
+        const reach = approached.has(i) ? 30 * unitsPerMeter : tolU;
+        if (Math.hypot(nodes[i].x - sd.pt[0], nodes[i].y - sd.pt[1]) > reach) continue;
         signals.add(i);
         let m = signalGroups.get(i);
         if (!m) { m = new Map<number, SignalCode>(); signalGroups.set(i, m); }
@@ -819,6 +833,14 @@ export type SignalPlan = {
    * замын эгнээнээс бодно (2026-12-14: өргөн зам урт ногоон авна).
    */
   shares?: Record<string, number[]>;
+  /** Симуляцийн хоног эхэлснээс тухайн уулзварын эхний ээлж эхлэх хүртэлх секунд. */
+  offsets?: Record<string, number>;
+  /** Уулзварын тусгай хуваарь. Ээлжийн хугацаанд шар гэрэл багтана. */
+  programs?: Record<string, {
+    stages: SignalCode[][];
+    periods: { since: number; seconds: number[] }[];
+    left?: Record<SignalCode, SignalCode>;
+  }>;
 };
 
 /**
@@ -1069,16 +1091,25 @@ export function signalPhase(
   /** Уулзварын нэр — өөрийн хуваарьтай бол түүгээр (`SignalPlan.byJunction`) */
   junction?: string,
 ): SignalPhase {
-  const stages = (junction != null && junctionStages(plan, junction)) || plan.stages;
+  const local = junction != null ? plan.programs?.[junction] : undefined;
+  const stages = local?.stages ?? ((junction != null && junctionStages(plan, junction)) || plan.stages);
   const n = stages.length;
   if (n <= 0) return 'red';
-  const t = ((time % plan.cycle) + plan.cycle) % plan.cycle;
+  const offset = junction != null ? plan.offsets?.[junction] ?? 0 : 0;
+  // Warm-up can run before midnight. Keep the 22:00–06:00 schedule
+  // continuous even when its cycle duration does not divide 24 hours.
+  const dayTime = local ? ((time % 86400) + 86400) % 86400 : time;
+  const period = local?.periods.findLast(p => p.since <= dayTime);
+  const seconds = period?.seconds;
+  const cycle = seconds?.reduce((total, duration) => total + duration, 0) ?? plan.cycle;
+  const elapsed = dayTime - (period?.since ?? 0) - offset;
+  const t = ((elapsed % cycle) + cycle) % cycle;
   const fr = junction != null ? plan.shares?.[junction] : undefined;
-  if (fr && fr.length === n) {
+  if (seconds || fr?.length === n) {
     // Жигд бус хуваарь — ээлж бүрийн эхлэл/урт хувиас
     let start = 0;
     for (let i = 0; i < n; i++) {
-      const len = fr[i] * plan.cycle;
+      const len = seconds ? seconds[i] : fr![i] * cycle;
       if (t < start + len || i === n - 1) {
         if (!stages[i].includes(code)) return 'red';
         return t - start < Math.max(0, len - plan.yellow) ? 'green' : 'yellow';
@@ -1086,7 +1117,7 @@ export function signalPhase(
       start += len;
     }
   }
-  const share = plan.cycle / n;
+  const share = cycle / n;
   const stage = Math.min(n - 1, Math.floor(t / share));
   if (!stages[stage].includes(code)) return 'red';
   return t % share < Math.max(0, share - plan.yellow) ? 'green' : 'yellow';
@@ -1703,7 +1734,11 @@ export function stepCars(
   // Хоёр уулзварыг холбосон богино замын хоёр үзүүр бие биеэ түгжихгүй.
   const exitRadius = (c: Car, e: NetEdge) => {
     const extra = sharedAxis(net, e) && edgeLanes(e) > 1 ? MIN_GAP_M : 0;
-    return Math.max(0, Math.min(TURN_SMOOTH_M + extra + carLen(c) / 2, e.length / (2 * upm) - 0.5));
+    // UBHub has closely spaced side streets upstream of the stop bars.
+    // Reserve a lane width beyond the rear bumper on these fixed routes.
+    // Using the full visual turn radius at both ends can starve a bus forever.
+    const clearance = c.route ? LANE_W_M : TURN_SMOOTH_M + extra;
+    return Math.max(0, Math.min(clearance + carLen(c) / 2, e.length / (2 * upm) - 0.5));
   };
   // Богино холбоост зөвхөн хамар нь багтлаа ч сүүл нь уулзварыг
   // хаах тул дараагийн эгнээнд их бие бүхлээрээ багтах зай шаардана.
@@ -1759,16 +1794,44 @@ export function stepCars(
   }
   const arrivals = new Map<number, Arrival[]>();
   const fullExit = new Set<number>();
+  // UBHub routes are selected before approaching the light. Match the
+  // outbound arm to the protected left phase, independent of lane number.
+  const movementCode = (c: Car, b: StopBar) => {
+    const left = b.j && plan.programs?.[b.j]?.left?.[b.code];
+    if (!left) return b.code;
+    const first = c.route?.get(c.e) ?? c.approach?.to;
+    if (first == null) return b.code;
+    let next: number = first;
+    const edge = net.edges[c.e];
+    let node = c.dir === 1 ? edge.b : edge.a;
+    const from = outHeading(edge, node);
+    // A painted stop bar can lie upstream of a short slip-road connector.
+    // Trace the selected route to the closest node of this same junction.
+    if (b.hub) {
+      const [x, y] = b.hub;
+      const distance = (n: number) => Math.hypot(net.nodes[n].x - x, net.nodes[n].y - y);
+      while (distance(node) > SIGNAL_SNAP_M * upm) {
+        const link = net.edges[next], far = link.a === node ? link.b : link.a;
+        const then: number | undefined = c.route?.get(next);
+        if (then == null || distance(far) >= distance(node)) break;
+        next = then;
+        node = far;
+      }
+    }
+    const to = outHeading(net.edges[next], node);
+    return from[1] * to[0] - from[0] * to[1] > .5 ? left : b.code;
+  };
   // Ногоон дуусахад машины хамар шугам давж, их бие нь гарц дээр
   // үлдэхээс сэргийлж шугам хүрэх хүртэлх хугацааг тооцно.
   const mustStop = (c: Car, b: StopBar) => {
     if (b.dir !== c.dir) return false;
     const dist = (b.s - c.s) * c.dir / upm;
     if (dist <= 0) return false;
-    if (!signalLineGreen(b.code, time, plan, b.j)) return true;
+    const code = movementCode(c, b);
+    if (!signalLineGreen(code, time, plan, b.j)) return true;
     if (dist > 25 || !plan.yellow) return false;
     const eta = 2 * dist / (Math.sqrt(c.v * c.v + 2 * ACC * dist) + c.v);
-    return !signalLineGreen(b.code, time + eta + dt, plan, b.j);
+    return !signalLineGreen(code, time + eta + dt, plan, b.j);
   };
   // Эргэж буй автобусны арын буланд зэргэлдээ эгнээнээс зай өгнө.
   const stopMargin = (c: Car) => isBus(c) && sharedAxis(net, net.edges[c.e]) && edgeLanes(net.edges[c.e]) > 1 ? 0.6 : 0;
@@ -1787,7 +1850,7 @@ export function stepCars(
       const link = net.edges[i];
       return group(link.a) === group(link.b);
     });
-    const setback = sharedAxis(net, edge) ? TURN_SMOOTH_M + 2 : compound ? 15 : jr(c);
+    const setback = c.route ? LANE_W_M : sharedAxis(net, edge) ? TURN_SMOOTH_M + 2 : compound ? 15 : jr(c);
     const stop = d < 23 ? Math.max(setback, d + 1.25) : setback;
     return Math.max(0, Math.min(stop, edge.length / upm - exitRadius(c, edge) - carLen(c) / 2 - MIN_GAP_M - 0.5));
   };
@@ -2092,7 +2155,7 @@ export function stepCars(
             const jBars = net.stopBars.get(c.e);
             if (jBars) {
               for (const b of jBars) {
-                if (b.dir !== 1 || signalLineGreen(b.code, time, plan, b.j)) continue;
+                if (b.dir !== 1 || signalLineGreen(movementCode(c, b), time, plan, b.j)) continue;
                 if (b.s <= 0) continue;
                 move = Math.min(move, Math.max(0, b.s - (carLen(c) / 2 + MIN_GAP_M) * upm));
               }
@@ -2147,7 +2210,7 @@ export function stepCars(
       const nBars = net.stopBars.get(c.e);
       if (nBars) {
         for (const b of nBars) {
-          if (b.dir !== c.dir || signalLineGreen(b.code, time, plan, b.j)) continue;
+          if (b.dir !== c.dir || signalLineGreen(movementCode(c, b), time, plan, b.j)) continue;
           const aheadU = c.dir === 1 ? b.s - c.s : c.s - b.s;
           if (aheadU <= 0) continue;
           move = Math.min(move, Math.max(0, aheadU - (carLen(c) / 2 + MIN_GAP_M) * upm));

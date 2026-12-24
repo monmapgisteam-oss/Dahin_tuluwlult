@@ -1,7 +1,8 @@
 import type MapView from "@arcgis/core/views/MapView";
 import ubhub from "@/config/ubhub.json";
 import { CAR_COLORS, subscribeReplay, type Pose } from "../trafficStore";
-import type { CaseId } from "./sim";
+import type { CaseId, SignalLight } from "./sim";
+import { drawSignals } from "./signalDisplay";
 
 // Сэлбэ · TrafficOverlay. Машин бүрийг эгнээнийх нь чиглэлээр эргүүлнэ.
 // Зураг холдоход машины дүрс тэмдэглэгээний хамгийн бага хэмжээтэй үлдэнэ.
@@ -9,6 +10,7 @@ export function drawVehicles(canvas: HTMLCanvasElement, view: MapView, id: CaseI
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   let vehicles: Pose[] = [];
+  let lights: SignalLight[] = [];
   function paint() {
     if (!ctx || !view.ready || view.destroyed || !view.center || !view.resolution) return;
     const { width, height, center, resolution, rotation } = view;
@@ -78,9 +80,15 @@ export function drawVehicles(canvas: HTMLCanvasElement, view: MapView, id: CaseI
       }
       ctx.restore();
     }
-    if (id === "now") ctx.restore();
+    if (id === "now") {
+      drawSignals(ctx, lights, resolution, ([x, y]) => {
+        const dx = (x - center.x) / resolution, dy = (y - center.y) / resolution;
+        return [width / 2 + dx * cos + dy * sin, height / 2 + dx * sin - dy * cos];
+      });
+      ctx.restore();
+    }
   }
-  const stop = subscribeReplay(id, points => { vehicles = points; paint(); });
+  const stop = subscribeReplay(id, (points, heads) => { vehicles = points; lights = heads; paint(); });
   let closed = false, unwatch: (() => void) | undefined;
   void import("@arcgis/core/core/reactiveUtils").then(({ watch }) => {
     if (closed) return;

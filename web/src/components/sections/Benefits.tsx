@@ -15,6 +15,7 @@ import { Flag, HBars, Kpi, Num, Section, Tabs } from "../ui";
 import CitizenOverview from "./CitizenOverview";
 import Traffic from "./Traffic";
 import { AirPanel } from "../AirSim";
+import { SoilPanel } from "../SoilSim";
 
 type Comparison = [string, number | null, number | null, number?];
 function Compare({ rows }: { rows: Comparison[] }) {
@@ -228,7 +229,7 @@ export default function Benefits() {
   const { summary } = benefitScope(ben, rows, visibleRows, selected);
   const def = BENEFITS.find(b => b.id === benefit)!;
   const title = benefit === "stove" ? "Яндан ба PM2.5 ялгарал" : benefit === "latrine" ? "Нүхэн жорлон ба хөрс" : def.title;
-  const rank = page === "detail" || page === "soil" ? ranks(ben, visibleRows, benefit) : null;
+  const rank = page === "detail" ? ranks(ben, visibleRows, benefit) : null;
   const needsSurvey = isService(benefit) || benefit === "green";
   const status = needsSurvey && ben.status !== "ready";
   return <>
@@ -243,7 +244,10 @@ export default function Benefits() {
     {page === "air" && <><AirPanel />
       <details><summary>Зуух, түлшний тохиргоо</summary><Environmental impact={summary} air /></details>
     </>}
-    {(page === "detail" || page === "soil") && <>
+    {page === "soil" && <><SoilPanel />
+      <details><summary>Нүхэн жорлон, азотын тохиргоо</summary><Environmental impact={summary} air={false} /></details>
+    </>}
+    {page === "detail" && <>
       {page === "detail" && <select aria-label="Газрын зурагт харуулах үр өгөөж" value={benefit} onChange={e => openBenefit("detail", e.target.value as BenefitId)}>
         {BENEFITS.filter(b => b.id !== "traffic" && b.id !== "stove" && b.id !== "latrine").map(b => <option value={b.id} key={b.id}>{b.label}</option>)}
       </select>}
