@@ -4,7 +4,7 @@ import Graphic from "@arcgis/core/Graphic.js";
 import GraphicsLayer from "@arcgis/core/layers/GraphicsLayer.js";
 import { registerProject, read } from "./project-modules.mjs";
 registerProject();
-const { drawOverlay, hitOverlay } = await import("../src/lib/netGraphics.ts");
+const { drawOverlay, hitOverlay, layerCounts } = await import("../src/lib/netGraphics.ts");
 const layers = () => Object.fromEntries(["area", "edge", "line", "point"].map(k => [k, new GraphicsLayer()]));
 
 test("water and sewer remain individually visible and selectable at both zoom levels", async () => {
@@ -37,7 +37,10 @@ test("all agent graphics have valid geometry and renderable symbols", () => {
     const { layers: counts } = read(`../public/agents/soft.A/${domain}.json`);
     if (!Object.keys(counts).length) continue;
     const { features } = read(`../public/agents/soft.A/${domain}.geojson`);
-    assert.equal(features.length, Object.values(counts).reduce((a,b) => a+b, 0));
+    const mapped = layerCounts(features);
+    assert.deepEqual(Object.keys(mapped).sort(), Object.keys(counts).sort());
+    assert.equal(features.length, Object.values(mapped).reduce((a,b) => a+b, 0));
+    if (domain === "transport") assert.equal(mapped.street_class, features.filter(f => f.properties.k === "street_class").length);
     drawOverlay(l, Graphic, features, 8192, []);
     for (const layer of Object.values(l)) for (const g of layer.graphics) {
       assert.ok(g.geometry && g.symbol, domain);

@@ -25,6 +25,13 @@ function symbol(s: LayerStyle, p: Props, type: string) {
   return { type: "simple-fill", color: [n >> 16, (n >> 8) & 255, n & 255, s.fill ?? .45], outline: { color, width: 1.1 } };
 }
 
+/** Нэг түлхүүртэй одоогийн ба шинэ замын мөрүүдийг хамтад нь тоолно. */
+export function layerCounts(features: Feature[]) {
+  const result: Record<string, number> = {};
+  for (const { properties: { k } } of features) result[k] = (result[k] ?? 0) + 1;
+  return result;
+}
+
 type Overlay = Record<"area" | "edge" | "line" | "point", Any>;
 export type Selection = { view: Any; items: Any[] };
 export async function hitOverlay(view: Any, e: Any, layers: Overlay): Promise<Selection | null> {
@@ -41,8 +48,7 @@ export function drawOverlay(layers: Overlay, Graphic: Any, features: Feature[], 
   const far = scale > 6200;
   const lines: { key: string; path: [number, number][]; f: Feature }[] = [];
   const add: Record<keyof Overlay, Any[]> = { area: [], edge: [], line: [], point: [] };
-  const ordered = focus ? [...features].sort((a, b) => Number(dim(b)) - Number(dim(a))) : features;
-  for (const f of ordered) {
+  for (const f of features) {
     const { type, coordinates } = f.geometry, key = f.properties.k, st = styleOf(key);
     if (type.endsWith("LineString")) {
       for (const path of type === "LineString" ? [coordinates] : coordinates) {
@@ -60,7 +66,7 @@ export function drawOverlay(layers: Overlay, Graphic: Any, features: Feature[], 
       sym.outline.width = dim(f) ? .25 : far ? .65 : 1;
       if (dim(f)) sym.outline.color = [100, 116, 139, .27];
     }
-    const target = marker && key !== "light" ? add.point : add.area;
+    const target = marker && (key !== "light" || selected.has(key)) ? add.point : add.area;
     target.push(new Graphic({ geometry: geometry(f.geometry), symbol: sym, attributes: f.properties }));
   }
   // Web Mercator, дэлгэцийн пикселийг Улаанбаатарын өргөрөг дээрх метрт шилжүүлнэ.
@@ -79,6 +85,7 @@ export function drawOverlay(layers: Overlay, Graphic: Any, features: Feature[], 
   });
   layers.area.opacity = !focus && lines.length ? .64 : 1;
   for (const k of Object.keys(add) as (keyof Overlay)[]) {
+    if (focus && k !== "edge") add[k].sort((a, b) => Number(selected.has(a.attributes.k)) - Number(selected.has(b.attributes.k)));
     layers[k].removeAll();
     layers[k].addMany(add[k]);
   }

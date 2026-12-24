@@ -5,6 +5,7 @@ import { useApp } from "@/lib/store";
 import { PLAN_IDS, PLAN_NAMES, type PlanId } from "@/lib/plans";
 import { nf } from "@/lib/format";
 import { OFF, agentKey, setAgents, useAgentFile, useAgents, type AgentBrief, type AgentCheck, type AgentIndex, type AgentRefs, type AgentResult, type Cell, type Verdict } from "@/lib/agentStore";
+import { layerCounts, type Feature } from "@/lib/netGraphics";
 import { cell, styleOf } from "@/lib/agentLayers";
 import { Kpi } from "../ui";
 import { PlanSelection } from "./ScenarioControls";
@@ -88,7 +89,8 @@ function Compare({ index, domain, site }: { index: AgentIndex; domain: string; s
 
 function Detail({ r, index, site }: { r: AgentResult; index: AgentIndex; site: string }) {
   const refs = useAgentFile<AgentRefs>("refs.json"), { hidden } = useAgents(), { scen } = useApp();
-  const layers = Object.entries(r.layers ?? {});
+  const overlay = useAgentFile<{ features: Feature[] }>(Object.keys(r.layers ?? {}).length ? `${agentKey(scen)}/${r.domain}.geojson` : null);
+  const layers = Object.entries(overlay ? layerCounts(overlay.features) : r.layers ?? {});
   const [page, setPage] = useState<"summary" | "checks" | "layers" | "decision">("summary");
   const [tone, setTone] = useState("");
   const counts = { no: 0, ok: 0, na: 0 };
