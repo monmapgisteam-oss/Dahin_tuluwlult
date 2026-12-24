@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
 import { P } from "@/lib/config";
 import { GROUP, ITEM, type Group } from "@/lib/cost";
-import { relocCost, scenFin, scenQty, type ScenOpt } from "@/lib/model";
+import { inScope, relocCost, scenFin, scenQty, type ScenOpt } from "@/lib/model";
 import { planReloc } from "@/lib/clearance";
 import { PLAN_LAND } from "@/lib/planLand";
 import { mnt, nf, usdM } from "@/lib/format";
@@ -11,9 +11,13 @@ import { Flag, Kpi, Pass, Section, Stack } from "../ui";
 import { PLAN_IDS, PLAN_OPTIONS, PLAN_NAMES, type PlanId } from "@/lib/plans";
 import PlanCompare from "./PlanCompare";
 import ScenarioControls from "./ScenarioControls";
+import DistrictPanel from "./DistrictPanel";
+import ds from "./DistrictPanel.module.css";
+import { openPlan, setDistricts, useDistricts } from "@/lib/districtStore";
 
 export default function Scenario() {
   const { data, rows, visibleRows, selected, cost, scen, dn } = useApp();
+  const districts = useDistricts();
   const [comparison, setComparison] = useState<PlanId>("super");
   const other = comparison !== scen.id ? comparison : scen.id === "soft" ? "super" : "soft";
   const cases = useMemo(() => {
@@ -27,6 +31,12 @@ export default function Scenario() {
     return Object.fromEntries(PLAN_IDS.map(id => [id, calc(id)])) as Record<PlanId, ReturnType<typeof calc>>;
   }, [data, rows, cost, scen]);
   if (!data || !cases) return null;
+  const byZone = districts.open && !!districts.board;
+  const modes = districts.board && <div className={ds.modes} role="group" aria-label="Төлөвлөлтийн хэлбэр">
+    <button type="button" aria-pressed={!byZone} onClick={() => setDistricts({ open: false, closed: true })}>Нийт төсөл</button>
+    <button type="button" aria-pressed={byZone} onClick={() => { if (!byZone) void openPlan(scen.id); }}>Бүсчилсэн төлөвлөлт</button>
+  </div>;
+  if (byZone) return <>{modes}<DistrictPanel /></>;
   const { q, f, rel, rc } = cases[scen.id];
   const scope = selected == null ? visibleRows : visibleRows.filter(r => r.blk === selected);
   const filtered = scope !== rows;
@@ -35,6 +45,15 @@ export default function Scenario() {
   const shown = filtered ? scenQty(data.feats.filter((f) => blocks.has(f.blk)), [], scope, scen, cost) : q;
   const moving = filtered ? planReloc(scen.site, scope, data.inventory.assets) : rel;
   const L = PLAN_LAND.sites[scen.site];
+  // Зам, гудамж: одоогийн зам (хэвээр) ба шинээр төлөвлөсөн гудамж, төрлөөр
+  const existingKm = data.streets.reduce((m, s) => m + (inScope(s, scen) && s.cls === "existing" ? s.len : 0), 0) / 1000;
+  const km = (...cls: string[]) => cls.reduce((m, k) => m + (q.street[k] ?? 0), 0);
+  const roads: [string, number, string][] = [
+    ["Шинэ гол гудамж", km("perimeter", "collector"), "блокийн тор, тээврийн"],
+    ["Шинэ дотоод гудамж", km("local", "inner"), "блок доторх"],
+    ["Холбоос гудамж", km("link"), "одоогийн мухар замыг үргэлжлүүлж холбосон"],
+    ["Нэвтрэх гудамж", km("access"), `гудамжнаас хол барилгад хүрэх · мухар ≤ ${P.scenario.land.accessMaxM} м`],
+  ];
   const balance: [string, number, string][] = [
     [scen.site === "A" ? "Сул ба чөлөөлж болох газар" : "Нягтлах газрыг нэмсэн талбай", L.cleared, "Бэлтгэл → Талбай сонгох"],
     ["− Одоогийн зам, гудамж", L.roads, "хэвээр үлдэнэ"],
@@ -63,23 +82,34 @@ export default function Scenario() {
   ];
   return (
     <>
-      <ScenarioControls q={shown} />
-      {filtered && <strong>{selected != null ? scope[0]?.name : "Шүүсэн хэсгүүд"} · Төлөвлөлт</strong>}
-      <div className="kpis two">
-        <Kpi label="Нүүх өрх" value={nf(moving.hh)} sub={`гэр ${nf(moving.gers)} · байшин ${nf(moving.houses)}`} />
-        <Kpi label="Цэвэр нэмэгдэх сууц" value={nf(shown.hh - moving.hh)} sub={`барилгажих ${nf(shown.buildHa, 1)} га талбайд`} />
-      </div>
+      {modes}
+      <ScenarioControls q={shown} moving={moving.hh} scope={filtered ? scope[0] && selected != null ? scope[0].name : `Шүүсэн хэсэг · ${scope.length}` : "Нийт төсөл"} />
+      <details>
+        <summary>Нүүлгэлт ба барилгажих талбай</summary>
+        <div className="kpis two">
+          <Kpi label="Нүүх өрх" value={nf(moving.hh)} sub={`гэр ${nf(moving.gers)} · байшин ${nf(moving.houses)}`} />
+          <Kpi label="Барилгажих талбай" value={nf(shown.buildHa, 1)} unit="га" />
+        </div>
+      </details>
+      {filtered && <strong>Хувилбарын нийт дүн</strong>}
+      <PlanCompare cases={cases} />
       <details>
         <summary>Төлөвлөх газрын тэнцэл · нийт төсөл</summary>
         <table className="tbl"><thead><tr><th>Газар</th><th className="r">га</th><th className="r">Тайлбар</th></tr></thead>
           <tbody>{balance.map(([label, ha, note]) => <tr key={label} className={label === "Төлөвлөх талбай" ? "tot" : ""}><td>{label}</td><td className="r num">{nf(ha, 2)}</td><td className="r dim">{note}</td></tr>)}</tbody>
         </table>
-        <div className="muted">Одоогийн зам бүгд хэвээр. Шинэ гудамж одоогийн замаас салаалж, хоёр үзүүрээрээ холбогдоно. Барилга зөвхөн «Тохиромж»-ийн ≥{P.suit.okMin} оноотой, хязгаарлалтгүй газарт. FAR, BCR, нягтралыг барилгажих талбайд тооцов.</div>
+        <div className="muted">Одоогийн зам бүгд хэвээр. Шинэ гудамж одоогийн замаас салаална. Барилга зөвхөн «Тохиромж»-ийн ≥{P.suit.okMin} оноотой, хязгаарлалтгүй газарт. FAR, BCR, нягтралыг барилгажих талбайд тооцов.</div>
       </details>
-      {filtered && <strong>Хувилбарын нийт дүн</strong>}
-      <PlanCompare cases={cases} />
+      <Section title="Зам, гудамж" right={<span className="muted">нийт төсөл · км</span>}>
+        <table className="tbl"><tbody>
+          <tr><td>Одоогийн зам</td><td className="r num">{nf(existingKm, 1)}</td><td className="r dim">бүгд хэвээр</td></tr>
+          {roads.filter(([, v]) => v > 0).map(([label, v, note]) => <tr key={label}><td>{label}</td><td className="r num">{nf(v, 2)}</td><td className="r dim">{note}</td></tr>)}
+          <tr className="tot"><td>Шинээр төлөвлөсөн</td><td className="r num">{nf(q.streetKm, 1)}</td><td className="r dim">одоогийн замаас салаалсан</td></tr>
+        </tbody></table>
+        <div className="muted">Барилга бүр одоогийн зам эсвэл шинэ гудамжнаас {P.scenario.land.farBuildM} м-ээс холгүй. Зурагт «Харагдац → Гудамж»-аар одоогийн ба шинэ гудамжийг ялгаж харна.</div>
+      </Section>
       <Section title="Төлөвлөлтийн шалгуур" right={<Flag f="ШАЛГАХ" />}>
-        <table className="tbl"><tbody>{checks.map(([l, v, n, ok]) => <tr key={l}><td>{l}</td><td className="r num">{v}</td><td className="r num dim">{n}</td><td className="r"><Pass ok={ok} /></td></tr>)}</tbody></table>
+        <table className="tbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Төлөвлөсөн</th><th className="r">Норм</th><th className="r">Төлөв</th></tr></thead><tbody>{checks.map(([l, v, n, ok]) => <tr key={l}><td>{l}</td><td className="r num">{v}</td><td className="r num dim">{n}</td><td className="r"><Pass ok={ok} /></td></tr>)}</tbody></table>
       </Section>
       <Section title="Газар ашиглалт (га)"><Stack fmt={(v) => nf(v, 1)} segs={[
         { key: "b", label: "Шинэ барилгын суурь", value: q.fp / 1e4, color: "#e9dcc3" }, { key: "g", label: "Ногоон байгууламж", value: (q.greenM2 - (q.green.corridor ?? 0)) / 1e4, color: "#2e9e5b" },

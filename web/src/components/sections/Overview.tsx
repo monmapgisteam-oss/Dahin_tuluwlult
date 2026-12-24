@@ -56,29 +56,35 @@ export default function Overview({ style, onHighlight }: StructureControl) {
   return (
     <>
       <div className="ovHero">
-        {unit ? `${unit.name} хэсгийн талбай` : scoped ? "Шүүсэн хэсгүүдийн талбай" : "Төлөвлөлтийн нийт талбай"}
-        <div className="ovHeroNum">{nf(scoped ? unitArea : m.areaHa, unit ? 2 : 1)} <small>га</small></div>
-        <button className="ovChip" onClick={openScore} title="Стандартын нийцэл" style={{ "--c": scoreColor(score) } as CSSProperties}>
-          <i />{score != null && `${nf(score, 0)} / 100`} <span>{scoreLabel(score)}</span>
+        <div className="ovArea">
+          <span>{unit ? `${unit.name} хэсгийн талбай` : scoped ? "Шүүсэн хэсгүүдийн талбай" : "Төслийн нийт талбай"}</span>
+          <div className="ovHeroNum">{nf(scoped ? unitArea : m.areaHa, unit ? 2 : 1)} <small>га</small></div>
+          <span>{nf(rows.length)} хэсэг{!scoped && " · БЗД 2, 30, 31-р хороо"}</span>
+        </div>
+        <button type="button" className="ovScore" onClick={openScore} title="Нийцлийн үнэлгээг дэлгэрүүлж харах" style={{ "--c": scoreColor(score) } as CSSProperties}>
+          <span>Стандартын нийцэл</span>
+          <span className="ovGrade">{score != null && `${nf(score)} / 100 · `}{scoreLabel(score)}</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m6 3 5 5-5 5" /></svg>
+          {score != null && <span className="ovMeter" aria-hidden="true"><i style={{ width: `${score}%` }} /></span>}
         </button>
       </div>
       <div className="kpis">
         <Kpi label="Хүн ам" value={nf(unit ? unit.pop : scoped ? hh * P.pop.hhSize : m.pop)} sub="тооцоолсон" />
         <Kpi label="Өрх" value={nf(hh)} />
-        <Kpi label="Талбар" icon="parcel" value={nf(parcels)} sub={`хүчинтэй ${nf(valid)}`} />
+        <Kpi label="Нэгж талбар" icon="parcel" value={nf(parcels)} sub={`хүчинтэй ${nf(valid)}`} />
         <Kpi label="Барилга" value={nf(scoped ? sum((r) => r.n_bld) : m.counts.buildings)} sub={`гэр ${nf(structures.ger)}`} />
       </div>
-      <Section title="Хэсгийн төрөл" right={<span>{nf(unitArea, unit ? 2 : 1)} га</span>}>
+      <Section title="Замын зурвасыг хассан талбай" right={<span>{nf(unitArea, unit ? 2 : 1)} га</span>}>
         <Donut segs={byType} picked={filters.types} onPick={(key) => toggleFilter("types", key)}>
           <b>{nf(rows.length)}</b>хэсэг
         </Donut>
       </Section>
-      <Section title="Өрхийн бүрдэл" right={<span>{nf(hh)} өрх</span>}>
+      <Section title="Сууцны төрлөөрх өрхийн тоо" right={<span>{nf(hh)} өрх</span>}>
         <Stack segs={byHome} picked={filters.homes} onPick={(key) => toggleFilter("homes", key)}
           pickHint="Ийм сууцтай өрх бүхий хэсгүүдийг шүүх" />
         <div className="bldLegend ovStructures" role="group" aria-label="Барилга, гэрийн тоо">
           <div className="bldHead">
-            <b>Барилга, гэр</b>
+            <b>Барилга, гэрийг зурагт тодруулах</b>
             <button type="button" aria-pressed={style === "all"} onClick={() => onHighlight("all")}>Бүгд</button>
           </div>
           {structureGroups.map(key => {

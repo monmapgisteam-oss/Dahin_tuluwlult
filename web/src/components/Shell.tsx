@@ -14,7 +14,8 @@ import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, CURRENT_LEVELS, CU
 import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
 import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
-import { COMPARISON, DEFAULT_LAYERS, FLOOR_BREAKS, GREEN_COLORS, GREEN_ROLE, ROAD_COLORS, SCEN_ROLE, isSansarView, osmDisplay } from "./MapCanvas";
+import { COMPARISON, DEFAULT_LAYERS, GREEN_COLORS, ROAD_COLORS, isSansarView, osmDisplay } from "./MapCanvas";
+import { DISTRICT_HOME, FLOOR_BREAKS, GREEN_ROLE, RETAINED, SCEN_ROLE, STREET_ROLE, STREET_TYPE } from "@/lib/planSymbols";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
 import Suit from "./sections/Suit";
@@ -26,6 +27,12 @@ import { useFloodView, useSuitImage } from "@/lib/suitStore";
 import Prep from "./sections/Prep";
 import Scenario from "./sections/Scenario";
 import Assume from "./sections/Assume";
+import Agents from "./sections/Agents";
+import AgentLayers from "./AgentLayers";
+import DistrictLayers from "./DistrictLayers";
+import { agentKey, setAgents, useAgentFile, useAgents, type AgentResult } from "@/lib/agentStore";
+import { keysOf, ready, setDistricts, useDistricts } from "@/lib/districtStore";
+import { NET_GROUPS, styleOf } from "@/lib/agentLayers";
 import { AIR_BANDS, useAir } from "@/lib/air/airStore";
 
 const MapCanvas = dynamic(() => import("./MapCanvas"), { ssr: false });
@@ -38,6 +45,7 @@ const ICONS = {
   benefit: "M3 20h18M5 16v-3m6 3V9m6 7V5M3 9l6-5 4 2 7-4m-4 0h4v4",
   scenario: "M3 21V9l6-5v17M9 12l7-5v14M16 12h5v9M1 21h22M5 10h1M5 14h1M12 13h1M12 17h1",
   assume: "M14 3H5a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9l-6-6Zm0 0v6h6M8 13h8M8 17h5",
+  agents: "M12 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM5 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM10.5 8.6 6.6 15.4M13.5 8.6l3.9 6.8M8 18h8",
   menu: "M4 6h16M4 12h16M4 18h16",
   moon: "M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10Z",
   sun: "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
@@ -47,7 +55,7 @@ const ICONS = {
 const Ico = ({ name, size = 20 }: { name: keyof typeof ICONS; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
 );
-type NavKey = Section | "benefit";
+type NavKey = Section | "benefit" | "agents";
 const NAV: { k: NavKey; n: string; title: string; short: string; group?: string }[] = [
   { k: "overview", n: "01", title: "Төслийн тойм", short: "Ерөнхий" },
   { k: "current", n: "02", title: "Одоогийн байдал · стандартын нийцэл", short: "Одоогийн байдал", group: "Шинжилгээ" },
@@ -56,6 +64,7 @@ const NAV: { k: NavKey; n: string; title: string; short: string; group?: string 
   { k: "scenario", n: "05", title: "Төлөвлөлтийн хувилбар", short: "Хувилбар", group: "Төлөвлөлт" },
   { k: "benefit", n: "06", title: "Иргэдэд хүрэх үр өгөөж", short: "Үр өгөөж" },
   { k: "assume", n: "07", title: "Норм, нэгж өртөг", short: "Норм, өртөг" },
+  { k: "agents", n: "08", title: "Төлөвлөлтийн агентууд", short: "Агентууд" },
 ];
 const groupOf = (k: NavKey) => { let g = "Ерөнхий"; for (const n of NAV) { if (n.group) g = n.group; if (n.k === k) return g; } return g; };
 
@@ -89,10 +98,40 @@ function BuildingLegend({ mode, style, setStyle }: BuildingControl) {
 const LegIco = ({ open }: { open: boolean }) => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
   {open ? <path d="M6 9l6 6 6-6" /> : <><path d="M4 6h2M4 12h2M4 18h2" /><path d="M9 6h11M9 12h11M9 18h11" /></>}</svg>;
 
-function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void; compareSide?: "before" | "after" } & BuildingControl) {
+function AgentLegend() {
+  const { scen } = useApp();
+  const { domain, hidden } = useAgents();
+  const r = useAgentFile<AgentResult>(`${agentKey(scen)}/${domain}.json`);
+  const keys = Object.keys(r?.layers ?? {}).filter(k => !hidden.includes(k));
+  return r && keys.length ? <NetLegend title={r.title} keys={keys} /> : null;
+}
+
+function NetLegend({ title, keys }: { title: string; keys: string[] }) {
+  const agents = useAgents(), districts = useDistricts();
+  const active = agents.open ? agents.emphasis : districts.emphasis;
+  const toggle = (key: string) => (agents.open ? setAgents : setDistricts)({ emphasis: active === key ? null : key });
+  return <div className="agentLegend">
+    <b>{title}</b>
+    <ul>{keys.map(k => {
+      const st = styleOf(k);
+      const colors = st.classes ?? [{ color: st.color, label: st.label }];
+      return <li key={k}><button type="button" className="netFocus" aria-pressed={active === k}
+        title={active === k ? "Тодруулгыг арилгах" : "Зурагт тодруулах"} onClick={() => toggle(k)}>
+        {st.classes && <span>{st.label}</span>}
+        {colors.map(c => <span key={c.label}><i className={!st.shape && !st.fill ? "streetKey" : undefined}
+          data-shape={st.shape} style={{ background: c.color }} />{c.label}</span>)}
+      </button></li>;
+    })}</ul>
+    <small>Дарж тодруулна · Дахин дарж буцаана</small>
+  </div>;
+}
+
+function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control }: { textured: boolean; layers: Record<string, boolean>; bld: boolean; open: boolean; setOpen: (open: boolean) => void; compareSide?: "before" | "after" } & BuildingControl) {
   const app = useApp();
   const { section, metric, prepView, benefit, setBenefitCompare } = app;
   const airOn = useAir().on;
+  const agents = useAgents();
+  const districts = useDistricts();
   const overviewPair = !!compareSide && app.benefitPage === "overview";
   const planned = compareSide === "after";
   const trafficView = useTraffic().view;
@@ -157,9 +196,16 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
       }
     }
     else { title = "Нүүлгэлт · давхраар"; items = STATES; }
-  } else if (app.scenView === "floors") { title = "Хувилбар · давхар"; items = FLOOR_BREAKS.map(([, , c, l]) => ({ c, l }));
-  } else { title = "Хувилбар"; items = [...Object.values(SCEN_ROLE), ...(layers.scenGreen ? Object.values(GREEN_ROLE) : [])].map((v) => ({ c: v.color, l: v.label })).concat([{ c: "#9aa3ad", l: "Үлдэх барилга" }]); }
-  if (!title && !bld && !layers.osm && !layers.gers) return null;
+  } else if (app.scenView === "floors") {
+    title = "Барилгын давхар";
+    items = FLOOR_BREAKS.map(([, , c, l]) => ({ c, l }));
+  } else if (app.scenView === "plan") {
+    title = "Барилга";
+    const buildings = Object.values(SCEN_ROLE);
+    if (layers.buildings && !textured) buildings.push(RETAINED);
+    items = buildings.map(v => ({ c: v.color, l: v.label }));
+  }
+  if (section !== "scenario" && !title && !bld && !layers.osm && !layers.gers) return null;
   let sideValue = "";
   if (compareSide && ben && benefit !== "traffic" && app.visibleRows.length) {
     const { active, summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
@@ -198,7 +244,11 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
   </>;
   // Тайлбарыг бүхэлд нь нуух / нээх
   if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
-  const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => setOpen(false)}><LegIco open /></button>;
+  const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => {
+    if (agents.emphasis) setAgents({ emphasis: null });
+    if (districts.emphasis) setDistricts({ emphasis: null });
+    setOpen(false);
+  }}><LegIco open /></button>;
   const types = items.length > 0 && <ul>{items.map((i) => <li key={i.l}><i className={i.ring ? "ring" : undefined} style={{ background: i.c, "--c": i.c } as React.CSSProperties} />{i.l}</li>)}</ul>;
   const symbols = (layers.osm || layers.gers) && <ul className="legIcons">
     {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
@@ -208,6 +258,65 @@ function Legend({ layers, bld, open, setOpen, compareSide, ...control }: { layer
     {roads && <li><i style={{ background: ROAD_COLORS.bridge }} />Гүүр</li>}
     {layers.gers && <li><img src={GER_ICON} alt="" />Гэр</li>}
   </ul>;
+  if (section === "scenario") {
+    if (districts.open && districts.board && !agents.open) {
+      const board = districts.board;
+      const types = Array.from(new Set(board.zones.map(z => z.type)), k => board.types[k]);
+      const on = NET_GROUPS.filter(g => districts.nets.includes(g.id) && ready(board, g.domain)).map(g => ({ ...g, keys: keysOf(g, districts.present).filter(k => !districts.hidden.includes(k)) })).filter(g => g.keys.length);
+      // Инженерийн чиглэл асаалттай үед тайлбарт зөвхөн тэдгээр; олон бол чиглэл бүр нэг мөр
+      if (on.length) return <div className="mapLegend overviewLegend planLegend">
+        {hide}
+        <div className="legGroups">
+          {on.length > 3 ? <div className="agentLegend"><b>Сүлжээ тодруулах</b>
+            <ul className="netGroups">{on.map(g => {
+              const id = `group:${g.id}`, pressed = districts.emphasis === id;
+              return <li key={g.id}><button type="button" className="netFocus" aria-pressed={pressed}
+                onClick={() => setDistricts({ emphasis: pressed ? null : id })}>
+                <i className="streetKey" style={{ background: g.color }} />{g.label}
+              </button></li>;
+            })}</ul>
+            <small>Давхцсан шугамыг зураг дээр зөрүүлж үзүүлэв</small>
+          </div>
+            : on.map(g => <NetLegend key={g.id} title={g.label} keys={g.keys} />)}
+        </div>
+      </div>;
+      return <div className="mapLegend overviewLegend planLegend">
+        {hide}
+        <div className="legGroups">
+          {districts.base.zone && <div><b>Бүсийн зориулалт</b><ul>{types.map(x => <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>}
+          {districts.base.bld && <div><b>Барилга</b><ul>{[...DISTRICT_HOME, SCEN_ROLE.school, SCEN_ROLE.kinder, RETAINED].map(x =>
+            <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>}
+          {districts.base.street && <div><b>Гудамж</b><ul>{Object.values(STREET_TYPE).map(x =>
+            <li key={x.label}><i className="streetKey" style={{ background: x.color }} />{x.label.split(" · ")[0]}</li>)}</ul></div>}
+          {districts.base.green && <div><b>Ногоон</b><ul>{Object.values(GREEN_ROLE).map(x => <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>}
+        </div>
+      </div>;
+    }
+    const plan = app.scenView === "plan";
+    // «Гудамж» харагдацад шинэ гудамж төрлөөрөө өнгөтэй, бусад харагдацад гол / дотоод гэж хоёр ангилна.
+    const roles: { label: string; color: string }[] = app.scenView === "streets"
+      ? [STREET_TYPE.main, STREET_TYPE.local, STREET_TYPE.link, STREET_TYPE.access, STREET_TYPE.existing]
+      : [STREET_ROLE.main, STREET_ROLE.local, STREET_ROLE.existing];
+    const streets = app.scenExisting ? roles : roles.slice(0, -1);
+    return <div className="mapLegend overviewLegend planLegend">
+      {hide}
+      <div className="legGroups">
+        {agents.open && <AgentLegend />}
+        {types && <div><b>{title}</b>{types}</div>}
+        {((plan && layers.scenGreen) || app.scenView === "green") && <div>
+          <b>Ногоон байгууламж</b>
+          {layers.scenGreen ? <ul>{Object.values(GREEN_ROLE).map(({ label, color }) =>
+            <li key={label}><i style={{ background: color }} />{label}</li>)}</ul> : <span>Давхарга унтраалттай</span>}
+        </div>}
+        {!textured && (plan || app.scenView === "streets") && <div>
+          <b>Гудамж</b>
+          <ul>{streets.map(({ label, color }) =>
+            <li key={label}><i className="streetKey" style={{ background: color }} />{label}</li>)}</ul>
+        </div>}
+        {symbols && <div><b>Суурь дата</b>{symbols}</div>}
+      </div>
+    </div>;
+  }
   if (section === "overview") return <div className="mapLegend overviewLegend">
     {hide}
     <div className="legGroups">
@@ -249,8 +358,9 @@ const PANEL_KEY = "dahin:panel", THEME_KEY = "dahin:theme", NAV_KEY = "dahin:nav
 const clampPanel = (w: number) => Math.max(380, Math.min(720, Math.round(w)));
 
 function Inner() {
-  const { data, err, section, metric, go, prepView, clearFilters, selected, reset, benefit, benefitPage, benefitCompare, setBenefitCompare } = useApp();
-  const active = section === "prep" && prepView === "benefit" ? "benefit" : section;
+  const { data, err, section, metric, go, prepView, clearFilters, selected, reset, benefit, benefitPage, benefitCompare, setBenefitCompare, setScenView } = useApp();
+  const agentsOn = useAgents().open && section === "scenario";   // «Агентууд» нь хувилбарын зураг дээр ажиллана
+  const active = section === "prep" && prepView === "benefit" ? "benefit" : agentsOn ? "agents" : section;
   const comparing = benefitCompare && active === "benefit";
   const overviewPair = comparing && benefitPage === "overview";
   const [legends, setLegends] = useState({ before: false, after: false });
@@ -265,7 +375,7 @@ function Inner() {
   const preLayers = useRef<Record<string, boolean> | null>(null);
   useEffect(() => {
     const preset = overviewPair ? ["units", "buildings", "gers", "osm", "boundary", "scenGreen"] :
-      ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];
+      ({ current: ["parcels", "boundary", "khoroo"], prep: ["parcels", "buildings", "boundary"], suit: ["boundary"], scenario: ["boundary", "buildings", "scenGreen"], agents: ["boundary", "buildings", "scenGreen"], benefit: ["units", "boundary", "scenGreen"] } as Record<string, string[]>)[active];
     if (preset) {
       setLayers((prev) => { if (!preLayers.current) preLayers.current = prev; return Object.fromEntries(Object.keys(prev).map((k) => [k, preset.includes(k)])); });
     } else if (preLayers.current) {
@@ -295,7 +405,9 @@ function Inner() {
   const navigate = (key: NavKey) => {
     setPanelClosed(false);
     if (key !== active) clearFilters();
-    if (key === "benefit") go("prep", "benefit");
+    setAgents({ open: key === "agents" });
+    if (key === "agents") { setScenView("plan"); go("scenario"); }
+    else if (key === "benefit") go("prep", "benefit");
     else if (key === "prep" && prepView === "benefit") go("prep", "reloc");
     else go(key);
   };
@@ -362,11 +474,13 @@ function Inner() {
       <main className={comparing ? "map mapCompare" : "map"}>
         {(comparing ? ["before", "after"] as const : ["before"] as const).map(side => (
           <MapCanvas key={side} layers={layers} setLayers={setLayers} buildingStyle={activeStyle} compareSide={comparing ? side : undefined}>
-            {(bld, mode) => <Legend layers={layers} bld={bld} mode={mode} style={activeStyle} setStyle={highlightStructure}
+            {(bld, mode, textured) => <Legend textured={textured} layers={layers} bld={bld} mode={mode} style={activeStyle} setStyle={highlightStructure}
               compareSide={comparing ? side : undefined} open={comparing ? legends[side] : legendOpen}
               setOpen={comparing ? open => setLegends(old => ({ ...old, [side]: open })) : setLegend} />}
           </MapCanvas>
         ))}
+        <AgentLayers />
+        <DistrictLayers />
         {comparing && <button type="button" className="compareClose" onClick={() => setBenefitCompare(false)}
           aria-label="Харьцуулалтыг хаах" title="Харьцуулалтыг хаах">×</button>}
       </main>
@@ -386,7 +500,7 @@ function Inner() {
         {!panelClosed && data && <PanelFilter open={filtersOpen} setOpen={setFiltersOpen} />}
         <div key={active} className="panelBody" id="panel-content" hidden={panelClosed}>
           {err ? <p className="statusErr">Өгөгдөл уншигдсангүй: {err}</p> : !data ? <div className="ovSkeleton" role="status" aria-label="Ачаалж байна"><i /><i /><i /><i /></div>
-            : section === "overview" ? <Overview style={activeStyle} onHighlight={highlightStructure} /> : section === "current" ? <Current /> : section === "suit" ? <Suit /> : section === "prep" ? <Prep /> : section === "scenario" ? <Scenario /> : <Assume />}
+            : section === "overview" ? <Overview style={activeStyle} onHighlight={highlightStructure} /> : section === "current" ? <Current /> : section === "suit" ? <Suit /> : section === "prep" ? <Prep /> : agentsOn ? <Agents /> : section === "scenario" ? <Scenario /> : <Assume />}
         </div>
       </aside>
       <TipHost key={section} />

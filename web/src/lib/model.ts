@@ -18,7 +18,8 @@ export type SFeat = { scen: string; /** Талбай сонгох: A | B */ site
   kind: "bld" | "lot" | "green"; role: string; floors: number; com: number; lot: number; blk: number; slope: number;
   /** доорх газрын тохиромжийн дундаж оноо (0–100) */ suit: number; area: number;
   /** төв цэг [уртраг, өргөрөг] — store ачаалахдаа геометрээс бодно */ c?: [number, number] };
-/** cls = "existing": талбай доторх одоогийн гудамж (хэвээр үлдэнэ, тоо хэмжээнд орохгүй) */
+/** cls = "existing": талбай доторх одоогийн гудамж (хэвээр үлдэнэ, тоо хэмжээнд орохгүй).
+ *  Шинэ гудамж: perimeter, collector (гол) · local, inner (дотоод) · link (одоогийн мухар замыг холбосон) · access (барилгад хүрэх нэвтрэх). */
 export type SStreet = { scen: string; site: Site; cls: string; blk: number; len: number };
 export type Line = { k: string; qty: number; usd: number };
 
@@ -113,7 +114,7 @@ export type Fin = {
 export function scenFin(q: ScenQty, rel: ReturnType<typeof relocCost>, o: ScenOpt, c: CostParams): Fin {
   const g = q.green, qty: Record<string, number> = {
     gfaRes: q.gfaRes, gfaCom: q.gfaCom, kinderSeat: q.kinderSeats, schoolSeat: q.schoolSeats,
-    roadPerimeter: q.street.perimeter ?? 0, roadCollector: q.street.collector ?? 0, roadLocal: q.street.local ?? 0, roadInner: q.street.inner ?? 0,
+    roadPerimeter: q.street.perimeter ?? 0, roadCollector: q.street.collector ?? 0, roadLocal: (q.street.local ?? 0) + (q.street.link ?? 0) + (q.street.access ?? 0), roadInner: q.street.inner ?? 0,
     water: q.streetKm, sewer: q.streetKm, heat: q.streetKm, power: q.streetKm, storm: q.streetKm,
     parkHa: ((g.park ?? 0) + (g.slope ?? 0) * 0.3) / 1e4, yardHa: ((g.court ?? 0) + (g.yard ?? 0) + (g.pocket ?? 0)) / 1e4, corridorHa: (g.corridor ?? 0) / 1e4,
     stall: q.stalls - q.stallsUnder, stallUnder: q.stallsUnder, earth: q.earthM3,

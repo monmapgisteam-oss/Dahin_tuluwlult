@@ -194,3 +194,55 @@ for (const [id, site] of pairs) test(`${id}.${site} · matching 2D / 3D building
     if (delta) assert.equal(plan.h.length, net.edges.length);
   }
 });
+
+test("new streets extend existing dead ends, reach every building and keep cul-de-sacs short", () => {
+  const raw = name => read("public/data/" + name + ".geojson").features;
+  const land = scenario.land, known = new Set(["perimeter", "collector", "local", "inner", "link", "access", "existing"]);
+  const classes = new Set(read("src/config/params.json").traffic.cls.map(c => c.k));
+  // Орон нутгийн метр: уртраг, өргөргийг талбайн төвийн орчимд хавтгайд буулгана.
+  const K = 111320, lat0 = 47.93, kx = K * Math.cos(lat0 * Math.PI / 180);
+  const xy = ([lon, lat]) => [lon * kx, lat * K];
+  const parts = g => (g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : g.type === "Polygon" ? g.coordinates : g.coordinates.flat()).map(r => r.map(xy));
+  const segments = rings => rings.flatMap(r => r.slice(1).map((b, i) => [r[i], b]));
+  const pointSeg = (p, [a, b]) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const segSeg = (s, t) => Math.min(pointSeg(s[0], t), pointSeg(s[1], t), pointSeg(t[0], s), pointSeg(t[1], s));
+  const old = raw("roads").filter(f => ["arterial", "local", "service"].includes(f.properties.cls)).flatMap(f => segments(parts(f.geometry)));
+  const lines = raw("plan_streets"), shapes = raw("plans").filter(f => f.properties.kind === "bld");
+  for (const f of lines) assert.ok(known.has(f.properties.cls), "street class " + f.properties.cls);
+  for (const cls of known) if (cls !== "existing") assert.ok(classes.has("s_" + cls), "traffic class s_" + cls);
+  const CELL = 60, cell = v => Math.floor(v / CELL);
+  for (const [id, site] of pairs) {
+    const key = id + "." + site, mine = f => f.properties.scen === id && f.properties.site === site;
+    const added = lines.filter(f => mine(f) && f.properties.cls !== "existing");
+    const len = cls => added.filter(f => f.properties.cls === cls).reduce((m, f) => m + f.properties.len, 0);
+    assert.ok(len("link") >= 300, key + " links existing dead ends, m " + len("link"));
+    // Нэвтрэх (мухар байж болох) гудамж accessMaxM-ээс урт биш.
+    for (const f of added.filter(f => f.properties.cls === "access")) {
+      const m = segments(parts(f.geometry)).reduce((sum, [a, b]) => sum + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
+      assert.ok(m <= land.accessMaxM + 2, key + " access street length " + m.toFixed(1));
+    }
+    // Барилга бүр одоогийн зам эсвэл шинэ гудамжнаас farBuildM-ээс холгүй.
+    const grid = new Map();
+    for (const seg of [...old, ...added.flatMap(f => segments(parts(f.geometry)))]) {
+      for (let i = cell(Math.min(seg[0][0], seg[1][0])); i <= cell(Math.max(seg[0][0], seg[1][0])); i++)
+        for (let j = cell(Math.min(seg[0][1], seg[1][1])); j <= cell(Math.max(seg[0][1], seg[1][1])); j++) {
+          const k = i + ":" + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(seg);
+        }
+    }
+    let worst = 0, far = 0, count = 0;
+    for (const f of shapes.filter(mine)) {
+      const edges = segments(parts(f.geometry)), xs = edges.map(e => e[0][0]), ys = edges.map(e => e[0][1]);
+      const near = new Set(), pad = land.farBuildM + 5;
+      for (let i = cell(Math.min(...xs) - pad); i <= cell(Math.max(...xs) + pad); i++)
+        for (let j = cell(Math.min(...ys) - pad); j <= cell(Math.max(...ys) + pad); j++) for (const seg of grid.get(i + ":" + j) ?? []) near.add(seg);
+      let d = Infinity;
+      for (const seg of near) for (const e of edges) d = Math.min(d, segSeg(e, seg));
+      assert.ok(d <= land.farBuildM + 1.5, key + " building " + d.toFixed(1) + " m from a street");
+      worst = Math.max(worst, d); far += d > 30; count++;
+    }
+    assert.ok(count > 0 && far / count <= .03, key + " buildings beyond 30 m of a street: " + far + "/" + count + " (max " + worst.toFixed(1) + " m)");
+  }
+});

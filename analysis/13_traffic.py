@@ -77,6 +77,17 @@ def build(name, parts, pts, alt=None):
     alt: {нэр: pts} — ижил сүлжээн дээрх өөр эрэлт (гудамж шинэчлэхгүйгээр нягтруулсан тохиолдол)."""
     src = [g for g, _ in parts]; kinds = [k for _, k in parts]
     edges = lines(linemerge(unary_union(src)))
+    # Одоогийн мухар замыг үргэлжлүүлсэн холбоос гудамж нэг шугам болж нийлдэг: шинэ гудамжны үзүүр дээр хувааж,
+    # ирмэг бүр өөрийн ангилалтай (одоогийн зам / шинэ гудамж) үлдэнэ.
+    cut = {(round(c[0], 2), round(c[1], 2)) for g, x in parts if x.startswith("s_") for c in (g.coords[0], g.coords[-1])}
+    split = []
+    for e in edges:
+        cs = list(e.coords); start = 0
+        for i in range(1, len(cs) - 1):
+            if (round(cs[i][0], 2), round(cs[i][1], 2)) in cut:
+                split.append(LineString(cs[start:i + 1])); start = i
+        split.append(LineString(cs[start:]))
+    edges = split
     tree = STRtree(src)
     mid = [e.interpolate(0.5, normalized=True) for e in edges]
     k = [kinds[i] for i in tree.nearest(mid)]

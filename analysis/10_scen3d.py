@@ -17,8 +17,9 @@ from common import *
 
 OUT = ROOT / "web/public/scen3d"; OUT.mkdir(parents=True, exist_ok=True)
 TR = Transformer.from_crs(CRS, 3857, always_xy=True)
-CARR = {"collector": 7.5, "local": 6.0, "perimeter": 12.0, "inner": 5.5}          # зорчих хэсгийн өргөн, м (ТААМАГЛАЛ)
-RESV = {"collector": P["scenario"]["soft"]["street"], "local": P["scenario"]["soft"]["street"], "perimeter": P["scenario"]["super"]["streetOut"], "inner": P["scenario"]["super"]["streetIn"]}
+CARR = {"collector": 7.5, "local": 6.0, "perimeter": 12.0, "inner": 5.5, "link": 6.0, "access": 5.5}          # зорчих хэсгийн өргөн, м (ТААМАГЛАЛ)
+RESV = {"collector": P["scenario"]["soft"]["street"], "local": P["scenario"]["soft"]["street"], "perimeter": P["scenario"]["super"]["streetOut"], "inner": P["scenario"]["super"]["streetIn"],
+        "link": P["scenario"]["soft"]["street"], "access": P["scenario"]["land"]["accessStreetM"]}
 TREE_M2 = {"park": 130, "court": 200, "yard": 230, "pocket": 170, "corridor": 180, "slope": 280}   # нэг модонд ногдох талбай, м²
 rng = np.random.default_rng(11)
 
@@ -84,6 +85,7 @@ for (sc, site), d in S.groupby(["scen", "site"]):
     inn = unary_union([g.buffer(CARR[c] / 2, cap_style="flat") for g, c in zip(d.geometry, d.cls) if c == "inner"] or [Polygon()])
     p = P["scenario"][sc]
     reserve = {key: p.get("street", p.get("streetOut" if key == "perimeter" else "streetIn", value)) for key, value in RESV.items()}
+    reserve["access"] = RESV["access"]      # нэвтрэх гудамж бүх загварт ижил нарийн (05_scenarios.py → reserve_of)
     walk = unary_union([g.buffer(reserve[c] / 2 - 0.8, cap_style="flat") for g, c in zip(d.geometry, d.cls)]).difference(car.buffer(0.01))
     for kind, geom in (("road", car), ("shared", inn.difference(car)), ("walk", walk.difference(inn))):
         # Шинэ гудамж одоогийн замын тэнхлэгт хүрч уулзана; барилгын суурьтай давхцахгүй.

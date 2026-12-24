@@ -1,5 +1,7 @@
 // Хувилбарын шинэ барилгын 3D загвар: цонхтой фасад, 1-р давхрын үйлчилгээ, хавтгай дээвэр (analysis/10_scen3d.py → /scen3d/bld.json).
 // Давхрын тохируулга өөрчлөгдөх бүрд вэб дээр дахин угсарна (суурийн түвшин DTM-ээс).
+import { SCEN_ROLE } from "./planSymbols";
+
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type SB = { s: string; /** талбай: A | B */ t: string; role: string; fl: number; com: number; g0: number; gb: number; rings: { xy: number[]; len: number[] }[]; pts: number[]; tri: number[] };
 type Data = { origin: [number, number]; floorH: number; b: SB[] };
@@ -10,7 +12,9 @@ const TINT: Record<string, number[][]> = {
   res: [[233, 220, 195], [228, 226, 220], [224, 207, 180], [217, 190, 166], [207, 214, 196], [214, 220, 228]],
   school: [[226, 196, 128]], kinder: [[230, 176, 196]],
 };
-const ROOF: Record<string, number[]> = { res: [170, 168, 162], school: [191, 148, 64], kinder: [199, 122, 154] };
+const ROOF = Object.fromEntries(Object.entries(SCEN_ROLE).map(([role, { color }]) => [
+  role, [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)),
+]));
 const BAY: Record<string, number> = { res: 6.8, shop: 5.2, civic: 3.6 };     // нэг зургийн өргөн, м (res: цонх + тагт)
 let dataP: Promise<Data | null> | null = null;
 const load = () => (dataP ??= fetch("/scen3d/plans.json").then((r) => (r.ok ? (r.json() as Promise<Data>) : null)).catch(() => null));
@@ -33,7 +37,7 @@ export async function buildScenMesh(o: ScenOpt3): Promise<Any | null> {
     k++;
     const fl = b.role === "res" ? Math.max(2, b.fl + o.floorDelta) : b.fl, com = Math.min(b.com, fl - 1);
     const z1 = b.g0 + com * SHOP_H, top = z1 + (fl - com) * d.floorH + 0.5;
-    const tint = TINT[b.role] ?? TINT.res, sh = 0.92 + ((k * 37) % 16) / 100, wc = tint[(k * 7) % tint.length].map((v) => Math.min(255, v * sh)), rc = (ROOF[b.role] ?? ROOF.res).map((v) => v * sh);
+    const tint = TINT[b.role] ?? TINT.res, sh = 0.92 + ((k * 37) % 16) / 100, wc = tint[(k * 7) % tint.length].map((v) => Math.min(255, v * sh)), rc = (ROOF[b.role] ?? ROOF.res).map((v) => Math.min(255, v * sh));
     // дээвэр
     const base = nv; for (let i = 0; i < b.pts.length; i += 2) vert(b.pts[i], b.pts[i + 1], top, 0, 0, rc);
     for (const t of b.tri) F.flat.push(base + t);

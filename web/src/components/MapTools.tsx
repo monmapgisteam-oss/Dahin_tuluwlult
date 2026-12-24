@@ -10,6 +10,8 @@ type PanelKey = "base" | "layers" | "opacity" | "measure" | null;
 export type MapMods = { BasemapGallery?: Any; LocalBasemapsSource?: Any; Measurement?: Any; watch?: Any; basemaps?: Any[]; scene?: Any; media?: Any; Graphic?: Any };
 
 const I = {
+  "2d": <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round"><path d="M2 4.5 6.5 3l5 1.5L16 3v10.5L11.5 15l-5-1.5L2 15zM6.5 3v10.5m5-9V15" /></svg>,
+  "3d": <svg aria-hidden="true" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinejoin="round"><path d="M9 1.5 16 5.3v7.4l-7 3.8-7-3.8V5.3zM2 5.3 9 9l7-3.7M9 9v7.5" /></svg>,
   base: <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><rect x="1.5" y="1.5" width="5.2" height="5.2" rx="1" /><rect x="9.3" y="1.5" width="5.2" height="5.2" rx="1" /><rect x="1.5" y="9.3" width="5.2" height="5.2" rx="1" /><rect x="9.3" y="9.3" width="5.2" height="5.2" rx="1" /><path d="M4.1 4.1h.01M11.9 4.1h.01M4.1 11.9h.01M11.9 11.9h.01" strokeLinecap="round" strokeWidth="1.6" /></svg>,
   layers: <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1 .5 5 8 9l7.5-4zm0 1.13L13.37 5 8 7.87 2.63 5z" /><path d="m1.6 7.6-1.1.6L8 12.2l7.5-4-1.1-.6L8 11.07z" /><path d="m1.6 10.8-1.1.6L8 15.4l7.5-4-1.1-.6L8 14.27z" /></svg>,
   opacity: <svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round"><rect x="1.5" y="1.5" width="8.5" height="8.5" rx="1.5" fill="currentColor" fillOpacity=".55" /><rect x="6" y="6" width="8.5" height="8.5" rx="1.5" fill="currentColor" fillOpacity=".18" /></svg>,
@@ -115,7 +117,7 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
         </button>
       </div>}
       <div className="dimsBar" role="tablist" aria-label="Харагдац">
-        {(["2d", "3d"] as Mode[]).map((d) => <button key={d} role="tab" aria-selected={mode === d} disabled={!ready || busy} className={mode === d ? "dimOn" : ""} onClick={() => setMode(d)}>{d.toUpperCase()}</button>)}
+        {(["2d", "3d"] as Mode[]).map((d) => <button key={d} role="tab" aria-selected={mode === d} disabled={!ready || busy} className={mode === d ? "dimOn" : ""} onClick={() => setMode(d)}>{I[d]}{d.toUpperCase()}</button>)}
       </div>
 
       <div className="mapTools" role="toolbar" aria-label="Газрын зургийн хэрэгсэл" aria-orientation="vertical">
@@ -128,7 +130,7 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
         {B({ k: "home", tip: "Төслийн талбай руу", sep: true, onClick: onHome, children: I.home })}
         {B({ k: "in", tip: "Томруулах", onClick: () => zoom(1), children: I.plus })}
         {B({ k: "out", tip: "Жижигрүүлэх", onClick: () => zoom(-1), children: I.minus })}
-        {B({ k: "north", tip: "Хойд зүг рүү эргүүлэх", onClick: north, children: <svg width="18" height="18" viewBox="0 0 16 16" style={{ transform: `rotate(${rot}deg)`, transition: "transform .15s" }}><path d="M8 1.5 10.6 8H5.4z" fill="currentColor" /><path d="M8 14.5 5.4 8h5.2z" fill="currentColor" fillOpacity=".35" /></svg> })}
+        {B({ k: "north", tip: "Хойд зүг рүү эргүүлэх", onClick: north, children: <svg width="18" height="18" viewBox="0 0 16 16" style={{ transform: `rotate(${rot}deg)`, transition: "transform .15s" }}><path d="M8 .7 11.2 8H4.8z" fill="#f26b68" /><path d="M8 15.3 4.8 8h6.4z" fill="currentColor" /></svg> })}
       </div>
 
       {panel === "base" && (

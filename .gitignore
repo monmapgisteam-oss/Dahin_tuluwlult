@@ -1,5 +1,7 @@
 # эх өгөгдөл, завсрын кэш (DSM/DTM raster, work.gpkg) — репод орохгүй
 /data/
+# агентуудын тооцооны ажлын хавтас (вэбэд гарсан нь web/public/agents)
+/outputs/agents/
 # ажлын дэлгэцийн зураг
 /outputs/ui-themes/
 /outputs/dsm-view/
@@ -10,3 +12,6 @@
 __pycache__/
 *.pyc
 *.log
+
+# «05 Хувилбар»-ын шууд зураг (planning/districts.py)
+/web/public/live/

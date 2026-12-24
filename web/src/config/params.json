@@ -62,14 +62,18 @@
       { "k": "secondary", "label": "Туслах зам", "lanes": 2, "kmh": 50 }, { "k": "tertiary", "label": "Туслах зам", "lanes": 1, "kmh": 40 },
       { "k": "residential", "label": "Гэр хорооллын гудамж", "lanes": 1, "kmh": 20 }, { "k": "service", "label": "Орц, зөрөг", "lanes": 1, "kmh": 12 },
       { "k": "s_perimeter", "label": "Шинэ: хүрээний гудамж", "lanes": 2, "kmh": 50 }, { "k": "s_collector", "label": "Шинэ: цуглуулах гудамж", "lanes": 1, "kmh": 40 },
-      { "k": "s_local", "label": "Шинэ: орон нутгийн гудамж", "lanes": 1, "kmh": 30 }, { "k": "s_inner", "label": "Шинэ: хороолол доторх", "lanes": 1, "kmh": 20 }
+      { "k": "s_local", "label": "Шинэ: орон нутгийн гудамж", "lanes": 1, "kmh": 30 }, { "k": "s_inner", "label": "Шинэ: хороолол доторх", "lanes": 1, "kmh": 20 },
+      { "k": "s_link", "label": "Шинэ: холбоос гудамж", "lanes": 1, "kmh": 30 }, { "k": "s_access", "label": "Шинэ: нэвтрэх гудамж", "lanes": 1, "kmh": 20 }
     ]
   },
   "scenario": {
     "_note": "Төлөвлөлтийн таван загвар (analysis/05_scenarios.py). Газар: «Сул ба чөлөөлж болох» талбай (cleared.geojson, A). Одоогийн замыг хэвээр хадгалж, шинэ гудамжийг түүнээс салаална. ТААМАГЛАЛ: блокийн хэмжээ, гудамжны өргөн, давхар, зай.",
     "unitM2": 60, "slopeNoBuild": 22, "slopeLowRise": 15, "suitFull": 75,
     "land": { "serviceRoadM": 5, "roadMarginM": 2, "keepBuildingM": 8, "stayBuildingM": 4, "stayGerM": 4, "keepParcelM": 2, "floodM": 1,
-      "minBlockM2": 400, "minGreenM2": 150, "edgeM": 10, "reachM": 34, "serveM": 12, "servedM": 32, "minStreetM": 24, "lotThinM": 9 },
+      "minBlockM2": 400, "minGreenM2": 150, "edgeM": 10, "reachM": 34, "serveM": 12, "servedM": 32, "minStreetM": 24, "lotThinM": 9,
+      "_streets": "Шинэ гудамж (ТААМАГЛАЛ): link = одоогийн мухар замыг үргэлжлүүлж өөр зам, гудамжтай холбоно; access = гудамжнаас accessM-ээс хол барилгажих газарт хүрэх нэвтрэх гудамж (мухар бол ≤ accessMaxM). Холбоос гудамж үерийн зурвасыг огтлохгүй; нэвтрэх гудамж өөр гарцгүй үед л floodCrossM-ээс богино гүүр, хоолойгоор огтолно; шинэ уулзвар бусад уулзвараас junctionGapM-ээс ойр байж болохгүй. Гудамжнаас (одоогийн ба шинэ) farBuildM-ээс хол газарт барилга байрлуулахгүй.",
+      "linkNearM": 12, "linkMinM": 8, "linkMaxM": 150, "linkFanDeg": 18, "junctionDegMin": 40, "junctionGapM": 20, "steepCrossM": 6, "floodCrossM": 30,
+      "accessM": 36, "accessMinM2": 500, "accessMaxM": 150, "throughMaxM": 240, "accessStreetM": 9, "farBuildM": 45 },
     "parkShare": { "soft": 0.1, "super": 0.12, "local20": 0.14, "terrain": 0.1, "hybrid": 0.1 },
     "lowRiseFloors": { "soft": 4, "super": 6, "local20": 4, "terrain": 3, "hybrid": 4 },
     "soft": { "blockW": 72, "blockH": 60, "street": 14, "depth": 12, "setback": 3, "minBlock": 900, "floorsHigh": 6, "floorsMid": 6, "floorsLow": 5 },

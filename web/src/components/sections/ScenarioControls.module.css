@@ -1,319 +1,61 @@
-.control {
-  min-width: 0;
-  color: var(--ink);
-  margin: 0 0 16px;
+.control { min-width: 0; color: var(--ink); container: plan / inline-size; }
+.control h3, .control .sectionTitle { margin: 0 0 8px; font-size: 13px; font-weight: 600; line-height: 1.35; }
+.sites + h3 { margin-top: 13px; }
+.sites, .planGrid, .viewGrid, .floorChoices { display: grid; gap: 5px; }
+.sites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.planGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.viewGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.floorChoices { grid-template-columns: repeat(6, minmax(0, 1fr)); flex: 1; max-width: 240px; gap: 3px; }
+.control button, .planGrid button {
+  min-width: 0; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface);
+  font-size: 12px; font-weight: 500; color: var(--ink-2); line-height: 1.3; overflow-wrap: anywhere;
+  transition: background-color .14s, border-color .14s;
 }
-
-.control button {
-  font: inherit;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+.control button:hover, .planGrid button:hover { color: var(--ink); border-color: var(--ui); }
+.control button:focus-visible, .planGrid button:focus-visible { outline: 2px solid var(--ui); outline-offset: 2px; }
+.control button[aria-pressed=true], .planGrid button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--ui) 15%, var(--surface)); color: var(--ui-ink);
+  font-weight: 600; border-color: var(--ui); box-shadow: inset 0 0 0 .5px var(--ui);
 }
-
-.control button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+.sites button {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; text-align: left; gap: 3px 9px; padding: 9px;
 }
-
-.control button:disabled {
-  cursor: default;
+.sites button span:first-child {
+  grid-row: 1 / 3; align-self: center; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 7px; background: var(--track); font-weight: 650;
 }
-
-.eyebrow {
-  display: block;
-  color: var(--ink-3);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .075em;
-  line-height: 1.4;
+.sites [aria-pressed=true] span:first-child { color: var(--on-ui); background: var(--ui); }
+.sites button b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.planGrid button, .viewGrid button {
+  display: flex; flex-direction: column; gap: 5px; align-items: center; justify-content: center;
+  padding: 7px 3px; min-height: 58px; font-size: 11.5px;
 }
-
-.control .title {
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -.025em;
-  line-height: 1.3;
-  text-transform: none;
-  overflow-wrap: anywhere;
-  margin: 4px 0 12px;
-}
-
-.boundaryChoices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-2);
-}
-
-.boundaryChoices button {
-  min-height: 32px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  padding: 5px 8px;
-  background: transparent;
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 550;
-  line-height: 1.4;
-}
-
-.boundaryChoices button[aria-pressed='true'] {
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .18);
-}
-
-.boundaryChoices button:not(:disabled):not([aria-pressed='true']):hover {
-  background: color-mix(in srgb, var(--surface) 65%, transparent);
-  color: var(--ink);
-}
-
-.boundaryChoices button:disabled {
-  opacity: .48;
-}
-
-.error {
-  margin: 8px 0 0;
-  color: var(--bad);
-  font-size: 11px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.zones { container: scen-plans / inline-size; }
-
-.sectionHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 9px;
-}
-
-.control .sectionTitle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .025em;
-  line-height: 1.5;
-  text-transform: none;
-}
-
-.count {
-  color: var(--ink-3);
-  font-size: 10px;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-}
-
-.control .allButton, .control .focusButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex: none;
-  min-height: 28px;
-  padding: 4px 9px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 10px;
-  font-weight: 550;
-  line-height: 1.4;
-}
-
-.allButton[aria-pressed='true'] {
-  border-color: var(--button-accent-color);
-  background: var(--button-accent-fill);
-  color: var(--button-accent-text);
-}
-
-.allButton:not(:disabled):hover, .focusButton:hover {
-  border-color: var(--accent);
-  color: var(--button-accent-text);
-}
-
-.allButton:disabled { opacity: .5; }
-
-.zoneGrid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.control .zoneButton {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-width: 0;
-  min-height: 39px;
-  padding: 5px 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.zoneButton:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-}
-
-.zoneButton[aria-pressed='true'] {
-  border-color: var(--button-accent-color);
-  background: var(--button-accent-fill);
-  color: var(--button-accent-text);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .18);
-}
-
-.zoneButton[aria-pressed='true']:not(:disabled):hover {
-  border-color: var(--button-accent-color);
-  background: var(--button-accent-hover);
-}
-
-.zoneButton[data-saved='false'] {
-  border-style: dashed;
-  background: transparent;
-  color: var(--ink-3);
-  opacity: .58;
-}
-
-.zoneButton[data-saved='true']:disabled { opacity: .5; }
-
-.zoneMarker, .savedDot, .missingDot {
-  display: inline-block;
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border: 1px solid var(--good);
-  border-radius: 50%;
-  background: var(--good);
-}
-
-.zoneButton[aria-pressed='true'] .zoneMarker {
-  border-color: currentColor;
-  background: currentColor;
-}
-
-.zoneButton[data-saved='false'] .zoneMarker, .missingDot {
-  border-color: var(--ink-3);
-  background: transparent;
-}
-
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 8px;
-  color: var(--ink-3);
-  font-size: 9px;
-  line-height: 1.5;
-}
-
-.legend > span { display: inline-flex; align-items: center; gap: 5px; }
-
+.planGrid button svg, .viewGrid button svg { flex: none; }
+.floorChoices button { padding: 5px 0; min-height: 30px; border-radius: 7px; font-variant-numeric: tabular-nums; }
 .summary {
-  padding: 13px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--ui) 8%, var(--surface-2)), var(--surface-2) 75%);
+  border: 1px solid var(--line); border-radius: 14px; padding: 14px;
 }
-
-.summaryHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.summaryName { min-width: 0; }
-
-.control .summaryTitle {
-  margin: 3px 0 0;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -.01em;
-  line-height: 1.4;
-  text-transform: none;
-  overflow-wrap: anywhere;
-}
-
-.focusButton { margin-top: 1px; }
-
-.planNote { margin: 8px 0 0; color: var(--ink-2); font-size: 11.5px; line-height: 1.45; }
-
+.summaryHead, .floorRow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.eyebrow { color: var(--ui-ink); font-size: 12px; font-weight: 550; }
+.summary .summaryTitle { margin: 2px 0 0; font-size: 19px; letter-spacing: -.35px; }
+.focusButton { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; flex: none; }
+.planNote { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
 .metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 14px;
-  margin: 12px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 15px;
+  margin: 12px 0; padding-top: 11px; border-top: 1px solid var(--line-strong);
 }
-
-.metric { min-width: 0; }
-.metric dt { color: var(--ink-2); font-size: 11.5px; font-weight: 500; line-height: 1.4; }
-.metricIcon { flex: none; color: var(--accent); }
-.metric dd { display: flex; align-items: center; gap: 7px; margin: 4px 0 0; line-height: 1.2; }
-.metricValue { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 4px; min-width: 0; }
-.metric strong { font-size: 16px; font-weight: 600; letter-spacing: -.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.metricValue > span { color: var(--ink-3); font-size: 10px; white-space: nowrap; }
-
-.layers { container: scen-layers / inline-size; }
-.layers .sectionTitle { margin-bottom: 9px; }
-
-.viewGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+.metrics dt, .floorRow, .gain small { font-size: 12px; color: var(--ink-2); }
+.metrics dd, .gain strong { margin: 3px 0 0; font-size: 20px; font-weight: 630; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.metrics small { font-size: 12px; color: var(--ink-2); font-weight: 450; white-space: nowrap; }
+.gain {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 10px; border-radius: 9px;
+  background: color-mix(in srgb, var(--ui) 10%, transparent); padding: 9px 11px;
 }
-
-.viewGrid button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 55px;
-  padding: 8px 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink-3);
-  font-size: 10px;
-  line-height: 1.3;
-}
-
-.viewGrid button[aria-pressed='true'] {
-  border-color: var(--button-accent-color);
-  background: var(--button-accent-fill);
-  color: var(--button-accent-text);
-  font-weight: 600;
-}
-
-.viewGrid button:hover { border-color: var(--accent); color: var(--button-accent-text); }
-.allButton[aria-pressed='true']:hover:not(:disabled), .viewGrid button[aria-pressed='true']:hover:not(:disabled) { background: var(--button-accent-hover); }
-.allButton[aria-pressed='true']:active:not(:disabled), .zoneButton[aria-pressed='true']:active:not(:disabled), .viewGrid button[aria-pressed='true']:active:not(:disabled) { background: var(--button-accent-active); }
-
+.gain span { font-weight: 570; font-size: 13px; }
+.gain strong { grid-area: 1 / 2 / 3; color: var(--ui-ink); margin: 0; }
+.floorRow { margin-top: 12px; }
+.layers { padding: 4px 0 0; }
 .switches { margin-top: 9px; }
 
 .switchRow {
@@ -324,7 +66,7 @@
   min-height: 35px;
   padding: 6px 0;
   color: var(--ink-2);
-  font-size: 11px;
+  font-size: 12.5px;
   line-height: 1.4;
   cursor: pointer;
 }
@@ -335,36 +77,25 @@
 .switchControl input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .switchTrack { display: block; width: 30px; height: 18px; border: 1px solid var(--line-strong); border-radius: 20px; background: var(--surface-2); transition: background-color 140ms ease, border-color 140ms ease; pointer-events: none; }
 .switchTrack::after { content: ''; display: block; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: var(--ink-3); transition: transform 140ms ease, background-color 140ms ease; }
-.switchControl input:checked + .switchTrack { border-color: var(--accent); background: var(--accent); }
+.switchControl input:checked + .switchTrack { border-color: var(--ui); background: var(--ui); }
 .switchControl input:checked + .switchTrack::after { background: #fff; transform: translateX(12px); }
-.switchControl input:focus-visible + .switchTrack { outline: 2px solid var(--accent); outline-offset: 3px; }
+.switchControl input:focus-visible + .switchTrack { outline: 2px solid var(--ui); outline-offset: 3px; }
 
-@container scen-plans (max-width: 300px) {
-  .zoneGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .control .zoneButton { flex-direction: row; gap: 7px; min-height: 33px; }
+
+@container (max-width: 412px) {
+  .planGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .planGrid button { grid-column: span 2; flex-direction: row; min-height: 40px; }
+  .planGrid button:nth-child(n+4) { grid-column: span 3; }
+  .sites button { font-size: 11.5px; padding: 7px; gap: 3px 6px; }
+  .floorRow { display: grid; gap: 6px; }
+  .floorChoices { max-width: none; }
 }
-
-@container scen-layers (max-width: 280px) {
-  .viewGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .viewGrid button { flex-direction: row; min-height: 37px; gap: 6px; }
+@container (max-width: 340px) {
+  .planGrid button { flex-direction: column; }
+  .viewGrid { grid-template-columns: repeat(2, 1fr); }
+  .viewGrid button { flex-direction: row; min-height: 38px; }
+  .sites button span:first-child { width: 21px; height: 23px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
   .control button, .switchTrack, .switchTrack::after { transition: none; }
-}
-
-/* Дахин төлөвлөлт: 5 загварын тор, давхрын тохируулга */
-.planGrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
-.planGrid button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  min-width: 0; min-height: 62px; padding: 8px 3px; border: 1px solid var(--line); border-radius: 8px;
-  background: var(--surface); color: var(--ink-3); font-size: 10px; line-height: 1.25; text-align: center;
-}
-.planGrid button[aria-pressed='true'] { border-color: var(--button-accent-color); background: var(--button-accent-fill); color: var(--button-accent-text); font-weight: 600; }
-.planGrid button:hover { border-color: var(--accent); color: var(--button-accent-text); }
-.floorRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 11px; }
-.floorRow .boundaryChoices { grid-template-columns: repeat(6, minmax(0, 1fr)); flex: 1; max-width: 230px; }
-.floorRow .boundaryChoices button { min-height: 26px; padding: 3px 0; font-variant-numeric: tabular-nums; }
-@container scen-plans (max-width: 330px) {
-  .planGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
