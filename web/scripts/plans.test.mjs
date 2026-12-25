@@ -100,8 +100,11 @@ test("plan land is the selected cleared site less existing roads and retained ya
   }
 });
 
-test("homes stand only on suitable ground and step down on weaker or steeper ground", () => {
-  for (const b of buildings) {
+// A талбай нь чөлөөт зохиомж (planning/master.py): хэрэглэгч 2026-12-24-нд нормын хязгаараас чөлөөлсөн.
+// Нормын гурван шалгалт зөвхөн 05_scenarios.py-ийн дүрмээр үүссэн B талбайд үйлчилнэ.
+const RULED = "B";
+test("rule-based plans: homes stand only on suitable ground and step down on weaker or steeper ground", () => {
+  for (const b of buildings.filter(b => b.site === RULED)) {
     assert.ok(b.slope < scenario.slopeNoBuild, `${b.scen}.${b.site} lot ${b.lot} slope ${b.slope}`);
     if (b.role !== "res") continue;
     // Суурийн доорх дундаж оноо: тохиромжтой (≥ okMin) нүднүүдэд суусан тул дундаж нь босгоос доош орохгүй.
@@ -111,13 +114,13 @@ test("homes stand only on suitable ground and step down on weaker or steeper gro
     assert.ok(b.floors <= Math.max(scenario[b.scen].floorsHigh, scenario[b.scen].floorsMid, scenario[b.scen].floorsLow));
   }
   // Сургууль, цэцэрлэгийн тусгай талбай тэгш, тохиромжтой газарт.
-  for (const lot of features.filter(f => f.kind === "lot" && f.role !== "res")) {
+  for (const lot of features.filter(f => f.site === RULED && f.kind === "lot" && f.role !== "res")) {
     assert.ok(lot.slope < scenario.slopeLowRise && lot.suit >= suit.okMin, `${lot.scen}.${lot.site} ${lot.role} lot ${lot.lot}`);
   }
 });
 
-test("schools and kindergartens cover the new population of every plan", () => {
-  for (const [id, site] of pairs) {
+test("rule-based plans: schools and kindergartens cover the new population", () => {
+  for (const [id, site] of pairs.filter(([, site]) => site === RULED)) {
     const rows = of(buildings, id, site);
     const people = rows.filter(b => b.role === "res").reduce((m2, b) => m2 + b.area * (b.floors - b.com), 0) * pop.aptNetRatio / scenario.unitM2 * pop.hhSize;
     const school = rows.filter(b => b.role === "school").length * service.schoolSeats[id];
@@ -195,7 +198,7 @@ for (const [id, site] of pairs) test(`${id}.${site} · matching 2D / 3D building
   }
 });
 
-test("new streets extend existing dead ends, reach every building and keep cul-de-sacs short", () => {
+test("rule-based plans: new streets extend existing dead ends, reach every building and keep cul-de-sacs short", () => {
   const raw = name => read("public/data/" + name + ".geojson").features;
   const land = scenario.land, known = new Set(["perimeter", "collector", "local", "inner", "link", "access", "existing"]);
   const classes = new Set(read("src/config/params.json").traffic.cls.map(c => c.k));
@@ -214,7 +217,7 @@ test("new streets extend existing dead ends, reach every building and keep cul-d
   for (const f of lines) assert.ok(known.has(f.properties.cls), "street class " + f.properties.cls);
   for (const cls of known) if (cls !== "existing") assert.ok(classes.has("s_" + cls), "traffic class s_" + cls);
   const CELL = 60, cell = v => Math.floor(v / CELL);
-  for (const [id, site] of pairs) {
+  for (const [id, site] of pairs.filter(([, site]) => site === RULED)) {
     const key = id + "." + site, mine = f => f.properties.scen === id && f.properties.site === site;
     const added = lines.filter(f => mine(f) && f.properties.cls !== "existing");
     const len = cls => added.filter(f => f.properties.cls === cls).reduce((m, f) => m + f.properties.len, 0);

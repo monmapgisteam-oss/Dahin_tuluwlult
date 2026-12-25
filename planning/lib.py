@@ -107,6 +107,9 @@ class Plan:
         self.green = f[f.kind == "green"].reset_index(drop=True)
         self.lots = f[f.kind == "lot"].reset_index(drop=True)
         self.streets = read("plan_streets", w, src).explode(index_parts=False).reset_index(drop=True)
+        if site == "A" and "width" not in self.streets:                # ерөнхий төлөвлөгөөний гудамж: зурсан огтлолын өргөн (streets.py SECT)
+            from streets import HALF
+            self.streets["width"] = [round(2 * HALF[{"collector": "main", "access": "lane"}.get(c, c)], 1) for c in self.streets.cls]
         own = sc[scen]                                                # гудамжны зурвасын өргөн, м — 05_scenarios.py reserve_of-той ижил
         if "width" not in self.streets: self.streets["width"] = [      # бүсчилсэн хувилбарт өргөн нь файлдаа бий
             sc["land"]["accessStreetM"] if c == "access" else own["street"] if "street" in own else own["streetOut" if c == "perimeter" else "streetIn"]

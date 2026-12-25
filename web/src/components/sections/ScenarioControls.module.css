@@ -5,6 +5,10 @@
 .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .planGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .viewGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.viewPair { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.viewPair button { min-height: 36px; }
+.viewPair .wide { grid-column: 1 / -1; }
 .floorChoices { grid-template-columns: repeat(6, minmax(0, 1fr)); flex: 1; max-width: 240px; gap: 3px; }
 .control button, .planGrid button {
   min-width: 0; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface);
@@ -39,6 +43,7 @@
 .summaryHead, .floorRow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .eyebrow { color: var(--ui-ink); font-size: 12px; font-weight: 550; }
 .summary .summaryTitle { margin: 2px 0 0; font-size: 19px; letter-spacing: -.35px; }
+.focusPair { display: flex; gap: 6px; }
 .focusButton { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; flex: none; }
 .planNote { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
 .metrics {

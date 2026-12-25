@@ -464,8 +464,10 @@ def yards(T, G, L, keep, share):
         if not most: continue                                                            # 100-гаас том зогсоолыг хашаанд төлөвлөхгүй
         block = np.r_[sh.buffer(home, r["housing_m"] + .1), sh.buffer(school, r["school_m"] + .1), sh.buffer(kinder, kid["parking_le10_m" if most <= 10 else "parking_ge11_m"] + .1), keep]
         part, i = sh.get_parts(sh.buffer(sh.buffer(cut(L.geometry.to_numpy(), block), -T.R.stall_w), T.R.stall_w - .05), return_index=True); m = sh.area(part) > 2 * m2; part, i = part[m], i[m]
+        if not len(part): continue
         xy, j = sh.get_coordinates(sh.segmentize(part, 4.), return_index=True); D = G.reach(xy)[1]; o = np.lexsort((D, j)); o = o[np.r_[True, j[o][1:] != j[o][:-1]]]; near = D[o] <= 3 * CELL
         rows.append(pd.DataFrame({"lot": i, "group": most, "n": np.minimum(most, sh.area(part) // m2).astype(int), "part": part, "x": xy[o, 0], "y": xy[o, 1]})[near])
+    if not rows: return pd.DataFrame({k: pd.Series(dtype=t) for k, t in dict(lot=int, group=int, n=int, part=object, x=float, y=float).items()})
     P = pd.concat(rows, ignore_index=True); best = P.groupby(["lot", "group"]).n.sum().reset_index().sort_values(["lot", "n"]).drop_duplicates("lot", keep="last"); P = P.merge(best[["lot", "group"]]).sort_values(["lot", "n"], ascending=[True, False], kind="stable")
     room = (L.area * share // m2).to_numpy()[P.lot] - (P.groupby("lot").n.cumsum() - P.n); P["n"] = np.minimum(P.n, room.clip(lower=0)).astype(int); return P[P.n > 1].reset_index(drop=True)
 
@@ -504,7 +506,8 @@ def parking(T, G, square, cross, stop, rate, share):
     R.kpi("parking_need", "Хэрэгтэй зогсоол", total.sum(), "ш", f"{alts[pick][0]}: байнгын {fmt(use['permanent_share'] * 100)} %, түр {fmt(use['guest_share']['housing'] * 100)} %; үүнээс дэлгүүрт {fmt(shop.sum())}"); R.kpi("parking_street", "Гудамжинд багтах зогсоол", int(K.stalls.sum()), "ш", f"налуу {fmt(flat_max())} %-иас ихгүй хэсэгт; түүнээс эгц тул {steep} зогсоолыг тооцоогүй")
     R.kpi("parking_yard", "Хашааны ил зогсоол", int(Y.stalls.sum()), "ш", f"{len(Y)} хэсэг, {fmt(Y.area.sum())} м² нь хашааны ногоон талбайгаас хасагдана"); R.kpi("parking_under", "Барилгын доорх зогсоол", int(under.sum()), "ш", f"{int((under * R.under > fp).sum())} талбайд нэг давхар зоорь хүрэлцэхгүй, хамгийн олондоо {fmt(float((under * R.under / fp).max()))} давхар")
     R.check("Газар доорх зогсоол, 1000 хүнд", under.sum() / plan.pop * 1000, ">=", "tr.parking_underground", unit="ш"); d = sh.STRtree(np.r_[home.geometry.to_numpy(), plan.kept.geometry.to_numpy()]).query_nearest(Y.geometry.to_numpy(), return_distance=True, all_matches=False)[1]
-    want = Y.group.map({r["stalls_max"]: r["housing_m"] for r in lim("tr.parking_window_dist")["rows"] if r["stalls_max"]}).to_numpy(); R.check("Хашааны зогсоолоос цонх хүртэлх зай, шаардлагад харьцуулсан", float((d / want).min()), ">=", "tr.parking_window_dist", limit=1., where=Y["at"][d < want - .01], total=len(Y))
+    want = Y.group.map({r["stalls_max"]: r["housing_m"] for r in lim("tr.parking_window_dist")["rows"] if r["stalls_max"]}).to_numpy()
+    if len(Y): R.check("Хашааны зогсоолоос цонх хүртэлх зай, шаардлагад харьцуулсан", float((d / want).min()), ">=", "tr.parking_window_dist", limit=1., where=Y["at"][d < want - .01], total=len(Y))
     R.qty("parking_street", "Гудамжны зогсоол", int(K.stalls.sum()), "ш"); R.qty("parking_yard", "Хашааны ил зогсоол", int(Y.stalls.sum()), "ш", area=float(Y.area.sum())); R.qty("parking_under", "Барилгын доорх зогсоол", int(under.sum()), "ш"); R.qty("parking_level", "Хашааны зогсоолын талбай тэгшлэх ухалт, далан", level, "м³")
     T.park = (rows, pick, hall); return pd.concat([K, Y.drop(columns="group"), U], ignore_index=True)
 

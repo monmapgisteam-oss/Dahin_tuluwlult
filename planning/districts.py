@@ -17,7 +17,7 @@ make-ийн дараа аль ч хэрэгсэлд --plan <загвар> --site
 """
 import argparse, datetime, json, os, pathlib, subprocess, sys, time
 
-import numpy as np, shapely as sh
+import numpy as np, shapely as sh, shapely.affinity
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
@@ -85,7 +85,9 @@ everyone = lambda name: [json.loads(f.read_text(encoding="utf8")) for f in sorte
 # ── «05 Хувилбар»-ын шууд зураг ──
 def geo(frame, props):
     if not len(frame): return []
-    g = frame.copy(); g.geometry = g.geometry.simplify(.12); g = g.to_crs(4326); g.geometry = sh.set_precision(g.geometry.values, 1e-7)
+    g = frame.copy(); g.geometry = g.geometry.simplify(.12); g = g.to_crs(4326); q = g.geometry.values
+    try: g.geometry = sh.set_precision(q, 1e-7)
+    except sh.errors.GEOSException: g.geometry = sh.set_precision(q, 1e-7, mode="pointwise")      # нарийн нүхтэй ногоон: цэгээр нь бөөрөнхийлнө
     return [{"type": "Feature", "properties": {k: (v.item() if hasattr(v, "item") else v) for k, v in zip(props, r[:-1])}, "geometry": sh.geometry.mapping(r[-1])}
             for r in g[props + ["geometry"]].itertuples(index=False) if not r[-1].is_empty]
 
@@ -114,12 +116,25 @@ def net(name, domain, run_name, by, extra=()):
     return r.stdout
 
 
+def work(name):
+    """Агентуудын өөрчлөлт хаана, юу байсан: хэрэглэгчийн зурагт тэмдэглэнэ (team.py). Салангид хуулбар дээр туршиж буйг trial гэж ялгана."""
+    fits = {f.parent.name: json.loads(f.read_text(encoding="utf8")) for f in DIR.glob("*/fit.json")}; own = fits[name].get("steps", []); had = {(s["by"], s["time"]) for s in own}; out = [(s, False) for s in own]
+    kids = [n for n, f in fits.items() if f.get("from") == name and "steps" in f and not f.get("live")]; out += [(s, True) for n in kids for s in fits[n]["steps"][fits[n].get("had", 0):] if (s["by"], s["time"]) not in had]
+    ll = lambda g: sh.geometry.mapping(sh.set_precision(gpd.GeoSeries([g], crs=CRS).to_crs(4326).iloc[0], 1e-6)); steps = []
+    for s, trial in sorted(out, key=lambda x: x[0]["time"]):
+        shapes = [{"role": q["role"], "geometry": ll(sh.affinity.translate(sh.affinity.rotate(sh.box(-q["length"] / 2, -q["width"] / 2, q["length"] / 2, q["width"] / 2), q.get("angle", 0), origin=(0, 0)), q["x"], q["y"]))} for q in s.get("places", []) if q["role"] != "off"]
+        marks = [*((x, y, do) for x, y, do in s.get("edits", [])), *((q["x"], q["y"], "off") for q in s.get("places", []) if q["role"] == "off")]
+        steps.append({"by": s["by"], "why": s["why"], "time": s["time"][11:16], "id": s["time"] + s["by"], "trial": trial, "zone": s.get("zone"), "marks": [{"at": ll(sh.Point(x, y))["coordinates"], "do": do.split(":")[0]} for x, y, do in marks], "shapes": shapes})
+    now = [json.loads(f.read_text(encoding="utf8")) for n in (name, *kids) if (f := DIR / n / "now.json").exists()]
+    return {"steps": steps, "now": now}
+
+
 def board(name):
     """Самбарын жагсаалт: бүх бүсийн хил, төрөл, төлөв."""
     zs = everyone(name); g = gpd.GeoSeries(sh.from_wkt([z["wkt"] for z in zs]), crs=CRS).simplify(.3).to_crs(4326)
     c = gpd.GeoSeries(sh.from_wkt([z["wkt"] for z in zs]), crs=CRS).representative_point().to_crs(4326)
     norm = DIR / name / "norms.json"
-    save(LIVE / base(name) / "index.json", {"name": name, "plan": base(name), "norms": json.loads(norm.read_text(encoding="utf8")) if norm.exists() else None, "types": {k: {"label": v[0], "color": v[1]} for k, v in TYPES.items()}, "stage": stages(name), "zones": [
+    save(LIVE / base(name) / "index.json", {"name": name, "plan": base(name), "norms": json.loads(norm.read_text(encoding="utf8")) if norm.exists() else None, "types": {k: {"label": v[0], "color": v[1]} for k, v in TYPES.items()}, "stage": stages(name), "work": work(name), "zones": [
         {"id": z["id"], "no": z["no"], "name": z["name"], "type": z["type"], "state": z["state"], "rev": z["rev"], "why": z["why"], "by": z.get("by", ""), "result": z.get("result"), "at": [round(p.x, 6), round(p.y, 6)],
          "kept": z["context"]["kept"], "geometry": sh.geometry.mapping(sh.set_precision(q, 1e-6))} for z, q, p in zip(zs, g, c)]})
 
@@ -230,8 +245,8 @@ def zones(name):
 # ── Зурах ──
 def run(name, out, only=None):
     zs = everyone(name)
-    changes, plan = {"kinderPer1000": 100, "schoolPer1000": 200}, base(name)
-    job = {"plan": plan, "site": SITE, "out": str(out), "set": {**{f"service.{k}": v for k, v in changes.items()}, "scenario.slopeNoBuild": 19, "scenario.land.accessStreetM": 9.5, "scenario.land.farBuildM": 70}, "fit": {**json.loads((DIR / name / "fit.json").read_text(encoding="utf8")), **rules(plan)}, "only": only,
+    changes, plan, ft = {"kinderPer1000": 100, "schoolPer1000": 200}, base(name), json.loads((DIR / name / "fit.json").read_text(encoding="utf8"))      # ft: over — нормын хязгаарын, set — параметрийн энэ хувилбарт зориулсан сонголт
+    job = {"plan": plan, "site": SITE, "out": str(out), "set": {**{f"service.{k}": v for k, v in changes.items()}, "scenario.slopeNoBuild": 19, "scenario.land.accessStreetM": 9.5, "scenario.land.farBuildM": 70, **ft.get("set", {})}, "fit": {**ft, **rules(plan), **ft.get("over", {})}, "only": only,
            "zones": [{"id": z["id"], "wkt": z["wkt"], "model": z["model"], "set": z["set"]} for z in zs]}
     jobf = out.with_suffix(".job"); jobf.write_text(json.dumps(job), encoding="utf8")
     r = subprocess.run([sys.executable, "-B", str(ROOT / "analysis/05_scenarios.py")], cwd=ROOT, capture_output=True, text=True, encoding="utf8", errors="replace",
@@ -306,14 +321,19 @@ def shortcuts(p, most=45, far=150., least=2.2):
 def make(name):
     out = VAR / f"{name}.gpkg"
     if out.exists(): raise SystemExit(f"{name} хувилбар аль хэдийн байна.")
-    notes = run(name, out); p = Plan(base(name), SITE, name); f, s = read("plan_features", path=out), read("plan_streets", path=out)
+    notes = run(name, out); finish(name)
+    return notes
+
+
+def finish(name):
+    """Хувилбарын файлаас явган холбоос, бүс бүрийн үзүүлэлт, шууд зургийг гаргана."""
+    out = VAR / f"{name}.gpkg"; p = Plan(base(name), SITE, name); f, s = read("plan_features", path=out), read("plan_streets", path=out)
     way = shortcuts(p); gpd.GeoDataFrame({"len": sh.length(way)}, geometry=way, crs=CRS).to_file(out, layer="plan_paths", driver="GPKG")
     m = out.with_suffix(".json"); m.write_text(json.dumps({**json.loads(m.read_text(encoding="utf8")), "paths": len(way), "paths_m": round(float(np.sum(sh.length(way))))}, ensure_ascii=False, indent=1), encoding="utf8")
     for z in everyone(name):
         g = sh.from_wkt(z["wkt"]); z["result"], ids = measure(p, f, z); z["result"] |= gaps(p, ids); own = s[s.interpolate(.5, normalized=True).within(g)]
         z["result"]["street_m"] = round(float(own.length.sum())); z["rev"] += 1; z["state"] = "done"; save(DIR / name / f"{z['id']}.json", z); show_live(name, z, f, own)
     board(name)
-    return notes
 
 
 def tell(z):

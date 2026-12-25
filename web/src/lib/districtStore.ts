@@ -10,12 +10,13 @@ export type District = { id: string; no: number; name: string; type: string; sta
   at: [number, number]; kept: Record<string, number>; geometry: Feature["geometry"] };
 export type Stage = { domain: string; by: string; state: "drawing" | "done" | "stopped"; rev: number; empty?: boolean };
 export type Norms = { ok: number; tips: number; left: { domain: string; title: string; ref: string; n: number; total: number | null }[] };
-export type Board = { name: string; norms: Norms | null; types: Record<string, { label: string; color: string }>; stage: Stage[]; zones: District[] };
+export type Step = { id: string; by: string; why: string; time: string; trial: boolean; zone: string | null; marks: { at: [number, number]; do: string }[]; shapes: { role: string; geometry: Feature["geometry"] }[] };
+export type Board = { name: string; work?: { steps: Step[]; now: { by: string; text: string }[] }; norms: Norms | null; types: Record<string, { label: string; color: string }>; stage: Stage[]; zones: District[] };
 
 /** closed: хэрэглэгч өөрөө хаасан бол дахин өөрөө нээгдэхгүй. nets: асаалттай инженерийн чиглэл; hidden: тэдгээрийн нуусан дэд давхарга; base: төлөвлөгөөний өөрийн давхарга */
-export type Base = "zone" | "bld" | "street" | "green";
-type State = { plan: PlanId; open: boolean; closed: boolean; board: Board | null; focus: string | null; nets: string[]; emphasis: string | null; hidden: string[]; /** чиглэл → зурагт байгаа дэд давхарга */ present: Record<string, string[]>; base: Record<Base, boolean> };
-let state: State = { plan: "soft", open: false, closed: false, board: null, focus: null, nets: [], emphasis: null, present: {}, hidden: NET_GROUPS.flatMap((g) => g.off ?? []), base: { zone: false, bld: true, street: true, green: true } };
+export type Base = "zone" | "bld" | "street" | "green" | "work";
+type State = { plan: PlanId; open: boolean; closed: boolean; board: Board | null; focus: string | null; nets: string[]; emphasis: string | null; hidden: string[]; /** чиглэл → зурагт байгаа дэд давхарга */ present: Record<string, string[]>; base: Record<Base, boolean>; /** сонгосон агентын өөрчлөлт */ step: string | null; /** шинэ өөрчлөлт бүр рүү ойртоно */ follow: boolean };
+let state: State = { plan: "soft", open: false, closed: false, board: null, focus: null, nets: [], emphasis: null, present: {}, hidden: NET_GROUPS.flatMap((g) => g.off ?? []), base: { zone: true, bld: true, street: true, green: true, work: true }, step: null, follow: false };
 const subs = new Set<() => void>();
 export const setDistricts = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -56,4 +57,7 @@ export const toggleBase = (k: Base) => setDistricts({ base: { ...state.base, [k]
 export const ready = (b: Board | null, domain: string) => !!b?.stage.some((x) => x.domain === domain && x.rev && !x.empty);
 export const AGENT_NAME: Record<string, string> = { "up-planner": "Төлөвлөгч", "up-social": "Нийгмийн дэд бүтэц", "up-transport": "Зам, явган зам", "up-prep": "Инженерийн бэлтгэл", "up-water": "Ус, бохир", "up-heat": "Дулаан",
   "up-power": "Цахилгаан", "up-green": "Ногоон, орчин", "up-clearance": "Газар чөлөөлөлт", "up-cost": "Өртөг", "up-checker": "Хяналт", "up-coordinator": "Зохицуулагч" };
+export const AGENT_COLOR: Record<string, string> = { "up-planner": "#d97706", "up-social": "#c026d3", "up-transport": "#0891b2", "up-green": "#4d7c0f", "up-water": "#2563eb", "up-heat": "#dc2626", "up-power": "#7c3aed", "up-prep": "#0f766e", "up-checker": "#111827" };
+/** Зураг дээрх тэмдэг: юу өөрчилсөн */
+export const EDIT: Record<string, { sign: string; label: string }> = { drop: { sign: "×", label: "Барилга хассан" }, cut: { sign: "×", label: "Гудамж хассан" }, slide: { sign: "↔", label: "Гудамж шилжүүлсэн" }, wide: { sign: "+", label: "Гудамж өргөсгөсөн" }, low: { sign: "−", label: "Давхар бууруулсан" }, up: { sign: "+", label: "Давхар нэмсэн" }, com: { sign: "Ү", label: "Доод давхар үйлчилгээ" }, work: { sign: "Ү", label: "Үйлчилгээний барилга" }, off: { sign: "×", label: "Байрыг нь чөлөөлсөн" } };
 export const STAGE_NAME: Record<string, string> = { zoning: "Бүсчлэл", transport: "Зам, явган зам", prep: "Борооны ус", water: "Ус, бохир", heat: "Дулаан", power: "Цахилгаан", corridor: "Шугамын зурвас", social: "Нийгмийн үйлчилгээ", green: "Ногоон, нар", clearance: "Үе шат", cost: "Өртөг", check: "Хяналт" };

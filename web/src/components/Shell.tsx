@@ -16,7 +16,7 @@ import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
 import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
 import { COMPARISON, DEFAULT_LAYERS, GREEN_COLORS, PLAN_MUTED, ROAD_COLORS, isSansarView, osmDisplay } from "./MapCanvas";
-import { DISTRICT_HOME, FLOOR_BREAKS, GREEN_ROLE, RETAINED, SCEN_ROLE, STREET_ROLE, STREET_TYPE } from "@/lib/planSymbols";
+import { FLOOR_BREAKS, MASTER_BLD, MASTER_KEY, RETAINED_KEY } from "@/lib/planSymbols";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
 import Suit from "./sections/Suit";
@@ -30,9 +30,9 @@ import Scenario from "./sections/Scenario";
 import Assume from "./sections/Assume";
 import Agents from "./sections/Agents";
 import AgentLayers from "./AgentLayers";
-import DistrictLayers from "./DistrictLayers";
 import { agentKey, setAgents, useAgentFile, useAgents, type AgentResult } from "@/lib/agentStore";
 import { keysOf, ready, setDistricts, useDistricts } from "@/lib/districtStore";
+import { USE, useOf } from "@/lib/districtUse";
 import { NET_GROUPS, styleOf } from "@/lib/agentLayers";
 import { HOUSE_STOVE, useAir } from "@/lib/air/airStore";
 import { AirScale } from "./AirSim";
@@ -210,10 +210,8 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
     title = "Барилгын давхар";
     items = FLOOR_BREAKS.map(([, , c, l]) => ({ c, l }));
   } else if (app.scenView === "plan") {
-    title = "Барилга";
-    const buildings = Object.values(SCEN_ROLE);
-    if (layers.buildings && !textured) buildings.push(RETAINED);
-    items = buildings.map(v => ({ c: v.color, l: v.label }));
+    title = "Шинэ барилга";
+    items = MASTER_BLD.map(v => ({ c: v.color, l: v.label }));
   }
   if (section !== "scenario" && !title && !bld && !layers.osm && !layers.gers) return null;
   let sideValue = "";
@@ -302,60 +300,12 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
     {layers.gers && <li><img src={GER_ICON} alt="" />Гэр</li>}
   </ul>;
   if (section === "scenario") {
-    if (districts.open && districts.board && !agents.open) {
-      const board = districts.board;
-      const types = Array.from(new Set(board.zones.map(z => z.type)), k => board.types[k]);
-      const on = NET_GROUPS.filter(g => districts.nets.includes(g.id) && ready(board, g.domain)).map(g => ({ ...g, keys: keysOf(g, districts.present).filter(k => !districts.hidden.includes(k)) })).filter(g => g.keys.length);
-      // Инженерийн чиглэл асаалттай үед тайлбарт зөвхөн тэдгээр; олон бол чиглэл бүр нэг мөр
-      if (on.length) return <div className="mapLegend overviewLegend planLegend">
-        {hide}
-        <div className="legGroups">
-          {on.length > 3 ? <div className="agentLegend"><b>Сүлжээ тодруулах</b>
-            <ul className="netGroups">{on.map(g => {
-              const id = `group:${g.id}`, pressed = districts.emphasis === id;
-              return <li key={g.id}><button type="button" className="netFocus" aria-pressed={pressed}
-                onClick={() => setDistricts({ emphasis: pressed ? null : id })}>
-                <i className="streetKey" style={{ background: g.color }} />{g.label}
-              </button></li>;
-            })}</ul>
-            <small>Давхцсан шугамыг зураг дээр зөрүүлж үзүүлэв</small>
-          </div>
-            : on.map(g => <NetLegend key={g.id} title={g.label} keys={g.keys} />)}
-        </div>
-      </div>;
-      return <div className="mapLegend overviewLegend planLegend">
-        {hide}
-        <div className="legGroups">
-          {districts.base.zone && <div><b>Бүсийн зориулалт</b><ul>{types.map(x => <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>}
-          {districts.base.bld && <div><b>Барилга</b><ul>{[...DISTRICT_HOME, SCEN_ROLE.school, SCEN_ROLE.kinder, RETAINED].map(x =>
-            <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>}
-          {districts.base.street && <div><b>Гудамж</b><ul>{Object.values(STREET_TYPE).map(x =>
-            <li key={x.label}><i className="streetKey" style={{ background: x.color }} />{x.label.split(" · ")[0]}</li>)}</ul></div>}
-          {districts.base.green && <div><b>Ногоон</b><ul>{Object.values(GREEN_ROLE).map(x => <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>}
-        </div>
-      </div>;
-    }
-    const plan = app.scenView === "plan";
-    // «Гудамж» харагдацад шинэ гудамж төрлөөрөө өнгөтэй, бусад харагдацад гол / дотоод гэж хоёр ангилна.
-    const roles: { label: string; color: string }[] = app.scenView === "streets"
-      ? [STREET_TYPE.main, STREET_TYPE.local, STREET_TYPE.link, STREET_TYPE.access, STREET_TYPE.existing]
-      : [STREET_ROLE.main, STREET_ROLE.local, STREET_ROLE.existing];
-    const streets = app.scenExisting ? roles : roles.slice(0, -1);
     return <div className="mapLegend overviewLegend planLegend">
       {hide}
       <div className="legGroups">
         {agents.open && <AgentLegend />}
         {types && <div><b>{title}</b>{types}</div>}
-        {((plan && layers.scenGreen) || app.scenView === "green") && <div>
-          <b>Ногоон байгууламж</b>
-          {layers.scenGreen ? <ul>{Object.values(GREEN_ROLE).map(({ label, color }) =>
-            <li key={label}><i style={{ background: color }} />{label}</li>)}</ul> : <span>Давхарга унтраалттай</span>}
-        </div>}
-        {!textured && (plan || app.scenView === "streets") && <div>
-          <b>Гудамж</b>
-          <ul>{streets.map(({ label, color }) =>
-            <li key={label}><i className="streetKey" style={{ background: color }} />{label}</li>)}</ul>
-        </div>}
+        <div><b>Орчин</b><ul>{[...MASTER_KEY, RETAINED_KEY].map(x => <li key={x.label}><i style={{ background: x.color }} />{x.label}</li>)}</ul></div>
         {symbols && <div><b>Суурь дата</b>{symbols}</div>}
       </div>
     </div>;
@@ -542,7 +492,6 @@ function Inner() {
           </MapCanvas>
         ))}
         <AgentLayers />
-        <DistrictLayers />
         {comparing && <div className="compareDivider" style={{ left: `${splitAt * 100}%` }}>
           <div className="compareGrip" role="separator" aria-orientation="vertical" aria-label="Хоёр зургийн хуваалт" tabIndex={0}
             aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(splitAt * 100)}

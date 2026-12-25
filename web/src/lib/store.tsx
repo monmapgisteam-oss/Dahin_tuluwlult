@@ -143,8 +143,7 @@ export function Provider({ children }: { children: ReactNode }) {
     return () => load.abort();
   }, []);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify({ inds, dn, cost })); } catch {} }, [inds, dn, cost]);
-  // Талбай сонгох ↔ Хувилбар: нэг л чөлөөлөх талбай
-  useEffect(() => { if (cleared) setScen(s => s.site === cleared ? s : { ...s, site: cleared }); }, [cleared]);
+  // Ерөнхий төлөвлөгөө A талбайд нэг л бий (planning/master.py): 03-ын талбайн сонголт хувилбарыг өөрчлөхгүй
 
   const { rows, overall } = useMemo(() => {
     if (!data) return { rows: [] as Row[], overall: { score: null, cats: { urban: null, logistic: null, social: null, hazard: null }, raw: {} } };

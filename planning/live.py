@@ -25,6 +25,17 @@ def logs():
     return [p for p in (Path.home() / ".claude/projects").glob("*") if p.name.lower() == slug]
 
 
+def team(s):
+    """Хамтын ширээний (team.py) команд → шийдвэр, шалтгаан нь үгээр."""
+    done = []
+    for m in re.finditer(r"(?:team\.py|\$\{?\w+\}?)[ \t]+(show|zone|edit|place|undo|build|check|merge|start)\b((?:\"[^\"]*\"|'[^']*'|[^;&|\n\"'])*)", s):
+        q = m[2]; g = lambda k: (re.search(rf"--{k}[= ](\"[^\"]*\"|'[^']*'|\S+)", q) or [None, ""])[1].strip("\"'"); why = g("why"); no = re.sub(r"\D", "", g("zone")).lstrip("0")
+        n = len(re.findall(r"\d,(?:drop|low|up|com|work|cut|slide|wide)\b", q)); t = {"show": "Бүсүүдийн байдлыг үзэж байна", "zone": f"{no}-р бүсийн дүрмийг өөрчиллөө", "edit": f"{n or ''} барилга, гудамж зассан".strip(), "place": "Сургууль, цэцэрлэг, хүрээлэнгийн байрыг өөрчиллөө", "undo": "Сүүлийн өөрчлөлтөө буцаалаа",
+             "build": "Төлөвлөгөөг дахин гаргаж байна", "check": "Нормоор шалгаж байна", "merge": "Өөрчлөлтөө нэгтгэлээ", "start": "Туршилтын хуулбар үүсгэлээ"}[m[1]]
+        done.append((m[1], t + (f": {why}" if why and "$" not in why else "")))
+    return ("code", " · ".join(dict.fromkeys(t for _, t in done))[:420]) if done else None
+
+
 def act(name, a):
     """Нэг үйлдэл → (төрөл, тайлбар). Төрөл: code, norm, bench, data, result, rule, call, write, done, look."""
     s = " ".join(str(v) for v in a.values()) if isinstance(a, dict) else str(a)
@@ -33,6 +44,7 @@ def act(name, a):
     if name in ("Write", "Edit"): return "write", f"Бичлээ: {Path(str(a.get('file_path', ''))).name}"
     if name in ("WebSearch", "WebFetch"): return "bench", "Олон улсын эх сурвалж хайж байна"
     if name == "Bash": s = str(a.get("command", ""))
+    if name == "Bash" and (t := team(s)): return t
     if name == "Bash" and "--help" not in s and (m := CODE.search(s)):
         o = re.sub(r"\s+", " ", re.sub(r"--(run|plan|site|name|by)\s+\S+|[\"')]", "", m[2])).strip()
         return "code", f"{m[1]}.py ажиллууллаа" + (f": {o[:70]}" if o else "")

@@ -72,7 +72,9 @@ def lines(g, shortest=0.3):
 
 def tidy(g, r):
     """Нарийн хүзүү, хэлтэрхийг арилгана. Гарах дүрс эх дүрсээс гадагш гарахгүй."""
-    return g.buffer(-r, join_style=2).buffer(r, join_style=2).intersection(g)
+    q = g.buffer(-r, join_style=2).buffer(r, join_style=2)
+    try: return q.intersection(g)
+    except shapely.errors.GEOSException: return shapely.intersection(q.buffer(0), g.buffer(0), grid_size=.001)      # бараг давхцсан ирмэг
 
 
 # ── Тохиромжийн тор (веб lib/suit.ts-тэй ижил томьёо) ──

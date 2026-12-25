@@ -426,7 +426,8 @@ def ground(T):
         a = T.cap[i] / G["children_per_group"] * T.group; room[i] -= a; pts.append((i, "kinder", NAME["kinder"], a, n))
     for key, label, q, unit, one, n, each, far, cid in sorted(program(T.plan, cur["need"]["school"].sum(), A), key=lambda r: (not r[7] < np.inf, r[6])):      # хүрээтэй үйлчилгээг, жижгээс нь эхэлж байрлуулна
         while (room >= each).sum() < n and each > 40: n, each = n + 1, each * n / (n + 1)                      # том байр хүрэлцэхгүй бол олон жижиг цэгт хуваана
-        on = settle(D, T.pop, n, room >= each, far); near = D[:, on].min(1); room[on] -= each
+        on = settle(D, T.pop, n, room >= each, far); on = on if len(on) else np.array([int(room.argmax())])      # багтах байр үлдээгүй: хамгийн сул барилгад тавьж, дутууг нийлбэрт үлдээнэ
+        near = D[:, on].min(1); room[on] -= each
         S[key] = {"m2": each * len(on), "n": len(on), "near": near, "far": far, "per": round(each * len(on) * NET / one / T.plan.pop * 1000, 3) if one else None}
         lone = T.pop * (near > far)                                                                             # гол цэгүүдийн хүрээнээс гадуур айлд салбар: жижиг байр
         small = max(40., .3 * each)
