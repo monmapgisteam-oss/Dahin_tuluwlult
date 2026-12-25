@@ -57,9 +57,9 @@ export default function Overview({ style, onHighlight }: StructureControl) {
     <>
       <div className="ovHero">
         <div className="ovArea">
-          <span>{unit ? `${unit.name} хэсгийн талбай` : scoped ? "Шүүсэн хэсгүүдийн талбай" : "Төслийн нийт талбай"}</span>
+          <span>{unit ? `${unit.name} кварталын талбай` : scoped ? "Шүүсэн кварталуудын талбай" : "Төслийн нийт талбай"}</span>
           <div className="ovHeroNum">{nf(scoped ? unitArea : m.areaHa, unit ? 2 : 1)} <small>га</small></div>
-          <span>{nf(rows.length)} хэсэг{!scoped && " · БЗД 2, 30, 31-р хороо"}</span>
+          <span>{nf(rows.length)} квартал{!scoped && " · БЗД 2, 30, 31-р хороо"}</span>
         </div>
         <button type="button" className="ovScore" onClick={openScore} title="Нийцлийн үнэлгээг дэлгэрүүлж харах" style={{ "--c": scoreColor(score) } as CSSProperties}>
           <span>Стандартын нийцэл</span>
@@ -76,12 +76,12 @@ export default function Overview({ style, onHighlight }: StructureControl) {
       </div>
       <Section title="Замын зурвасыг хассан талбай" right={<span>{nf(unitArea, unit ? 2 : 1)} га</span>}>
         <Donut segs={byType} picked={filters.types} onPick={(key) => toggleFilter("types", key)}>
-          <b>{nf(rows.length)}</b>хэсэг
+          <b>{nf(rows.length)}</b>квартал
         </Donut>
       </Section>
       <Section title="Сууцны төрлөөрх өрхийн тоо" right={<span>{nf(hh)} өрх</span>}>
         <Stack segs={byHome} picked={filters.homes} onPick={(key) => toggleFilter("homes", key)}
-          pickHint="Ийм сууцтай өрх бүхий хэсгүүдийг шүүх" />
+          pickHint="Ийм сууцтай өрх бүхий кварталуудыг шүүх" />
         <div className="bldLegend ovStructures" role="group" aria-label="Барилга, гэрийн тоо">
           <div className="bldHead">
             <b>Барилга, гэрийг зурагт тодруулах</b>

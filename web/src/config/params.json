@@ -63,11 +63,11 @@
       { "k": "residential", "label": "Гэр хорооллын гудамж", "lanes": 1, "kmh": 20 }, { "k": "service", "label": "Орц, зөрөг", "lanes": 1, "kmh": 12 },
       { "k": "s_perimeter", "label": "Шинэ: хүрээний гудамж", "lanes": 2, "kmh": 50 }, { "k": "s_collector", "label": "Шинэ: цуглуулах гудамж", "lanes": 1, "kmh": 40 },
       { "k": "s_local", "label": "Шинэ: орон нутгийн гудамж", "lanes": 1, "kmh": 30 }, { "k": "s_inner", "label": "Шинэ: хороолол доторх", "lanes": 1, "kmh": 20 },
-      { "k": "s_link", "label": "Шинэ: холбоос гудамж", "lanes": 1, "kmh": 30 }, { "k": "s_access", "label": "Шинэ: нэвтрэх гудамж", "lanes": 1, "kmh": 20 }
+      { "k": "s_link", "label": "Шинэ: холбоос гудамж", "lanes": 1, "kmh": 30 }, { "k": "s_access", "label": "Шинэ: орох зам", "lanes": 1, "kmh": 20 }
     ]
   },
   "scenario": {
-    "_note": "Төлөвлөлтийн таван загвар (analysis/05_scenarios.py). Газар: «Сул ба чөлөөлж болох» талбай (cleared.geojson, A). Одоогийн замыг хэвээр хадгалж, шинэ гудамжийг түүнээс салаална. ТААМАГЛАЛ: блокийн хэмжээ, гудамжны өргөн, давхар, зай.",
+    "_note": "Төлөвлөлтийн таван загвар (analysis/05_scenarios.py). Газар: «Барилгажаагүй ба чөлөөлж болох» талбай (cleared.geojson, A). Одоогийн замыг хэвээр хадгалж, шинэ гудамжийг түүнээс салаална. ТААМАГЛАЛ: блокийн хэмжээ, гудамжны өргөн, давхар, зай.",
     "unitM2": 60, "slopeNoBuild": 22, "slopeLowRise": 15, "suitFull": 75,
     "land": { "serviceRoadM": 5, "roadMarginM": 2, "keepBuildingM": 8, "stayBuildingM": 4, "stayGerM": 4, "keepParcelM": 2, "floodM": 1,
       "minBlockM2": 400, "minGreenM2": 150, "edgeM": 10, "reachM": 34, "serveM": 12, "servedM": 32, "minStreetM": 24, "lotThinM": 9,

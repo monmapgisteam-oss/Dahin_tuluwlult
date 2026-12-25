@@ -127,11 +127,11 @@ function SuitAssessment() {
       {st.tab === "result" && <>
         <Section title="Эцсийн тохиромж" right={scope.length===1 && scopeId!=null?<button className="xlink" onClick={()=>{setSelected(null);setSuitFilter(null)}}>{scope[0].name} · Хаах</button>:undefined}>
           <ScoreGauge score={sum?.mean ?? null} groups={[
-            { key: "redev", label: "Дахин төлөвлөх хэсэг", value: part((r) => !!r.redev) },
-            { key: "keep", label: "Үлдэх хэсэг", value: part((r) => !r.redev) },
+            { key: "redev", label: "Дахин төлөвлөх квартал", value: part((r) => !!r.redev) },
+            { key: "keep", label: "Үлдэх квартал", value: part((r) => !r.redev) },
           ]} />
         </Section>
-        {full && siteGrid && sum && flood && wsum > 0 && <Exposure assets={assets} block={scopeId??undefined} grid={siteGrid} title={scope===rows?"Төслийн талбай ба одоогийн сууц":"Шүүсэн хэсгийн газар ба сууц"} slope={full.raw.slope} depth={full.raw.flood} areas={sum.areas} />}
+        {full && siteGrid && sum && flood && wsum > 0 && <Exposure assets={assets} block={scopeId??undefined} grid={siteGrid} title={scope===rows?"Төслийн талбай ба одоогийн сууц":"Шүүсэн кварталын газар ба сууц"} slope={full.raw.slope} depth={full.raw.flood} areas={sum.areas} />}
         {!wsum && <p className="statusErr">Нэгээс доошгүй шалгуурын жинг нэмнэ үү.</p>}
         {!flood && !err && <p className="muted">Үерийн загварыг тооцож байна…</p>}
         {scope===rows && sum && <div className="suitSrc">Төслийн хил · {nf(appData?.meta.areaHa,2)} га</div>}

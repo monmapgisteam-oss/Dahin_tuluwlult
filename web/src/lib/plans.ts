@@ -2,6 +2,6 @@
 export const PLAN_IDS = ["soft", "super", "local20", "terrain", "hybrid"] as const;
 export type PlanId = typeof PLAN_IDS[number];
 export const PLAN_NAMES: Record<PlanId, string> = {
-  soft: "Soft City", super: "Superblock", local20: "20 минутын хот", terrain: "Налуу дагасан", hybrid: "Холимог",
+  soft: "Зөөлөн хот", super: "Супер блок", local20: "20 минутын хот", terrain: "Налуу дагасан", hybrid: "Холимог",
 };
 export const PLAN_OPTIONS = PLAN_IDS.map(k => ({ k, label: PLAN_NAMES[k] }));

@@ -92,7 +92,7 @@ function AssetDetails({ a, assets }: { a: Asset; assets: Asset[] }) {
       <ul>{notes.map(note => <li key={note}>{note}</li>)}</ul>
     </details>}
     <dl className="assetRows assetTotals">
-      <div><dt>{lot ? "Талбараас нүүх өрх" : "Нүүх өрх"}</dt><dd>{!inScope ? "Тооцоонд ороогүй" : q.hh ? `${nf(q.hh)} өрх` : "Байхгүй"}</dd></div>
+      <div><dt>{lot ? "Талбараас нүүлгэн шилжүүлэх өрх" : "Нүүлгэн шилжүүлэх өрх"}</dt><dd>{!inScope ? "Тооцоонд ороогүй" : q.hh ? `${nf(q.hh)} өрх` : "Байхгүй"}</dd></div>
       {prepView === "cost" && <>
         {q.landOwn + q.landPoss > 0 && <div><dt>Олговор тооцсон газар</dt><dd>{nf(q.landOwn + q.landPoss, 1)} м²</dd></div>}
         <div><dt>{lot ? "Талбарын нийт зардал" : "Нийт зардал"}</dt><dd>{rc.total > 0 ? mnt(rc.total * cost.rate) : "Тооцоогүй"}</dd></div>

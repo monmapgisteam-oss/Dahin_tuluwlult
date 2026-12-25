@@ -36,7 +36,7 @@ function Skyline() {
 }
 
 type Props = { summary: Impact; ben: Benefit; q: ScenQty; open: (metric: BenefitId) => void };
-const serviceNames: Record<Service, string> = { kinder: "Цэцэрлэг", school: "Сургууль", health: "Эмнэлэг", bus: "Буудал" };
+const serviceNames: Record<Service, string> = { kinder: "Цэцэрлэг", school: "Сургууль", health: "Эрүүл мэнд", bus: "Нийтийн тээвэр" };
 const tonnes = (kg: number | null) => kg == null ? null : kg / 1000;
 type Step = [string, number | null, number | null, number?];
 
@@ -85,7 +85,7 @@ function Reach({ summary, ben, open, q }: Props) {
   const [percent, setPercent] = useState(false);
   const read = percent ? coverage : walkMinutes;
   const rows = SERVICES.map(id => ({
-    id, name: pubOnly && id === "school" ? "Төрийн сургууль" : pubOnly && id === "health" ? "Өрхийн эмнэлэг" : serviceNames[id],
+    id, name: pubOnly && id === "school" ? "Төрийн сургууль" : pubOnly && id === "health" ? "Өрхийн эрүүл мэндийн төв" : serviceNames[id],
     now: read(summary.before, id), next: read(summary.after, id),
   }));
   const max = percent ? 100 : Math.max(15, ...rows.flatMap(r => [r.now ?? 0, r.next ?? 0]));
@@ -137,7 +137,7 @@ export default function CitizenOverview(props: Props) {
         <Skyline />
         <span>Шинэ орон сууц</span>
         <strong>{nf(u.newHh)} <small>айл · Цэвэр {signed(u.homes)}</small></strong>
-        <span>Нүүх {nf(u.removedHh)} өрх · {nf(u.movingGers)} гэр, {nf(u.removedHh - u.movingGers)} байшин</span>
+        <span>Нүүлгэн шилжүүлэх {nf(u.removedHh)} өрх · {nf(u.movingGers)} гэр, {nf(u.removedHh - u.movingGers)} байшин</span>
       </button>
       <div className={s.homeGrid}>
         {metrics.map(({ label, before, after, id, ...rest }) => {

@@ -19,7 +19,7 @@ const OKNO: Class[] = [{ v: "true", label: "нормд нийцсэн", color: "
 
 export const AGENT_LAYER: Record<string, LayerStyle> = {
   // Бүсчлэл
-  zone_lot: { label: "Барилгажих нэгжийн дэглэм", color: "#5b8bd0", fill: .5, info: [["rule", "Дэглэм"], ["far", "Барилгажилтын нягтшил (FAR)"], ["bcr", "Барилгажилт", "%"], ["dens", "Нягтрал", "хүн/га"], ["floors", "Давхар"], ["setback", "Барилгын ухралт", "м"], ["zone2040", "2040 оны бүс"], ["flags", "Зөрчил"]] },
+  zone_lot: { label: "Барилгажих нэгжийн дэглэм", color: "#5b8bd0", fill: .5, info: [["rule", "Дэглэм"], ["far", "FAR"], ["bcr", "Барилгажилт", "%"], ["dens", "Нягтрал", "хүн/га"], ["floors", "Давхар"], ["setback", "Барилгын ухралт", "м"], ["zone2040", "2040 оны бүс"], ["flags", "Зөрчил"]] },
   spacing: { label: "Барилга хоорондын зай дутуу", color: "#d2453a", size: 2.4, info: [["rule", "Шаардлага"], ["kind", "Харилцан байрлал"], ["where", "Байршил"], ["a", "Барилга"], ["b", "Хөрш барилга"], ["d", "Бодит зай", "м"], ["need", "Шаардах зай", "м"]] },
   enclosure: { label: "Гудамжны хашигдмал байдал", color: "#5b8bd0", size: 3, info: [["cls", "Гудамж"], ["w", "Фасад хоорондын зай", "м"], ["h", "Барилгын дундаж өндөр", "м"], ["hw", "Өндөр : өргөн"], ["both", "Хоёр талдаа барилгатай", "%"], ["len", "Урт", "м"]] },
   // Зам, явган зам
@@ -29,7 +29,7 @@ export const AGENT_LAYER: Record<string, LayerStyle> = {
   stair: { label: "Шат, налуу зам", color: "#7c3aed", size: 3, info: [["rise", "Өндрийн зөрүү", "м"], ["steps", "Гишгүүр"], ["ramp", "Налуу замын урт", "м"], ["len", "Урт", "м"]] },
   turnaround: { label: "Машин эргэх талбай", color: "#475569", fill: .6, info: [["road", "Гудамж"]] },
   driveway: { label: "Гал түймрийн орц зам", color: "#c2410c", size: 2.2, dash: true, info: [["id", "Барилга"], ["len", "Урт", "м"], ["slope", "Налуу", "%"]] },
-  bus_stop_new: { label: "Нэмэх автобусны буудал", color: "#1d4ed8", shape: "circle", size: 11, info: [["road", "Гудамж"], ["gain", "Нэмж хамрах хүн"]] },
+  bus_stop_new: { label: "Нэмэх нийтийн тээврийн буудал", color: "#1d4ed8", shape: "circle", size: 11, info: [["road", "Гудамж"], ["gain", "Нэмж хамрах хүн"]] },
   parking: { label: "Зогсоол", color: "#64748b", shape: "square", size: 7, fill: .55, info: [["kind", "Байрлал"], ["stalls", "Зогсоолын тоо"], ["levels", "Давхар"]] },
   // Инженерийн бэлтгэл
   storm: { label: "Борооны усны шугам", color: "#0f9aa8", size: byDn(1200), info: [["dn", "Голч", "мм"], ["q", "Урсгал", "л/с"], ["slope", "Хэвгий"], ["depth", "Гүн", "м"], ["len", "Урт", "м"]] },
@@ -85,7 +85,7 @@ export const AGENT_LAYER: Record<string, LayerStyle> = {
   phase: { label: "Хэрэгжүүлэх үе шат", color: "#5b8bd0", fill: .4, field: "phase", classes: [
     { v: "1", label: "1-р үе шат", color: "#2470d8" }, { v: "2", label: "2-р үе шат", color: "#0f9aa8" }, { v: "3", label: "3-р үе шат", color: "#e0a030" },
     { v: "4", label: "4-р үе шат", color: "#a14ad0" }, { v: "5", label: "5-р үе шат", color: "#d2453a" }, { v: "6", label: "6-р үе шат", color: "#64748b" }],
-    info: [["phase", "Үе шат"], ["hh_out", "Нүүх өрх"], ["flats", "Ашиглалтад орох сууц"], ["note", "Хугацаа"]] },
+    info: [["phase", "Үе шат"], ["hh_out", "Нүүлгэн шилжүүлэх өрх"], ["flats", "Ашиглалтад орох сууц"], ["note", "Хугацаа"]] },
 };
 /** 05-ын бүсчилсэн зургийн товч бүр: нэг чиглэл, эсвэл түүний нэг сүлжээ. off — асаахад эхлээд нуугдмал дэд давхарга. */
 export type NetGroup = { id: string; label: string; color: string; domain: string; keys: string[]; off?: string[] };
@@ -110,7 +110,7 @@ export const LANES = ["power_04", "power_10", "water", "corridor", "sewer", "sto
 /** Хэрэгслийн код → зураг, картад гарах нэр */
 const WORD: Record<string, string> = {
   school: "сургууль", kinder: "цэцэрлэг", clinic: "өрхийн эрүүл мэндийн төв",
-  perimeter: "гол гудамж", collector: "цуглуулах гудамж", local: "дотоод гудамж", inner: "дотоод гудамж", link: "холбоос гудамж", access: "нэвтрэх зам", arterial: "гол зам", service: "үйлчилгээний зам",
+  perimeter: "хорооллын гол гудамж", collector: "цуглуулах гудамж", local: "хорооллын гудамж", inner: "хорооллын гудамж", link: "холбоос гудамж", access: "нэвтрэх зам", arterial: "гол зам", service: "үйлчилгээний зам",
 };
 /** Тэмдэглээгүй давхарга ч харагдана: нэр нь түлхүүрээрээ */
 export const styleOf = (k: string): LayerStyle => AGENT_LAYER[k] ?? { label: k, color: "#64748b", size: 6 };

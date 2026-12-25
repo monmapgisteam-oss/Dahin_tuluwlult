@@ -24,7 +24,7 @@ export default function Assume() {
           </tbody></table>
         </Section>))}
       <Section title="FAR / BCR-ийн дээд хязгаар" right={<Flag f="ШАЛГАХ" />}>
-        <table className="tbl edit"><thead><tr><th>Хэсгийн төрөл</th><th className="r">FAR</th><th className="r">BCR, %</th></tr></thead><tbody>
+        <table className="tbl edit"><thead><tr><th>Кварталын төрөл</th><th className="r">FAR</th><th className="r">BCR, %</th></tr></thead><tbody>
           {Object.keys(dn).map((k) => <tr key={k}><td>{UTYPE[k].label}</td>
             {(["far", "bcr"] as const).map((f) => <td key={f} className="r"><input className="cell" type="number" step={f === "far" ? 0.1 : 5} value={dn[k][f]} onChange={(e) => setDn({ ...dn, [k]: { ...dn[k], [f]: +e.target.value || 0 } })} /></td>)}</tr>)}
         </tbody></table>

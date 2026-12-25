@@ -110,7 +110,7 @@ export function SoilPanel() {
   const x = soil.year / SOIL_YEARS * 288;
   const active = selected?.active ?? model?.active[soil.when] ?? 0;
   // Зэрэгцүүлэхэд хүснэгт «Хэвээр | загвар | Өөрчлөлт» болно.
-  const planName = PLAN_NAMES[scen.id] + " · " + scen.site;
+  const planName = PLAN_NAMES[scen.id];
   const deltaCell = (a?: number | null, b?: number | null) => {
     const d = deltaPct(a, b);
     return <td className="r num delta" data-trend={trend(d)}>{a == null || b == null ? "…" : fmtDelta(d)}</td>;

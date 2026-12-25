@@ -35,11 +35,11 @@ function SectionRanking() {
     }), [visibleRows, metric, vacantMap, descending]);
   const start = page * PAGE_SIZE;
   const pages = Math.ceil(ranked.length / PAGE_SIZE);
-  return <Section title={vacantMap ? "Сул газрын тохиромж" : "Хэсгийн эрэмбэ"} right={<div className={styles.sort} role="group" aria-label="Оноогоор эрэмбэлэх">
+  return <Section title={vacantMap ? "Барилгажаагүй газрын тохиромж" : "Кварталын эрэмбэ"} right={<div className={styles.sort} role="group" aria-label="Оноогоор эрэмбэлэх">
     {[false, true].map(desc => <button key={String(desc)} type="button" aria-pressed={descending === desc}
       onClick={() => { setDescending(desc); setPage(0); }}>{desc ? "Ихээс" : "Багаас"}</button>)}
   </div>}>
-    <div className={styles.rankHead}><span>№</span><span>Хэсэг</span><span>Төрөл</span><span>Талбай</span><span>Оноо</span></div>
+    <div className={styles.rankHead}><span>№</span><span>Квартал</span><span>Төрөл</span><span>Талбай</span><span>Оноо</span></div>
     {ranked.slice(start, start + PAGE_SIZE).map(({ r, s }, i) => {
       const grade = currentGrade(s);
       return <button key={r.blk} type="button" className={styles.rankRow} aria-pressed={selected === r.blk}
@@ -107,7 +107,7 @@ export default function Current() {
       </Section>
       {tab === "logistic" && scope.length > 0 && <BaselineTraffic households={base.samplePop / P.pop.hhSize} />}
       <div className={styles.reports}>
-        {!scope.length ? <p className="muted" role="status">Шүүлтэд тохирох хэсэг алга.</p> : <>
+        {!scope.length ? <p className="muted" role="status">Шүүлтэд тохирох квартал алга.</p> : <>
           <Section title={unit ? `${unit.name} · Үзүүлэлт ба норм` : "Үзүүлэлт ба норм"} right={assessed.length > 0 && (
             <span className={styles.count}><b>{assessed.filter(c => c.ok).length} / {assessed.length}</b> хангасан</span>
           )}>
@@ -125,13 +125,13 @@ export default function Current() {
                     return <tr key={ind.id} className={metric === ind.id ? "on" : ""} onClick={toggle} tabIndex={0}
                       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
                       {...tip(<><b>{meta.name}</b><br />{meta.norm}{!ind.ref && <><br />Жин · {ind.weight}</>}
-                        {grouped.length > 0 && <><br />{grouped.length} хэсгээс {passed} нь хангасан</>}
+                        {grouped.length > 0 && <><br />{grouped.length} кварталаас {passed} нь хангасан</>}
                         {meta.flag === "ШАЛГАХ" && <><br /><Flag f={meta.flag} /></>}</>)}>
                       <td>{meta.short}{meta.flag === "ШАЛГАХ" && <span className={styles.flag} aria-label={meta.flag} role="img">?</span>}</td>
                       <td className="r val"><b>{nf(v, ind.radius ? 1 : ind.decimals)}</b>{v != null && meta.unit && <small>{meta.unit}</small>}</td>
                       <td className="r norm">{grouped.length ? "Төрлөөр" : ind.ref || !eff ? "—" : normText(eff, meta.unit)}</td>
                       <td className="r">{ind.ref ? <span className="muted">Лавлах</span> : grouped.length
-                        ? <span className={styles.ratio} aria-label={`${grouped.length} хэсгээс ${passed} нь хангасан`}>{passed}/{grouped.length}</span>
+                        ? <span className={styles.ratio} aria-label={`${grouped.length} кварталаас ${passed} нь хангасан`}>{passed}/{grouped.length}</span>
                         : <Pass ok={ok} />}</td>
                     </tr>;
                   })}
@@ -140,7 +140,7 @@ export default function Current() {
             </table>
             <div className={styles.key}>
               {checks.some(c => IND[c.ind.id].flag === "ШАЛГАХ") && <span><i className={styles.flag}>?</i> Шалгах</span>}
-              {checks.some(c => c.grouped.length > 0) && <span>Хангасан / шалгасан хэсэг</span>}
+              {checks.some(c => c.grouped.length > 0) && <span>Хангасан / шалгасан квартал</span>}
             </div>
             <div className={styles.folds}>
               <details><summary>Нормоос зөрсөн хэмжээ</summary>
@@ -149,7 +149,7 @@ export default function Current() {
                   {differences.map(({ ind, eff, v, grouped }) => <div key={ind.id}>
                     <dt>{IND[ind.id].short}</dt>
                     <dd>{grouped.length ? <>
-                      {grouped.filter(x => !x).length} хэсэгт хэтэрсэн
+                      {grouped.filter(x => !x).length} кварталд хэтэрсэн
                       {grouped.length < scope.length && <> · {scope.length - grouped.length} үнэлээгүй</>}
                     </> : v == null ? "Өгөгдөл дутуу" : !eff ? "Норм хамаарахгүй" : difference(v, eff)}</dd>
                   </div>)}

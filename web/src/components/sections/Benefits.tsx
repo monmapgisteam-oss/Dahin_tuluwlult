@@ -69,7 +69,7 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
     <div className="row">
       <div className="seg" role="group" aria-label="Харьцуулах өрхүүд">
         <button className={!movers ? "on" : ""} aria-pressed={!movers} onClick={() => setMovers(false)}>Гэр, байшин</button>
-        <button className={movers ? "on" : ""} aria-pressed={movers} onClick={() => setMovers(true)}>Нүүх өрх</button>
+        <button className={movers ? "on" : ""} aria-pressed={movers} onClick={() => setMovers(true)}>Нүүлгэн шилжүүлэх өрх</button>
       </div>
       <Flag f="ТААМАГЛАЛ" />
     </div>
@@ -81,7 +81,7 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
         {[50, 75, 100].map(v => <button key={v} aria-pressed={input[rateKey] === v} className={input[rateKey] === v ? "on" : ""}
           onClick={() => setRates({ [rateKey]: v })}>{v}%</button>)}
       </div>
-    </div> : <span className="muted">Нүүх өрх байхгүй.</span>}
+    </div> : <span className="muted">Нүүлгэн шилжүүлэх өрх байхгүй.</span>}
     {!air && input.pitShare == null && <span className="muted" role="status">Нүхэн жорлонгийн бүртгэл дутуу</span>}
     {!air && field("pitShare", "Нүхэн жорлон ашигладаг өрх", "%")}
     <div className="row">
@@ -99,7 +99,7 @@ function Environmental({ impact, air }: { impact: Impact; air: boolean }) {
           sub={a.pmKg == null || b.pmKg == null ? "Коэффициент оруулна" : signed((a.pmKg - b.pmKg) / 1000, 2) + " т/жил"} />
       </div>
       <Compare rows={[
-        ["Зуухтай өрх", b.stoves, a.stoves], ["Ашиглах яндан", b.flues, a.flues],
+        ["Зуухаар галладаг өрх", b.stoves, a.stoves], ["Ашиглах яндан", b.flues, a.flues],
         ["Түлш, т/жил", b.coal, a.coal, 1], ["PM2.5, т/жил", tonnes(b.pmKg), tonnes(a.pmKg), 2],
       ]} />
       <details>
@@ -150,7 +150,7 @@ function Access({ metric, summary, ben, q }: { metric: Service; summary: Impact;
     <div className="row">
       <span className="kpiLabel">{nf(ben.radius[metric])} м дотор</span>
       {(school || metric === "health") && <button className="xlink" aria-pressed={pubOnly} onClick={() => setPubOnly(!pubOnly)}>
-        {pubOnly ? (school ? "Төрийн сургууль" : "Өрхийн эмнэлэг") : "Бүх байгууллага"} ⇄
+        {pubOnly ? (school ? "Төрийн сургууль" : "Өрхийн эрүүл мэндийн төв") : "Бүх байгууллага"} ⇄
       </button>}
     </div>
     <Compare rows={[
@@ -180,7 +180,7 @@ function Detail({ metric, summary: u, ben, q }: { metric: BenefitId; summary: Im
   const b = u.before, a = u.after;
   if (metric === "homes") return <>
     <div className="kpis two">
-      <Kpi label="Нүүх өрх" value={nf(u.removedHh)} unit="өрх" sub={`${nf(u.movingGers)} гэр · ${nf(u.removedHh - u.movingGers)} байшин`} />
+      <Kpi label="Нүүлгэн шилжүүлэх өрх" value={nf(u.removedHh)} unit="өрх" sub={`${nf(u.movingGers)} гэр · ${nf(u.removedHh - u.movingGers)} байшин`} />
       <Kpi label="Шинэ орон сууц" value={nf(u.newHh)} unit="айл" sub={"Цэвэр " + signed(u.homes)} tone={u.homes >= 0 ? "good" : "warn"} />
     </div>
     <Compare rows={[
@@ -240,7 +240,7 @@ export default function Benefits() {
     ]} />
     {page === "overview" && (visibleRows.length ?
       <CitizenOverview summary={summary} ben={ben} q={q} open={id => navigate("detail", id)} /> :
-      <p className="muted">Шүүлтэд тохирох хэсэг олдсонгүй.</p>)}
+      <p className="muted">Шүүлтэд тохирох квартал олдсонгүй.</p>)}
     {page === "traffic" && <Traffic />}
     {page === "air" && <><AirPanel />
       <details><summary>Зуух, түлшний тохиргоо</summary><Environmental impact={summary} air /></details>
@@ -253,11 +253,11 @@ export default function Benefits() {
         {BENEFITS.filter(b => b.id !== "traffic" && b.id !== "stove" && b.id !== "latrine").map(b => <option value={b.id} key={b.id}>{b.label}</option>)}
       </select>}
       <Section title={title}>
-      {!visibleRows.length ? <span className="muted">Шүүлтэд тохирох хэсэг олдсонгүй.</span> :
+      {!visibleRows.length ? <span className="muted">Шүүлтэд тохирох квартал олдсонгүй.</span> :
         status ? <div className="muted" role="status">{ben.status === "loading" ? "Тооцоог ачаалж байна…" : "Энэ хувилбарын зам, ногоон талбайн тооцоо дутуу байна."}</div> :
         <Detail metric={benefit} summary={summary} ben={ben} q={q} />}
       {!status && rank && rank.rows.length > 0 && <details key={benefit}>
-        <summary>Хэсгүүдийн өөрчлөлт · {rank.rows.length}</summary>
+        <summary>Кварталуудын өөрчлөлт · {rank.rows.length}</summary>
         <div className="rank ben">
           {rank.rows.map(({ r, value, color }, i) => (
             <button key={r.blk} className={selected === r.blk ? "on" : ""}

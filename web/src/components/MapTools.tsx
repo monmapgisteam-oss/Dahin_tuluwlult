@@ -125,7 +125,7 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
         {B({ k: "layers", tip: "Давхарга", on: panel === "layers", onClick: () => toggle("layers"), children: <>{I.layers}{onCount > 0 && <em className="mapToolBadge">{onCount}</em>}</> })}
         {B({ k: "opacity", tip: "Тунгалаг байдал", on: panel === "opacity", onClick: () => toggle("opacity"), children: I.opacity })}
         {B({ k: "measure", tip: "Хэмжилт", on: panel === "measure", onClick: () => toggle("measure"), children: I.measure })}
-        {B({ k: "labels", tip: labels ? "Хэсгийн дугаарыг нуух" : "Хэсгийн дугаарыг харуулах", on: labels, onClick: () => setLabels(!labels), children: I.labels })}
+        {B({ k: "labels", tip: labels ? "Кварталын дугаарыг нуух" : "Кварталын дугаарыг харуулах", on: labels, onClick: () => setLabels(!labels), children: I.labels })}
         {B({ k: "fs", tip: fs ? "Бүтэн дэлгэцээс гарах" : "Бүтэн дэлгэц", on: fs, onClick: fullscreen, children: fs ? I.fsOut : I.fsIn })}
         {B({ k: "home", tip: "Төслийн талбай руу", sep: true, onClick: onHome, children: I.home })}
         {B({ k: "in", tip: "Томруулах", onClick: () => zoom(1), children: I.plus })}
@@ -144,7 +144,7 @@ export default function MapTools({ getView, wrap, mods, ready, busy, tick, mode,
           <div className="catHead"><div><b>Давхарга</b><span>Асаалттай · {onCount} / {defs.length}</span></div><button className="iconBtn" onClick={() => setPanel(null)} aria-label="Хаах">{I.close}</button></div>
           <div className="catBody">
             {filtering && mode === "3d" && (layers.imesh || layers.bmesh) && (
-              <p className="muted" role="status">Хэсгийн шүүлтүүрийг цэвэрлэхэд 3D загвар харагдана.</p>
+              <p className="muted" role="status">Кварталын шүүлтүүрийг цэвэрлэхэд 3D загвар харагдана.</p>
             )}
             {defs.map((d) => (
               <div key={d.k} className={`row ${layers[d.k] ? "rowOn" : ""}`} onClick={() => setLayers({ ...layers, [d.k]: !layers[d.k] })}>

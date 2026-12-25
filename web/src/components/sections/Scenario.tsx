@@ -35,11 +35,11 @@ export default function Scenario() {
       </table>
     </details>
     <details>
-      <summary>Зардал, нүүлгэлт</summary>
+      <summary>Зардал, нүүлгэн шилжүүлэлт</summary>
       <table className="tbl"><tbody>
         <tr><td>Нийт зардал</td><td className="r num">{mnt(f.total * cost.rate)}</td></tr>
         <tr><td>Борлуулалтын орлого</td><td className="r num">{mnt(f.revenue * cost.rate)}</td></tr>
-        <tr><td>Нүүх өрх</td><td className="r num">{nf(rel.hh)}</td></tr>
+        <tr><td>Нүүлгэн шилжүүлэх өрх</td><td className="r num">{nf(rel.hh)}</td></tr>
         <tr className="tot"><td>Цэвэр нэмэгдэх айл</td><td className="r num">{nf(q.hh - rel.hh)}</td></tr>
       </tbody></table>
     </details>

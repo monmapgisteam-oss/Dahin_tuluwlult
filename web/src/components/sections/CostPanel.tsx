@@ -20,7 +20,7 @@ const groups = [
   { label: "Газрын олговор", keys: ["landOwn", "landPoss", "land2F"], color: "#639cf0" },
   { label: "Байшин, туслах барилга", keys: ["house", "aux"], color: "#46bca7" },
   { label: "Түрээс", keys: ["rent"], color: "#a498df" },
-  { label: "Нүүлгэлт, хашаа, буулгалт", keys: ["ger", "yard", "demo"], color: "#d7ab65" },
+  { label: "Нүүлгэн шилжүүлэлт, хашаа, буулгалт", keys: ["ger", "yard", "demo"], color: "#d7ab65" },
   { label: "Зохион байгуулалт", keys: [], color: "#8d9eb6" },
 ];
 
@@ -126,8 +126,8 @@ export default function CostPanel({ q, selectedName, land }: { q: Reloc; selecte
   const total = rc.total * cost.rate;
   const filtered = selectedName || screen.status != null || screen.lot || visibleRows.length !== rows.length;
   if (screen.status === 2 || !rc.lines.some(l => l.qty > 0)) return <Section title="Газар чөлөөлөх зардал">
-    <p>{screen.status === 2 ? "Чөлөөлөх боломжгүй барилга, талбарт нүүлгэлтийн зардал тооцохгүй." :
-      "Сонгосон хэсэгт чөлөөлөх талбар, барилга, гэр алга."}</p>
+    <p>{screen.status === 2 ? "Чөлөөлөх боломжгүй барилга, талбарт нүүлгэн шилжүүлэлтийн зардал тооцохгүй." :
+      "Сонгосон кварталд чөлөөлөх талбар, барилга, гэр алга."}</p>
     {filtered && <button className="btn" type="button" onClick={clearFilters}>Шүүлт цэвэрлэх</button>}
   </Section>;
   return <div className={css.panel}>
@@ -144,7 +144,7 @@ export default function CostPanel({ q, selectedName, land }: { q: Reloc; selecte
         <span>Нэг өрхөд дунджаар <b>{q.hh ? money(total / q.hh) : "—"}</b></span>
       </div>
       <div className={css.stats}>
-        <span>Нүүх өрх<b>{nf(q.hh)}</b></span><span>Нэгж талбар<b>{nf(q.parcels)}</b></span>
+        <span>Нүүлгэн шилжүүлэх өрх<b>{nf(q.hh)}</b></span><span>Нэгж талбар<b>{nf(q.parcels)}</b></span>
         <span>Олговортой газар<b>{nf((q.landOwn + q.landPoss) / 1e4, 2)} га</b></span>
       </div>
     </section>
@@ -152,7 +152,7 @@ export default function CostPanel({ q, selectedName, land }: { q: Reloc; selecte
     <Breakdown rc={rc} />
     <div className={css.more}>
       <details>
-        <summary>{selectedName ?? (visibleRows.length === rows.length ? "Төслийн газар" : "Шүүсэн хэсгийн газар")} · нийт талбай<span>{nf(land.total, 1)} га</span></summary>
+        <summary>{selectedName ?? (visibleRows.length === rows.length ? "Төслийн газар" : "Шүүсэн кварталын газар")} · нийт талбай<span>{nf(land.total, 1)} га</span></summary>
         <div><Stack fmt={v => `${nf(v, 1)} га`} segs={[
           { key: "comp", label: "Олговортой газар", value: land.comp, color: "#36b38a" },
           { key: "other", label: "Бусад нэгж талбар", value: land.other, color: "#8a939c" },

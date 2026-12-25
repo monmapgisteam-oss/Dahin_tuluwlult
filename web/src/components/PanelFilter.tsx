@@ -29,10 +29,10 @@ export function PanelFilterToggle({ open, onToggle }: { open: boolean; onToggle:
 export function PanelFilter({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const { section, metric, vacantMap, rows, visibleRows, filters, toggleFilter, clearFilters, selected, setSelected } = useApp();
   const selectedRow = visibleRows.find((r) => r.blk === selected);
-  const groups: [Group, string][] = [["types", "Хэсгийн төрөл"]];
-  if (section === "overview" || section === "current" || section === "suit") groups.push(["homes", "Сууцны төрлөөр хэсэг шүүх"]);
+  const groups: [Group, string][] = [["types", "Кварталын төрөл"]];
+  if (section === "overview" || section === "current" || section === "suit") groups.push(["homes", "Сууцны төрлөөр квартал шүүх"]);
   if (section === "current" || section === "assume") {
-    const title = vacantMap ? "Сул газрын тохиромж" : CATS.find((c) => metric === "cat:" + c.key)?.short ?? IND[metric]?.short ?? "Нийт оноо";
+    const title = vacantMap ? "Барилгажаагүй газрын тохиромж" : CATS.find((c) => metric === "cat:" + c.key)?.short ?? IND[metric]?.short ?? "Нийт оноо";
     groups.push(["levels", "Үнэлгээ · " + title]);
   }
   const labels = groups.flatMap(([key]) => choices[key].filter((c) => filters[key].includes(c.key)).map((c) => c.label));
@@ -45,7 +45,7 @@ export function PanelFilter({ open, setOpen }: { open: boolean; setOpen: (open: 
             <div><strong>{selectedRow.name}</strong> · {UTYPE[selectedRow.utype]?.label}</div>
             <span>{nf(selectedRow.area_ha, 2)} га · {nf(selectedRow.hh)} өрх · {nf(selectedRow.pop)} хүн</span>
           </div>
-          <button onClick={() => setSelected(null)} aria-label="Хэсгийн сонголт цуцлах" title="Хэсгийн сонголт цуцлах">
+          <button onClick={() => setSelected(null)} aria-label="Хэсгийн сонголт цуцлах" title="Кварталын сонголт цуцлах">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M6 18 18 6" />
             </svg>
@@ -57,7 +57,7 @@ export function PanelFilter({ open, setOpen }: { open: boolean; setOpen: (open: 
           {open ? <b>Газрын зураг шүүх</b> : (
             <button className={styles.active} onClick={() => setOpen(true)} title={labels.join(" · ")}>{labels.join(" · ")}</button>
           )}
-          <span role="status">{visibleRows.length ? `${visibleRows.length} / ${rows.length} хэсэг` : "Тохирох хэсэг алга"}</span>
+          <span role="status">{visibleRows.length ? `${visibleRows.length} / ${rows.length} квартал` : "Тохирох квартал алга"}</span>
           <button className={styles.clear} aria-label="Шүүлтүүр цэвэрлэх" disabled={!labels.length} onClick={clearFilters}>Цэвэрлэх</button>
         </div>
       )}
@@ -79,7 +79,7 @@ export function PanelFilter({ open, setOpen }: { open: boolean; setOpen: (open: 
           ))}
           <select aria-label="Хэсэг сонгох" value={selectedRow?.blk ?? ""} disabled={!visibleRows.length}
             onChange={(e) => setSelected(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">Хэсэг сонгох</option>
+            <option value="">Квартал сонгох</option>
             {[...visibleRows].sort((a, b) => a.name.localeCompare(b.name)).map((r) => (
               <option key={r.blk} value={r.blk}>{r.name} · {UTYPE[r.utype]?.label} · {nf(r.area_ha, 2)} га</option>
             ))}

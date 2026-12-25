@@ -151,10 +151,10 @@ function AccessGrid() {
     const b = access.byId.get(id)!;
     return SERVICES.map(k => time === "after" && b.status !== "ready" ? "—" : pct(coverage(b.total[time], k)));
   };
-  const labels = { kinder: "Цэцэрлэг", school: "Сургууль", health: "Эмнэлэг", bus: "Буудал" };
+  const labels = { kinder: "Цэцэрлэг", school: "Сургууль", health: "Эрүүл мэнд", bus: "Нийтийн тээвэр" };
   return <>
     <Grid columns={SERVICES.map(k => labels[k] + " " + nf(access.radius[k]) + " м")} before={show(scen.id, "before")} values={id => show(id, "after")} />
-    {pubOnly && <span className="muted">Төрийн сургууль · Өрхийн эмнэлэг</span>}
+    {pubOnly && <span className="muted">Төрийн сургууль · Өрхийн эрүүл мэндийн төв</span>}
     {[...access.byId.values()].some(b => b.status !== "ready") && <span className="muted" role="alert">Замын өгөгдөл дутуу</span>}
     <button type="button" className="link" onClick={() => { setSelected(null); go("prep", "benefit", "school"); }}>Хүртээмжийн өөрчлөлт →</button>
   </>;
@@ -168,7 +168,7 @@ function CapacityGrid({ cases }: { cases: Cases }) {
       const { q, rel, f } = cases[id];
       return [nf(q.hh), signed(q.hh - rel.hh), nf(f.total * cost.rate / 1e9, 1)];
     }} />
-    <div className="muted">Нүүх {nf(rel.hh)} өрх · Байраар солих хувь {pct(cost.inKindShare)}</div>
+    <div className="muted">Нүүлгэн шилжүүлэх {nf(rel.hh)} өрх · Байраар солих хувь {pct(cost.inKindShare)}</div>
     <button type="button" className="link" onClick={() => { setSelected(null); go("prep", "benefit", "homes"); }}>Өрх ба үр өгөөж →</button>
   </>;
 }

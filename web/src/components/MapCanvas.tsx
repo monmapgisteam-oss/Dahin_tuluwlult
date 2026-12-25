@@ -58,10 +58,10 @@ const LAYER_DEFS: (LayerDef & { mode?: Mode })[] = [
   { k: "imesh", mode: "3d", label: "3D mesh — бодит зураглал (3D)", color: "#9fb6d8" },
   { k: "bmesh", mode: "3d", label: "Барилгын загвар (3D)", color: "#d8cfc0" },
   { k: "dsmimg", mode: "2d", label: "DSM өндрийн зураг (2D)", color: "#c2874a" },
-  { k: "ortho", label: "Ортофото (2026, 3 см)", color: "#8a9aa8" }, { k: "units", label: "Хэсэг (шинжилгээний нэгж)", color: UTYPE.ger.color },
+  { k: "ortho", label: "Ортофото (2026, 3 см)", color: "#8a9aa8" }, { k: "units", label: "Квартал (шинжилгээний нэгж)", color: UTYPE.ger.color },
   { k: "buildings", label: "Барилга", color: BUILDING_COLORS["2d"].base }, { k: "gers", label: "Гэр", color: "#f1f5f9", shape: "dot" },
   { k: "parcels", label: "Нэгж талбар", color: BORDER.parcel },
-  { k: "osm", label: "Суурь дата", detail: "Сургууль, цэцэрлэг, эмнэлэг, буудал, зам, ногоон байгууламж", color: "#60a5fa", shape: "dot" },
+  { k: "osm", label: "Суурь дата", detail: "Сургууль, цэцэрлэг, эрүүл мэндийн байгууллага, нийтийн тээврийн буудал, зам, ногоон байгууламж", color: "#60a5fa", shape: "dot" },
   { k: "scenGreen", label: "Төлөвлөсөн ногоон байгууламж", color: GREEN.park.color },
   { k: "hazard", label: "Үерийн зам, эгц налуу", color: "#38bdf8" }, { k: "boundary", label: "Төслийн хил", color: BORDER.project, shape: "line" }, { k: "khoroo", label: "Хорооны хил", color: BORDER.district, shape: "line" },
 ];
@@ -110,7 +110,6 @@ const streetTypes2d = { ...streetTypes, visualVariables: [{
   stops: [{ value: 0, size: 0 }, { value: 9, size: 9 }],
 }] };
 export const COMPARISON = { building: "#a3b4c2", home: "#5c94ce", street: "#56677a", green: "#79ae78" };
-export const PLAN_MUTED = { building: "#c5d5e6", outline: "rgba(52,84,120,.72)", green: "#9cc792" };   // зэрэгцүүлэхэд баруун талын төлөвлөлт
 // Keep street widths legible at half the usual map width.
 const comparisonStreets = {
   ...planStreets,
@@ -240,9 +239,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     ? " AND sub = '" + (facOnly === "school" ? "төрийн" : "өрхийн") + "'" : "";
   const facilityFilter = overviewPair ? "inside = 1 AND ftype IN ('school','kinder')" : facOnly ? "ftype = '" + facOnly + "'" + facilityType : "";
   // Зэрэгцүүлэхэд баруун зурагт сонгосон төлөвлөлтийн барилга, гудамж, ногоон бүдэг өнгөөр харагдана.
-  const pairPlan = !!compareSide && (airOn || soilOn) && !soilHistory;
+  const pairPlan = !!compareSide && (airOn || soilOn || trafOn || overviewPair) && !soilHistory;
   const planSide = pairPlan && secondary;
-  const showPlannedGreen = section === "scenario" || plannedOverview || planSide || (!!benefitLayer && benefit === "green" && !before);
+  const showPlannedGreen = section === "scenario" || plannedOverview || (!!benefitLayer && benefit === "green" && !before);
   const floodImage = useFloodMap();
   const floodSelection = floodView ? selected : null;
   const probe = useRef<HTMLDivElement>(null);
@@ -583,14 +582,13 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
             return { value: r.blk, symbol };
           }) }
       : { type:"simple", symbol:fill("#3f4650",0,"rgba(63,70,80,.9)",.8) };
-    L.scenGreen.visible = ((!sc && layers.scenGreen) || planSide) && showPlannedGreen;
-    L.scenGreen.opacity = planSide ? .55 : 1;
-    L.scenLot.visible = planRoads || (plannedOverview && layers.buildings);
+    L.scenGreen.visible = !sc && !planSide && layers.scenGreen && showPlannedGreen;
+    L.scenLot.visible = !planSide && (planRoads || (plannedOverview && layers.buildings));
     for (const id of PLAN_IDS) {
-      L[`master_p_${id}`].visible = sheet && id === scen.id;
+      L[`master_p_${id}`].visible = (sheet || (planSide && mode === "2d")) && id === scen.id;   // үр өгөөжийн баруун зурагт «Хувилбар»-ын зураг
       L[`master_g_${id}`].visible = sc && !sheet && id === scen.id;
     }
-    L.scenStreet.visible = (overviewPair && layers.osm && !real) || planSide;
+    L.scenStreet.visible = overviewPair && layers.osm && !real && !planSide;
     L.scenGround.visible = false;
     L.scenRoad.visible = false;
     // Модны цэгт хэсгийн дугаар байхгүй тул шүүлттэй үед харуулахгүй.
@@ -601,7 +599,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     if (scene3d && R.current.treeR && L.scenTrees.renderer.type !== "unique-value") L.scenTrees.renderer = R.current.treeR;
     else if (!scene3d && L.scenTrees.renderer.type !== "simple") L.scenTrees.renderer = tree2d;
     L.scenMesh.visible = textured;
-    L.scenBld.visible = sc ? !textured : !real && (planSide ? layers.buildings : showWhiteBuildings && (planRoads || (showProposal && layers.buildings)));
+    L.scenBld.visible = sc ? !textured : !real && !planSide && showWhiteBuildings && (planRoads || (showProposal && layers.buildings));
     L.scenLot.renderer = { type: "simple", symbol: plannedOverview ? fill("#f0f3f5", .8, "transparent", 0)
       : real ? fill("#cbc4b6", 1, "rgba(60,60,60,.25)", 0.4) : fill("#fcfbf6", .87, "rgba(81,102,123,.5)", .46) };
     const sym = mode === "3d" ? extrude : flat;
@@ -610,8 +608,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     L.imesh.visible = im;
     for (const [g, gr] of Object.entries(R.current.bm ?? {})) gr.visible = !(sc && (+g === 1 || (+g === 2 && scen.site === "B")));      // "1" = A-д, "2" = зөвхөн B-д чөлөөлөх барилга
     const buildingSymbols = pollution ? {
-      type: "simple", symbol: mode === "3d" ? extrude("#fafaf9") : planSide ? fill(PLAN_MUTED.building, .95, PLAN_MUTED.outline, .55)
-        : fill("#fafaf9", .97, "rgba(82,103,120,.76)", .5),
+      type: "simple", symbol: mode === "3d" ? extrude("#fafaf9") : fill("#fafaf9", .97, "rgba(82,103,120,.76)", .5),
     } : {
       type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
       uniqueValueInfos: Object.entries(SCEN_ROLE).map(([k, v]) => ({ value: k, symbol: plannedOverview
@@ -627,12 +624,12 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         ...(mode === "3d" ? { visualVariables: [{ type: "size", valueExpression: `${floorsExpr} * ${FLOOR_H}`, valueUnit: "meters" }] } : {}) };
     }
     L.scenLot.opacity = planRoads ? .45 : sc && scenView !== "plan" ? .35 : 1;
-    L.scenStreet.opacity = sc && (scenView === "green" || scenView === "floors") ? .38 : planSide ? .6 : 1;
+    L.scenStreet.opacity = sc && (scenView === "green" || scenView === "floors") ? .38 : 1;
     L.buildings.visible = showBuildings;
     L.stoveHouses.opacity = opacity.buildings ?? 1;
     // 2D төлөвлөгөөнд барилга зурагтаа бий: давхарга нь зөвхөн товшилтод
     if (sheet) L.scenBld.renderer = { type: "simple", symbol: fill("#ffffff", .004, "transparent", 0) };
-    if (sheet) L.buildings.visible = false;
+    if (sheet || (planSide && mode === "2d")) L.buildings.visible = false;   // мастер зурагт үлдэх барилга ч бий
     // хувилбарт: буулгах гэр хорооллын барилгыг нууж, үлдэхийг саарлаар
     const symKey = `${mode}${im ? "+mesh" : ""}-${relocView ? field : highlightGers ? "highlight-ger" : overviewPair ? "comparison" : activeSuit?.kind ?? "base"}`;
     if (R.current.symMode !== symKey) {      // тэмдгийг зөвхөн 2D ⇄ 3D солигдоход шинэчилнэ (3D тэмдэг MapView-д зурагддаггүй)
@@ -1416,6 +1413,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         style={{ position: "absolute", inset: 0, pointerEvents: "none", width: "100%", height: "100%" }} />}
       {floodView && <div ref={probe} hidden className="floodProbe" />}
       {children(buildingLegend, mode, textured)}
+      {planSide && mode === "2d" && ready && !busy && <PlanZones getView={() => R.current.view} tick={mode} />}
       {section === "scenario" && !secondary && ready && !busy && <><PlanZones getView={() => R.current.view} tick={mode} /><PlanRoads getView={() => R.current.view} tick={mode} /></>}
       {relocView && <MapAssetCard />}
       <MapTools getView={() => R.current.view} wrap={wrap} mods={mods} ready={ready} busy={busy} tick={tick} mode={mode} setMode={setMode} filtering={filtering}

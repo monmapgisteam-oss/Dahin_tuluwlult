@@ -20,8 +20,8 @@ export const BENEFITS: { id: BenefitId; label: string; title: string; ramp: stri
   { id: "green", label: "Ногоон", title: "Ногоон талбайн өөрчлөлт", ramp: difference },
   { id: "kinder", label: "Цэцэрлэг", title: "Цэцэрлэгийн хүртээмж", ramp: difference },
   { id: "school", label: "Сургууль", title: "Сургуулийн хүртээмж", ramp: difference },
-  { id: "health", label: "Эмнэлэг", title: "Эмнэлгийн хүртээмж", ramp: difference },
-  { id: "bus", label: "Буудал", title: "Автобусны буудлын хүртээмж", ramp: difference },
+  { id: "health", label: "Эрүүл мэндийн байгууллага", title: "Эрүүл мэндийн байгууллагын хүртээмж", ramp: difference },
+  { id: "bus", label: "Нийтийн тээврийн буудал", title: "Нийтийн тээврийн буудлын хүртээмж", ramp: difference },
   { id: "traffic", label: "Хөдөлгөөн", title: "Замын хөдөлгөөн", ramp: ["#94a3b8", "#ef4444", "#facc15", "#16b76a", "#16b76a"] },
 ];
 // Тойрог дүрслэлд л хэрэглэнэ. Хүртээмжийн тооцоо 16_benefits.py-ийн замын сүлжээгээр.
@@ -307,7 +307,7 @@ export function benefitLegend(b: Benefit, id: BenefitId, br = benefitBreaks(b, i
 export function benefitScope(b: Benefit, rows: Row[], visibleRows: Row[], selected: number | null) {
   const active = visibleRows.find(r => r.blk === selected);
   const filtered = visibleRows !== rows;
-  const scope = filtered ? "Шүүсэн " + nf(visibleRows.length) + " хэсэг" : "Нийт төсөл";
+  const scope = filtered ? "Шүүсэн " + nf(visibleRows.length) + " квартал" : "Нийт төсөл";
   const summary = active ? b.units.get(active.blk)! : filtered ? sumImpacts(visibleRows.map(r => b.units.get(r.blk)!)) : b.total;
   return { active, filtered, scope, summary };
 }
@@ -354,7 +354,7 @@ export function benefitMap(b: Benefit, id: BenefitId, when: BenefitPeriod, r: Ra
     : ["#e0f1eb", "#a1dac9", "#64bcb0", "#30968e", "#13695f"];
   const unit = isService(id) ? "%" : id === "green" ? " м²" : " өрх";
   const name = isService(id) ? def.title : id === "homes" ? "Өрхийн тоо" : id === "green" ? "Ногоон талбай"
-    : id === "stove" ? "Зуухтай өрх" : "Нүхэн жорлон ашигладаг өрх";
+    : id === "stove" ? "Зуухаар галладаг өрх" : "Нүхэн жорлон ашигладаг өрх";
   const title = change ? def.title : name + " · " + BENEFIT_PERIODS[when];
   const legend = change || (id === "latrine" && r.pitShare == null) ? benefitLegend(b, id, breaks) : levelLegend(ramp, breaks, unit);
   const labels: Record<number, string> = {};

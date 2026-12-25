@@ -17,20 +17,20 @@ export const CATS: { key: Cat; label: string; short: string; color: string }[] =
   { key: "urban", label: "Хот төлөвлөлтийн үзүүлэлт", short: "Хот төлөвлөлт", color: "var(--viz-1)" },
   { key: "logistic", label: "Логистик, хүртээмж", short: "Логистик", color: "var(--viz-2)" },
   { key: "social", label: "Нийгмийн дэд бүтэц", short: "Нийгмийн дэд бүтэц", color: "var(--viz-3)" },
-  { key: "hazard", label: "Гамшиг, инженерийн бэлтгэл (ИБАХ)", short: "Гамшиг / ИБАХ", color: "var(--viz-4)" },
+  { key: "hazard", label: "Гамшгийн эрсдэл, инженерийн бэлтгэл (ИБАХ)", short: "Гамшгийн эрсдэл / ИБАХ", color: "var(--viz-4)" },
 ];
 
 export const IND: Record<string, { name: string; short: string; unit: string; norm: string; flag: Flag }> = {
-  far: { name: "FAR — барилгажилтын нягтралын коэффициент", short: "FAR", unit: "", norm: "БНбД 30-01-24, Хүснэгт 6.1 — хэсгийн төрлөөр дээд хязгаар", flag: "ШАЛГАХ" },
-  bcr: { name: "BCR — барилгажилтын нягтрал", short: "BCR", unit: "%", norm: "БНбД 30-01-24, Хүснэгт 6.1 — хэсгийн төрлөөр дээд хязгаар", flag: "ШАЛГАХ" },
-  density: { name: "Хүн амын нягтшил", short: "Нягтшил", unit: "хүн/га", norm: "БНбД 30-01-24, 6.9 — 300–450 хүн/га", flag: "" },
+  far: { name: "FAR", short: "FAR", unit: "", norm: "БНбД 30-01-24, Хүснэгт 6.1 — кварталын төрлөөр дээд хязгаар", flag: "ШАЛГАХ" },
+  bcr: { name: "BCR", short: "BCR", unit: "%", norm: "БНбД 30-01-24, Хүснэгт 6.1 — кварталын төрлөөр дээд хязгаар", flag: "ШАЛГАХ" },
+  density: { name: "Хүн амын нягтрал", short: "Нягтрал", unit: "хүн/га", norm: "БНбД 30-01-24, 6.9 — 300–450 хүн/га", flag: "" },
   green: { name: "Нэг хүнд ногдох ногоон байгууламж", short: "Ногоон", unit: "м²/хүн", norm: "БНбД 30-01-24, Хүснэгт 8.2 — хорооллын 6.0 м²/хүн (300 м орчмоор)", flag: "" },
-  bus: { name: "Автобусны буудлын хүртээмж", short: "Автобус", unit: "%", norm: "БНбД 30-01-24, 10.22 — буудал хүртэл явган 500 м", flag: "" },
+  bus: { name: "Нийтийн тээврийн буудлын хүртээмж", short: "Нийтийн тээвэр", unit: "%", norm: "БНбД 30-01-24, 10.22 — буудал хүртэл явган 500 м", flag: "" },
   arterial: { name: "Гол гудамж хүртэлх зай", short: "Гол гудамж", unit: "м", norm: "Магистраль / цуглуулах гудамж хүртэл ≤ 300 м", flag: "ТААМАГЛАЛ" },
   streetDensity: { name: "Гудамж замын сүлжээний нягтрал", short: "Замын нягтрал", unit: "км/км²", norm: "Лавлагаа — оноонд орохгүй", flag: "" },
   kinder: { name: "Цэцэрлэгийн хүртээмж", short: "Цэцэрлэг", unit: "%", norm: "Радиус доторх хүн амын хамралт 100%", flag: "ШАЛГАХ" },
   school: { name: "Сургуулийн хүртээмж", short: "Сургууль", unit: "%", norm: "Радиус доторх хүн амын хамралт 100%", flag: "ШАЛГАХ" },
-  health: { name: "Эмнэлгийн хүртээмж", short: "Эмнэлэг", unit: "%", norm: "Радиус доторх хүн амын хамралт 100%", flag: "ШАЛГАХ" },
+  health: { name: "Эрүүл мэндийн байгууллагын хүртээмж", short: "Эрүүл мэнд", unit: "%", norm: "Радиус доторх хүн амын хамралт 100%", flag: "ШАЛГАХ" },
   slope: { name: "Гадаргын налуу", short: "Налуу", unit: "%", norm: "Барилгажилтад ≤ 8% тохиромжтой, 25%-иас дээш тохиромжгүй", flag: "ТААМАГЛАЛ" },
   flood: { name: "Үерийн замд өртөх талбай", short: "Үерийн зам", unit: "%", norm: "Урсацын хуримтлалын шугамын зурваст орох талбайн хувь — 0%", flag: "ТААМАГЛАЛ" },
 };
@@ -58,7 +58,7 @@ export const UTYPE: Record<string, { label: string; color: string; norm: string 
   mixed: { label: "Үйлчилгээ, холимог", color: "#FFCF24", norm: "Олон төрлийн барилгажилт" },
   industrial: { label: "Үйлдвэр, агуулах", color: "#9847F5", norm: "Үйлдвэрлэл, агуулах зонхилсон" },
   public: { label: "Нийгэм, олон нийт", color: "#86D93E", norm: "Нийгэм, олон нийтийн" },
-  vacant: { label: "Сул талбай", color: "#A3B2C9", norm: "—" },
+  vacant: { label: "Барилгажаагүй газар", color: "#A3B2C9", norm: "—" },
 };
 export const HH: Record<string, readonly [string, string]> = {
   ger: ["Гэр", "#93bada"], house: ["Байшин", "#6a98b8"],
@@ -86,6 +86,6 @@ const USE: Record<string, [string, BuildingGroup]> = {
 export const BLD_USE: Record<string, { label: string; group: BuildingGroup }> = Object.fromEntries(
   Object.entries(USE).map(([k, [label, group]]) => [k, { label, group }]));
 export const FAC: Record<string, { label: string; color: string }> = {
-  bus: { label: "Автобусны буудал", color: "#f1c40f" }, kinder: { label: "Цэцэрлэг", color: "#e879b9" },
-  school: { label: "Сургууль (ЕБС)", color: "#60a5fa" }, health: { label: "Эмнэлэг", color: "#f87171" },
+  bus: { label: "Нийтийн тээврийн буудал", color: "#f1c40f" }, kinder: { label: "Цэцэрлэг", color: "#e879b9" },
+  school: { label: "Сургууль (ЕБС)", color: "#60a5fa" }, health: { label: "Эрүүл мэндийн байгууллага", color: "#f87171" },
 };

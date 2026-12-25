@@ -15,7 +15,7 @@ import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, CURRENT_LEVELS, CU
 import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
 import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
-import { COMPARISON, DEFAULT_LAYERS, GREEN_COLORS, PLAN_MUTED, ROAD_COLORS, isSansarView, osmDisplay } from "./MapCanvas";
+import { COMPARISON, DEFAULT_LAYERS, GREEN_COLORS, ROAD_COLORS, isSansarView, osmDisplay } from "./MapCanvas";
 import { FLOOR_BREAKS, MASTER_BLD, MASTER_KEY, RETAINED_KEY } from "@/lib/planSymbols";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
@@ -149,9 +149,9 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   const scoreKey = section === "current" && !floodView && (layers.parcels || layers.units);
   let title = "", items: { c: string; l: string; ring?: boolean }[] = [];
   // Зэрэгцүүлэхэд хоёр зураг нэг тайлбартай: баруун талын төлөвлөлтийн өнгийг энд нэмнэ.
-  const planKeys = layers.buildings ? [{ c: PLAN_MUTED.building, l: "Төлөвлөсөн барилга" }, { c: PLAN_MUTED.green, l: "Төлөвлөсөн ногоон" }] : [];
+  const planKeys = [...MASTER_BLD, ...MASTER_KEY.slice(0, 2), RETAINED_KEY].map(k => ({ c: k.color, l: k.label }));
   if (section === "overview") {
-    if (layers.units) { title = "Хэсгийн төрөл"; items = Object.values(UTYPE).map((v) => ({ c: v.color, l: v.label })); }
+    if (layers.units) { title = "Кварталын төрөл"; items = Object.values(UTYPE).map((v) => ({ c: v.color, l: v.label })); }
   }
   else if (floodView) {
     title = flood?.title ?? "Үерийн шинжилгээ";
@@ -162,7 +162,7 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
     items = SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${Math.min(100, L.max - 1)}` }));
   }
   else if (section === "current" || section === "assume") {
-    title = app.vacantMap ? "Сул газрын тохиромж" : metric === "score" ? "Нийт оноо" : metric.startsWith("cat:") ? CATS.find((c) => c.key === metric.slice(4))!.short : IND[metric].short;
+    title = app.vacantMap ? "Барилгажаагүй газрын тохиромж" : metric === "score" ? "Нийт оноо" : metric.startsWith("cat:") ? CATS.find((c) => c.key === metric.slice(4))!.short : IND[metric].short;
     if (section === "assume") items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${L.max - 1}` })), { c: "#64748b", l: "Оноо тооцоогүй" }];
     else if (!scoreKey) title = "";
     if (metric === "cat:hazard" || metric === "slope" || metric === "flood") items.push({ c: "#38bdf8", l: "Үерийн зам" }, { c: "#ef4444", l: "Эгц налуу" });
@@ -171,19 +171,15 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
     if (prepView === "site" && app.cleared) {
       const area = CLEARANCE[app.cleared];
       title = `Сонгосон талбай · ${nf(area, 1)} га`;
-      items = [{ c: CLEARANCE.baseColor, l: `Сул болон чөлөөлж болох · ${nf(CLEARANCE.A, 1)} га` }];
+      items = [{ c: CLEARANCE.baseColor, l: `Барилгажаагүй болон чөлөөлж болох · ${nf(CLEARANCE.A, 1)} га` }];
       if (app.cleared === "B") items.push({ c: CLEARANCE.reviewColor, l: `Нягтлах газар · +${nf(CLEARANCE.added, 1)} га` });
       items.push({ c: "#ffffff", l: `Хассан талбай · ${nf(CLEARANCE.total - area, 1)} га` });
     }
-    else if (prepView === "site") { title = suitImg?.label ?? "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${L.max > 100 ? 100 : L.max - 1}` })), { c: "#f8fafc", l: "Нэр дэвшигч хэсэг (хүрээ)", ring: true }]; }
+    else if (prepView === "site") { title = suitImg?.label ?? "Тохиромжтой байршил"; items = [...SCORE_LEVELS.map((L) => ({ c: L.color, l: `${L.label} ${L.min}–${L.max > 100 ? 100 : L.max - 1}` })), { c: "#f8fafc", l: "Нэр дэвшигч квартал (хүрээ)", ring: true }]; }
     else if (overviewPair) {
       title = planned ? "Төлөвлөлт" : "Одоогийн байдал";
-      if (layers.buildings) items.push({ c: COMPARISON.building, l: planned ? "Үлдэх барилга" : "Барилга" });
-      if (planned) {
-        if (layers.buildings) items.push({ c: COMPARISON.home, l: "Шинэ орон сууц" });
-        if (layers.scenGreen) items.push({ c: COMPARISON.green, l: "Төлөвлөсөн ногоон талбай" });
-        if (layers.osm) items.push({ c: COMPARISON.street, l: "Төлөвлөсөн зам" });
-      }
+      if (planned) items = planKeys;
+      else if (layers.buildings) items.push({ c: COMPARISON.building, l: "Барилга" });
     }
     else if (prepView === "benefit" && benefit === "stove" && airOn) {
       title = air.display === "calm" ? "Утаа · Салхигүй" : air.display === "pm" ? "PM2.5, мкг/м³" : "Утааны тархалт";
@@ -205,7 +201,7 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
         items.push({ c: benefitLayer.ramp[4], l: `Шинэ ${benefit === "kinder" ? "цэцэрлэг" : "сургууль"} · тойм хүрээ`, ring: true });
       }
     }
-    else { title = "Нүүлгэлт · давхраар"; items = STATES; }
+    else { title = "Нүүлгэн шилжүүлэлт · давхраар"; items = STATES; }
   } else if (app.scenView === "floors") {
     title = "Барилгын давхар";
     items = FLOOR_BREAKS.map(([, , c, l]) => ({ c, l }));
@@ -225,10 +221,10 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   if (compareSide && ben && benefit !== "traffic" && !soilOn && app.visibleRows.length) {
     const { active, summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
     const pair = mapPair(summary, benefit, rates), v = pair[compareSide === "before" ? 0 : 1];
-    if (planned) { sideDelta = deltaPct(pair[0], pair[1]); lowerBetter = !(isService(benefit) || benefit === "green"); }
+    if (planned) { sideDelta = deltaPct(pair[0], pair[1]); lowerBetter = !(isService(benefit) || benefit === "green" || benefit === "homes"); }
     if (v != null) sideValue = isService(benefit) ? IND[benefit].short + " · " + nf(v, 1) + "%" :
       benefit === "green" ? "Ногоон · " + nf(v / 1e4, 2) + " га" :
-      (benefit === "stove" ? "Зуухтай · " : benefit === "latrine" ? "Нүхэн жорлонтой · " : "") + nf(v) + " өрх";
+      (benefit === "stove" ? "Зуухаар галладаг · " : benefit === "latrine" ? "Нүхэн жорлонтой · " : "") + nf(v) + " өрх";
     if (overviewPair && active && sideValue) sideValue = active.name + " · " + sideValue;
   }
   const beforeLabel = overviewPair ? "Одоогийн байдал" : soilOn ? "Одоогийн хэвээр" : benefit === "traffic" ? "Одоо · UBHub" : "Одоо";
@@ -237,20 +233,18 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   // Баруун зургаас 5 загвар, A/B талбайг шууд сольж харьцуулна.
   const pick = <span className="sidePick">
     {overviewPair && "Дараа · "}
-    <select aria-label="Харьцуулах төлөвлөлт" value={`${app.scen.id}.${app.scen.site}`} onChange={e => {
-      const [id, site] = e.target.value.split(".") as [PlanId, "A" | "B"];
-      app.setScen({ ...app.scen, id, site });
-      if (site !== app.scen.site) app.setCleared(site);
-    }}>
-      {(["A", "B"] as const).map(site => <optgroup key={site} label={`${site} талбай`}>
-        {PLAN_OPTIONS.map(o => <option key={o.k + site} value={`${o.k}.${site}`}>{o.label} · {site}</option>)}
-      </optgroup>)}
+    {/* «Хувилбар»-ын мастер төлөвлөгөө зөвхөн сул, чөлөөлж болох газарт (A) хийгдсэн */}
+    <select aria-label="Харьцуулах төлөвлөлт" value={app.scen.id} onChange={e => app.setScen({ ...app.scen, id: e.target.value as PlanId, site: "A" })}>
+      {PLAN_OPTIONS.map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
     </select>
   </span>;
-  const periods = compareSide ? <div className="sideLabel" data-side={compareSide}>
-    {history ? `${planned ? BASE_YEAR : calendar} он` : planned ? pick : beforeLabel}
+  const sideStats = compareSide && <>
     {soilOn ? <SoilCompareValue side={compareSide} /> : sideValue && <b>{sideValue}</b>}
     {planned && !soilOn && sideDelta != null && <em className="sideDelta" data-trend={trend(sideDelta, lowerBetter)}>{fmtDelta(sideDelta)}</em>}
+  </>;
+  const periods = compareSide ? <div className="sideLabel" data-side={compareSide}>
+    {history ? `${planned ? BASE_YEAR : calendar} он` : planned ? pick : beforeLabel}
+    {overviewPair ? <span className={periodStyle.pairStats}>{sideStats}</span> : sideStats}
   </div> : section === "prep" && prepView === "benefit" &&
     <div className={periodStyle.bar} role="group" aria-label="Үр өгөөжийн зураг">
       {benefitLayer && !airOn && !soilOn && (Object.keys(BENEFIT_PERIODS) as BenefitPeriod[]).map(key =>
@@ -271,18 +265,18 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   if (singlePair && planned) return <>{periods}</>;
   if (!open && overviewPair && (layers.buildings || layers.osm)) return <>
     {periods}
-    <button type="button" className={`mapLegendToggle ${periodStyle.keyStrip}`} aria-expanded={false}
+    <button type="button" className={`mapLegendToggle ${periodStyle.keyStrip}`} data-side={compareSide} aria-expanded={false}
       aria-label="Дэлгэрэнгүй тайлбар харуулах" onClick={() => setOpen(true)}>
-      {layers.buildings && <span><i style={{ background: planned ? COMPARISON.home : COMPARISON.building }} />
-        {planned ? "Шинэ орон сууц" : "Барилга"}</span>}
+      {planned ? MASTER_BLD.map(k => <span key={k.label}><i style={{ background: k.color }} />{k.label}</span>)
+        : layers.buildings && <span><i style={{ background: COMPARISON.building }} />Барилга</span>}
       {!planned && layers.gers && <span><img src={GER_ICON} alt="" />Гэр</span>}
-      {icons.map(key => <span key={key}><img src={FAC_ICON[key]} alt="" />{IND[key].short}</span>)}
-      {planned && layers.scenGreen && <span><i style={{ background: COMPARISON.green }} />Ногоон</span>}
+      {!planned && icons.map(key => <span key={key}><img src={FAC_ICON[key]} alt="" />{IND[key].short}</span>)}
+      {planned && <span><i style={{ background: MASTER_KEY[0].color }} />Ногоон</span>}
       <LegIco open={false} />
     </button>
   </>;
   // Тайлбарыг бүхэлд нь нуух / нээх
-  if (!open) return <>{periods}<button type="button" className="mapLegendToggle" aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
+  if (!open) return <>{periods}<button type="button" className="mapLegendToggle" data-side={compareSide} aria-expanded={false} aria-label="Тайлбар харуулах" onClick={() => setOpen(true)}><LegIco open={false} />Тайлбар</button></>;
   const hide = <button type="button" className="mapLegendHide" aria-expanded={true} aria-label="Тайлбар нуух" data-tip="Тайлбар нуух" onClick={() => {
     if (agents.emphasis) setAgents({ emphasis: null });
     if (districts.emphasis) setDistricts({ emphasis: null });
@@ -292,7 +286,7 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   const symbols = (layers.osm || layers.gers || airOn || (soilOn && soil.sources)) && <ul className="legIcons">
     {soilOn && soil.sources && <li><i style={{ background: "#422211", border: "1px solid #fff3ce", borderRadius: "50%" }} />Эх үүсвэр ≈</li>}
     {airOn && layers.buildings && <li><i style={{ background: HOUSE_STOVE, border: "1px solid #5a2f17" }} />Яндантай байшин</li>}
-    {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Буудал" : IND[key].short}</li>)}
+    {icons.map((key) => <li key={key}><img src={FAC_ICON[key]} alt="" />{key === "bus" ? "Нийтийн тээврийн буудал" : IND[key].short}</li>)}
     {roads && <li><i style={{ background: ROAD_COLORS.main }} />Авто зам</li>}
     {green && <li><i style={{ background: GREEN_COLORS.park }} />Ногоон</li>}
     {roads && <li><i style={{ background: ROAD_COLORS.local }} />Туслах зам</li>}
@@ -323,7 +317,7 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
     {scoreKey && <>
       <div className="scoreMapTitle">
         <span aria-hidden="true">02</span>
-        <div><b>{title}</b><small>{section === "current" && currentBy === "zone" ? "46 бүс · 2040 ерөнхий төлөвлөгөө" : `${app.visibleRows.length} хэсэг`}</small></div>
+        <div><b>{title}</b><small>{section === "current" && currentBy === "zone" ? "46 бүс · 2040 ерөнхий төлөвлөгөө" : `${app.visibleRows.length} квартал`}</small></div>
       </div>
       <div className="scoreMapKey">
         <ul aria-label={title}>
@@ -338,7 +332,7 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
         {hide}
       </div>
     </>}
-    {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div className={scoreKey ? "mapLegend scoreMapExtra" : compareSide ? "mapLegend " + periodStyle.compact : "mapLegend"}>
+    {(!scoreKey || items.length > 0 || bld || layers.osm || layers.gers) && <div data-side={compareSide} className={scoreKey ? "mapLegend scoreMapExtra" : compareSide ? "mapLegend " + periodStyle.compact : "mapLegend"}>
     {!scoreKey && hide}
     {title && !scoreKey && <b>{title}</b>}
     {airOn && <AirScale display={air.display} onMap />}
@@ -482,7 +476,7 @@ function Inner() {
         </div>
       </nav>
 
-      <main className={comparing ? "map mapCompare" : "map"} ref={mainRef}
+      <main className={overviewPair ? `map mapCompare ${periodStyle.overviewPair}` : comparing ? "map mapCompare" : "map"} ref={mainRef}
         style={comparing ? { gridTemplateColumns: `minmax(0, ${splitAt}fr) minmax(0, ${1 - splitAt}fr)` } : undefined}>
         {(comparing ? ["before", "after"] as const : ["before"] as const).map(side => (
           <MapCanvas key={side} layers={layers} setLayers={setLayers} buildingStyle={activeStyle} compareSide={comparing ? side : undefined}>

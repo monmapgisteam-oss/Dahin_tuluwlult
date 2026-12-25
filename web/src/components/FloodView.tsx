@@ -57,11 +57,11 @@ const MARKUP = (
         <section className="card simple bare">
           <div className="seg" id="domain">
             <button data-v="all" className="on">Бүх төслийн хэмжээнд</button>
-            <button data-v="custom">Сонгосон хэсэгт</button>
+            <button data-v="custom">Сонгосон кварталд</button>
           </div>
           <div id="customArea" hidden>
             <select className="zonePick" id="zonePick" aria-label="Хэсэг сонгох" defaultValue="">
-              <option value="" disabled>Хэсэг сонгох…</option>
+              <option value="" disabled>Квартал сонгох…</option>
             </select>
           </div>
           {/* Хүрээний мэдээлэл (#areaInfo) устгасан — хэрэглэгч 2026-11-19; app.js updateAreaInfo элементгүй бол алгасна */}

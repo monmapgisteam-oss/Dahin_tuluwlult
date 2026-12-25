@@ -5,9 +5,9 @@ import type { PlanId } from "./plans";
 
 export type WayKind = "main" | "local" | "lane" | "bike" | "share" | "walk" | "old";
 export const WAYS: { k: WayKind; label: string; color: string; dash?: boolean }[] = [
-  { k: "main", label: "Гол гудамж", color: "#3a4656" },
-  { k: "local", label: "Дотоод гудамж", color: "#66727f" },
-  { k: "lane", label: "Нэвтрэх гудамж", color: "#98a2ad" },
+  { k: "main", label: "Хорооллын гол гудамж", color: "#3a4656" },
+  { k: "local", label: "Хорооллын гудамж", color: "#66727f" },
+  { k: "lane", label: "Орох зам", color: "#98a2ad" },
   { k: "bike", label: "Дугуйн зам, тусдаа", color: "#dc4a26" },
   { k: "share", label: "Дугуй, машинтай хамт", color: "#dc4a26", dash: true },
   { k: "walk", label: "Явган зам", color: "#c08a1e" },

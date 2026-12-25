@@ -40,10 +40,10 @@ export function BaselineScope({ scope }: { scope: Row[] }) {
       {presets.map(p => { const rs = p.id === "all" ? rows : rows.filter(r => r.utype === p.id);
         return <button key={p.id} type="button" className={active === p.id ? "on" : ""} disabled={!rs.length}
           aria-pressed={active === p.id} onClick={() => choose(p.id)}
-          {...tip(`${p.id === "all" ? "Бүх төсөл" : UTYPE[p.id].label} · ${rs.length} хэсэг · ${nf(rs.reduce((s, r) => s + r.area_ha, 0), 1)} га`)}>{p.label}</button>; })}
+          {...tip(`${p.id === "all" ? "Бүх төсөл" : UTYPE[p.id].label} · ${rs.length} квартал · ${nf(rs.reduce((s, r) => s + r.area_ha, 0), 1)} га`)}>{p.label}</button>; })}
     </div>
     {(floodView ? selected == null : active !== "vacant") && <ul className="notes" role="status">
-      <li>{selected == null ? nf(scope.length) + " хэсэг" : <button className="link" type="button" onClick={() => setSelected(null)}
+      <li>{selected == null ? nf(scope.length) + " квартал" : <button className="link" type="button" onClick={() => setSelected(null)}
         aria-label="Хэсгийн сонголтыг цуцлах">{rows.find(r => r.blk === selected)?.name} ×</button>} · {nf(area, 1)} га · {nf(pop / P.pop.hhSize)} өрх · ≈ {nf(pop)} хүн</li>
       {!!homes.length && <li>{homes.map(k => HH[k][0]).join(", ")} · {nf(sampleHh)} өрх</li>}
     </ul>}
@@ -60,13 +60,13 @@ export function UrbanBasis({ base, full, unit }: { base: ReturnType<typeof basel
   const target = inds.find(i => i.id === "green")?.target;
   const short = target != null && pop > 0 ? Math.max(0, pop * target - green) : null;
   return <details>
-    <summary>Талбай, нягтшил, ногоон байгууламж</summary>
+    <summary>Талбай, хүн амын нягтрал, ногоон байгууламж</summary>
     <table className="tbl">
       <thead><tr><th>Үзүүлэлт</th><th className="r">Тооцсон хэмжээ</th><th className="r">Хуваасан хэмжээ</th></tr></thead>
       <tbody>
         <tr><td>FAR · давхрууд</td><td className="r num">{nf(gfa)} м²</td><td className="r num">{nf(area * 1e4)} м²</td></tr>
         <tr><td>BCR · суурь</td><td className="r num">{nf(fp)} м²</td><td className="r num">{nf(area * 1e4)} м²</td></tr>
-        <tr><td>Нягтшил</td><td className="r num">{nf(pop)} хүн</td><td className="r num">{nf(densityArea, 2)} га</td></tr>
+        <tr><td>Хүн амын нягтрал</td><td className="r num">{nf(pop)} хүн</td><td className="r num">{nf(densityArea, 2)} га</td></tr>
         <tr><td>Хил доторх ногоон</td><td className="r num">{nf(green)} м²</td><td className="r num">{pop ? nf(pop) + " хүн" : "—"}</td></tr>
       </tbody>
     </table>
@@ -85,15 +85,15 @@ export function VacantSites({ scope, onlyVacant }: { scope: Row[]; onlyVacant: b
     toggleFilter("types", "vacant");
     if (selected != null) setSelected(selected);
   }
-  return <Section title={selected == null ? "Сул талбайн тохиромж" : v.rows[0].name + " · газрын тохиромж"}
-    right={<span className="muted">{v.rows.length} хэсэг · {nf(v.area, 2)} га</span>}>
+  return <Section title={selected == null ? "Барилгажаагүй газрын тохиромж" : v.rows[0].name + " · газрын тохиромж"}
+    right={<span className="muted">{v.rows.length} квартал · {nf(v.area, 2)} га</span>}>
     <div className="kpis two">
       <Kpi label="Дундаж оноо" value={nf(v.site, 1)} unit="/ 100" icon="score" sub="Анхдагч жин, бороо" />
       <Kpi label="Тохиромжтой газар" value={nf(v.site_ha, 2)} unit="га" icon="area"
         sub={v.site_ok == null ? "Өгөгдөл дутуу" : pct(v.site_ok, 1) + " · ≥ " + P.suit.okMin + " оноо"} />
     </div>
     {onlyVacant && selected == null && <table className="tbl pick">
-      <thead><tr><th>Хэсэг</th><th className="r">Оноо</th><th className="r">Тохиромжтой, га</th><th className="r">Эзлэх хувь</th></tr></thead>
+      <thead><tr><th>Квартал</th><th className="r">Оноо</th><th className="r">Тохиромжтой, га</th><th className="r">Эзлэх хувь</th></tr></thead>
       <tbody>{v.rows.map(r => <tr key={r.blk} onClick={() => setSelected(r.blk)} tabIndex={0}
         onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(r.blk); } }}>
         <td>{r.name}</td><td className="r num">{nf(r.site, 1)}</td>
@@ -102,7 +102,7 @@ export function VacantSites({ scope, onlyVacant }: { scope: Row[]; onlyVacant: b
     </table>}
     <ul className="notes">
       {v.coverage < v.area && <li>Үнэлсэн талбай · {nf(v.coverage, 2)} га</li>}
-      {!onlyVacant && <li><button className="link" type="button" onClick={() => showSites(false)}>Сул талбайг ялгах →</button></li>}
+      {!onlyVacant && <li><button className="link" type="button" onClick={() => showSites(false)}>Барилгажаагүй газрыг ялгах →</button></li>}
       {selected != null && <li><button className="link" type="button" onClick={() => setSelected(null)}>Сонголт цуцлах</button></li>}
       <li><button className="link" type="button" onClick={() => showSites(true)}>Сонгосон жингээр харах →</button></li>
     </ul>
@@ -135,7 +135,7 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
         })}</tbody>
       </table>
       {social && social.known > 0 && <div className={styles.social}>
-        <span>Цэцэрлэг, сургууль, {pubOnly ? "өрхийн ЭМТ" : "эмнэлэг"}</span>
+        <span>Цэцэрлэг, сургууль, {pubOnly ? "өрхийн ЭМТ" : "эрүүл мэндийн байгууллага"}</span>
         <div>Гурвууланд хүрдэг <b>{hh(social.all)} өрх</b></div>
         <div>Аль нэгэнд ч хүрдэггүй <b>{hh(social.none)} өрх</b></div>
       </div>}
@@ -152,14 +152,14 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
             </label>}
           </div>
         </details>
-        {targets.length > 0 && <details><summary>Хамгийн их дутагдалтай хэсэг</summary>
+        {targets.length > 0 && <details><summary>Хамгийн их дутагдалтай квартал</summary>
           <table className="tbl">
-            <thead><tr><th>Үйлчилгээ</th><th className="r">Хэсэг</th><th className="r" title="Хамрах зайнаас хол байгаа өрх">Хол байгаа өрх</th></tr></thead>
+            <thead><tr><th>Үйлчилгээ</th><th className="r">Квартал</th><th className="r" title="Хамрах зайнаас хол байгаа өрх">Хол байгаа өрх</th></tr></thead>
             <tbody>{targets.map(a => {
               const gap = a.gaps[0], name = rows.find(r => r.blk === gap.blk)?.name;
               return <tr key={a.id}><td>{label(a.id)}</td><td className="r"><button type="button" className="link"
                 onClick={() => { if (!filters.levels.length) setMetric(a.id); setSelected(gap.blk); }}
-                aria-label={label(a.id) + " · " + name + " хэсгийг сонгох"}>{name} →</button></td>
+                aria-label={label(a.id) + " · " + name + " кварталыг сонгох"}>{name} →</button></td>
                 <td className="r num">{hh(gap.outside)}</td></tr>;
             })}</tbody>
           </table>
@@ -171,7 +171,7 @@ export function WalkingAccess({ access, pop, social }: { access: Reach[]; pop: n
             <tbody>{[
               { name: "Сургууль", unit: "суудал", n: P.service.schoolPer1000 },
               { name: "Цэцэрлэг", unit: "суудал", n: P.service.kinderPer1000 },
-              { name: "Эмнэлэг", unit: "ор", n: P.service.bedsPer1000 },
+              { name: "Эрүүл мэндийн байгууллага", unit: "ор", n: P.service.bedsPer1000 },
             ].map(r => <tr key={r.name}><td>{r.name}</td><td className="r num">{nf(r.n)}</td>
               <td className="r num">{nf(Math.ceil(pop * r.n / 1000))} {r.unit}</td></tr>)}</tbody>
           </table>

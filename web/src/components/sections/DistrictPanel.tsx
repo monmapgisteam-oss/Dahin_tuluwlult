@@ -98,7 +98,7 @@ export default function DistrictPanel() {
             {z.result && <>
               <tr><td>Давхар</td><td className="r num">{z.result.floors ? z.result.floors.join("–") : "—"}</td></tr>
               <tr><td>Шинэ гудамж, м</td><td className="r num">{nf(z.result.street_m ?? 0)}</td></tr>
-              <tr><td>Барилгажилтын коэффициент (FAR)</td><td className="r num">{z.result.far ?? "—"}</td></tr>
+              <tr><td>FAR</td><td className="r num">{z.result.far ?? "—"}</td></tr>
               <tr><td>Нягтрал, хүн/га</td><td className="r num">{z.result.dens ?? "—"}</td></tr>
               <tr><td>Ногоон, м²/хүн</td><td className="r num">{z.result.green_pp ?? "—"}</td></tr>
               <tr><td>Үлдэх барилгатай галын зай дутуу</td><td className="r num">{z.result.fire_kept ?? 0}</td></tr>

@@ -27,7 +27,7 @@ const DOMAIN: Record<string, { short: string; d: string }> = {
 };
 const ORDER: Verdict[] = ["Зөрсөн", "Өгөгдөл дутуу", "Норм уншаагүй", "Нийцсэн"];
 const TONE: Record<Verdict, "ok" | "no" | "na"> = { "Нийцсэн": "ok", "Зөрсөн": "no", "Өгөгдөл дутуу": "na", "Норм уншаагүй": "na" };
-const COLUMN: Record<PlanId, string> = { soft: "Soft City", super: "Superblock", local20: "20 мин", terrain: "Налуу", hybrid: "Холимог" };
+const COLUMN: Record<PlanId, string> = { soft: "Зөөлөн хот", super: "Супер блок", local20: "20 мин", terrain: "Налуу", hybrid: "Холимог" };
 const Pill = ({ v }: { v: Verdict }) => <span className={`pass ${TONE[v]}`}>{v}</span>;
 const Icon = ({ d }: { d: string }) => <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const limit = (c: AgentCheck) => (c.op === "between" ? cell(c.limit) : `${c.op === "<=" ? "≤" : "≥"} ${cell(c.limit)}`);

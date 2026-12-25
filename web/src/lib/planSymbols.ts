@@ -2,14 +2,14 @@
 export const FLOOR_BREAKS: [number, number, string, string][] = [
   [0, 3.5, "#c9dcf0", "1–3 давхар"], [3.5, 6.5, "#8fb7e0", "4–6 давхар"], [6.5, 9.5, "#5590c8", "7–9 давхар"], [9.5, 13.5, "#2f6aa8", "10–13 давхар"], [13.5, 99, "#1b4475", "14+ давхар"]];
 export const STREET_ROLE = {
-  main: { label: "Шинэ гол гудамж", color: "#374d68" },
-  local: { label: "Шинэ дотоод гудамж", color: "#72869d" },
+  main: { label: "Шинэ хорооллын гол гудамж", color: "#374d68" },
+  local: { label: "Шинэ хорооллын гудамж", color: "#72869d" },
   existing: { label: "Одоогийн зам · хэвээр", color: "#abb5bf" },
 };
 /** «Гудамж» харагдац: одоогийн зам саарал, шинээр төлөвлөсөн гудамж төрлөөрөө өнгөтэй (cls = plan_streets-ийн ангилал). */
 export const STREET_TYPE = {
-  main: { label: "Шинэ гол гудамж", color: "#c2410c", cls: ["perimeter", "collector"] },
-  local: { label: "Шинэ дотоод гудамж", color: "#f08c2e", cls: ["local", "inner"] },
+  main: { label: "Шинэ хорооллын гол гудамж", color: "#c2410c", cls: ["perimeter", "collector"] },
+  local: { label: "Шинэ хорооллын гудамж", color: "#f08c2e", cls: ["local", "inner"] },
   link: { label: "Холбоос · одоогийн мухар замыг холбосон", color: "#7c3aed", cls: ["link"] },
   access: { label: "Нэвтрэх · барилгад хүрэх", color: "#0f9aa8", cls: ["access"] },
   existing: { label: "Одоогийн зам · хэвээр", color: "#98a3ae", cls: ["existing"] },

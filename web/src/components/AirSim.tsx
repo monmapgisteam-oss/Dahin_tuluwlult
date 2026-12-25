@@ -149,7 +149,7 @@ function AirMapControls({ hour, prevailing, whiteBuildings, calm }: {
         <span>0</span><i style={{ background: `linear-gradient(90deg,${WIND_COLORS.join(",")})` }} />
         <span>10+ м/с</span>
       </div>
-      <small>{dem === null ? "Гадаргын нөлөөгүй загвар" : "Загвар"} · ERA5 · Бөөрөлжүүт</small>
+      <small>{dem === null ? "Гадаргын нөлөөгүй загвар" : "Загвар"}</small>
       <b className={w.velocity}>{dem === undefined ? "Ачаалж байна…" : `${nf(referenceSpeed(wind, height), 1)} м/с`}</b>
       <button type="button" className={w.pause} onClick={pause}
         aria-label={clock.pausedAt == null ? "Урсгалыг түр зогсоох" : "Урсгалыг үргэлжлүүлэх"}>
@@ -255,7 +255,7 @@ export function AirPanel() {
   const curve = HEAT.map((v, h) => `${h ? "L" : "M"}${h * 12 + 6} ${44 - 40 * v / HEAT_MAX}`).join("");
   const x = air.hour * 12 + 6;
   // Зэрэгцүүлэхэд хүснэгт «Одоо | загвар | Өөрчлөлт» болно.
-  const planName = PLAN_NAMES[scen.id] + " · " + scen.site;
+  const planName = PLAN_NAMES[scen.id];
   const deltaCell = (a?: number | null, b?: number | null) => {
     const d = deltaPct(a, b);
     return <td className="r num delta" data-trend={trend(d)}>{a == null || b == null ? "…" : fmtDelta(d)}</td>;
@@ -270,7 +270,7 @@ export function AirPanel() {
 
   return <Section title="24 цагийн утааны тархалт" right={
     <span className="muted" {...tip(calm ? "Салхигүй үеийн утааны харьцангуй төвлөрөл · Сүүлийн 3 цагийн галлагаа"
-      : `Гэр, байшингийн зуух · ${nf(ef, 1)} кг PM2.5/т нүүрс · ERA5, Бөөрөлжүүт`)}>Загвар · {CELL} м</span>
+      : `Гэр, байшингийн зуух · ${nf(ef, 1)} кг PM2.5/т нүүрс`)}>Загвар · {CELL} м</span>
   }>
     {!benefitCompare && <div className="trafBar">
       <div className="segTabs" role="group" aria-label="Газрын зурагт харуулах тохиолдол">
@@ -397,7 +397,6 @@ export function AirPanel() {
         {row("Өртөх хүн ам", d => d.pop50, 0, "Одоогийн сууцны байршлаар тооцсон, хоногийн дундаж ≥ 50 мкг/м³ бүсийн хүн ам")}
       </tbody></table>
     </details>
-    <div className="muted">Салхи · ERA5 1995–2024 · Бөөрөлжүүтийн цэг</div>
     </>}
   </Section>;
 }

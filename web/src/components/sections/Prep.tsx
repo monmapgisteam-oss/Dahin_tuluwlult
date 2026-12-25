@@ -56,7 +56,7 @@ export default function Prep() {
   })();
   return (
     <>
-      {tab!=="benefit" && <Tabs value={tab} set={(v)=>{setSelected(null);setTab(v)}} items={[{ k: "reloc", label: "Нүүлгэх" }, { k: "cost", label: "Зардал" }, { k: "site", label: "Талбай сонгох" }]} />}
+      {tab!=="benefit" && <Tabs value={tab} set={(v)=>{setSelected(null);setTab(v)}} items={[{ k: "reloc", label: "Нүүлгэн шилжүүлэлт" }, { k: "cost", label: "Зардал" }, { k: "site", label: "Талбай сонгох" }]} />}
       {siteErr && <p className="statusErr" role="alert">{siteErr}</p>}
       {tab === "reloc" && <Screening assets={inventory} grid={site?.final} />}
       {tab === "reloc" && screen.status!==2 && (<>
@@ -78,7 +78,7 @@ export default function Prep() {
           <tr><td>Гэр</td><td className="r num">{nf(q.gers)} ш</td><td className="r num">{nf(q.gers * P.pop.gerFootM2)} м²</td></tr>
         </tbody></table></Section>
       </>)}
-      {screen.status===2 && tab==="reloc" && <div className="suitSrc">Чөлөөлөх боломжгүй объект · Нүүлгэлтгүй</div>}
+      {screen.status===2 && tab==="reloc" && <div className="suitSrc">Чөлөөлөх боломжгүй объект · Нүүлгэн шилжүүлэлтгүй</div>}
       {tab === "cost" && <CostPanel q={q} selectedName={selectedName} land={land} />}
       {tab === "site" && <SitePanel site={site} candidates={candidates} assets={inventory} error={siteErr} />}
       {tab === "benefit" && <Benefits />}

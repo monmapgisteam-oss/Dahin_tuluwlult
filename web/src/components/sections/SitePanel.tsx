@@ -32,7 +32,7 @@ function ClearanceOptions({ reset }: { reset: () => void }) {
         return <button key={key} type="button" aria-pressed={active}
           title={active ? "Тохиромжийн зурагт буцах" : "Газрын зурагт харах"}
           onClick={() => { reset(); setCleared(active ? null : key); }}>
-          <span>{key === "A" ? "Сул ба чөлөөлж болох" : "Нягтлахыг нэмбэл"}</span>
+          <span>{key === "A" ? "Барилгажаагүй ба чөлөөлж болох" : "Нягтлахыг нэмбэл"}</span>
           <strong>{nf(area, 1)} <small>га</small></strong><em>{nf(area / total * 100)}%</em>
           <span className={css.track} aria-hidden="true">
             <i style={{ width: A / total * 100 + "%", background: baseColor }} />
@@ -67,7 +67,7 @@ function Ratings({ summary, site, assets, choice, pick, showAll }: {
       {cleared ? "Зурагт харах" : allShown ? "Зурагт идэвхтэй" : "Бүгдийг харах"}
     </button>}>
     <div className={css.scope}>
-      <div><b>{nf(total, 2)} га</b><span>Гэр хорооллын {ger} хэсэг · Сул {rows.length - ger} хэсэг</span></div>
+      <div><b>{nf(total, 2)} га</b><span>Гэр хорооллын {ger} квартал · Барилгажаагүй {rows.length - ger} квартал</span></div>
       <div title={scoreLabel(mean)}><b>{nf(mean)} <small>/ 100</small></b><span>Дундаж оноо</span></div>
     </div>
     <div className={css.bar} aria-hidden="true">
@@ -100,18 +100,18 @@ function SiteRanking({ rows, site, select }: { rows: Summary["rows"]; site: Site
   const [expanded, expand] = useState(false);
   const ranking = byArea ? [...rows].sort((a, b) => b.site_ha - a.site_ha) : rows;
   const visible = expanded ? ranking : ranking.slice(0, 3);
-  return <Section title="Хэсгийн эрэмбэ" right={
+  return <Section title="Кварталын эрэмбэ" right={
     <div className={css.sort} role="group" aria-label="Эрэмбэлэх үзүүлэлт">
       <button type="button" aria-pressed={!byArea} onClick={() => sort(false)}>Оноо</button>
       <button type="button" aria-pressed={byArea} onClick={() => sort(true)}>Талбай</button>
     </div>}>
     <div className={css.ranking}>
-      <div><span>№</span><span>Хэсэг</span><span>Тохиромжтой</span><span>Дундаж оноо</span></div>
+      <div><span>№</span><span>Квартал</span><span>Тохиромжтой</span><span>Дундаж оноо</span></div>
       {visible.map((r, index) => {
         const crit = site.crit.get(r.blk);
         return <button type="button" key={r.blk} aria-pressed={selected === r.blk}
           onClick={() => select(selected === r.blk ? null : r.blk)}
-          {...tip(<><b>{r.name}</b> · {r.utype === "vacant" ? "сул талбай" : `${nf(r.hh_low)} өрх`}<br />
+          {...tip(<><b>{r.name}</b> · {r.utype === "vacant" ? "барилгажаагүй газар" : `${nf(r.hh_low)} өрх`}<br />
             Тохиромжтой {nf(r.site_ha, 2)} га ({nf(r.site_ok)}%)
             {crit && <><br />{MODELS.filter(m => crit[m.id] != null).map(m => `${m.label} ${nf(crit[m.id])}`).join(" · ")}</>}</>)}>
           <small>{index + 1}</small><b>{r.name}</b><span>{nf(r.site_ha, 2)} га</span>
@@ -120,7 +120,7 @@ function SiteRanking({ rows, site, select }: { rows: Summary["rows"]; site: Site
       })}
     </div>
     {rows.length > 3 && <button className={css.expand} type="button" aria-expanded={expanded}
-      onClick={() => expand(!expanded)}>{expanded ? "Хураах" : `Бүх ${rows.length} хэсгийг харах`}</button>}
+      onClick={() => expand(!expanded)}>{expanded ? "Хураах" : `Бүх ${rows.length} кварталыг харах`}</button>}
   </Section>;
 }
 

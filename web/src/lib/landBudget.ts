@@ -1,7 +1,7 @@
 import { P } from "./config";
 import { OK_MIN } from "./suit";
 
-export const LAND_LABELS = ["Боломжит талбар", "Нягтлах талбар", "Бусад газар", "Сул газар"] as const;
+export const LAND_LABELS = ["Боломжит талбар", "Нягтлах талбар", "Бусад газар", "Барилгажаагүй газар"] as const;
 export type LandGroup = 0 | 1 | 2 | 3;
 export type LandBudget = { groups: number[]; cells: Uint8Array; potential: number };
 
