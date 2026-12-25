@@ -7,6 +7,8 @@ import { useApp } from "@/lib/store";
 import { P } from "@/lib/config";
 import { useRates } from "@/lib/benefit";
 import { nf } from "@/lib/format";
+import { deltaPct, fmtDelta, trend } from "@/lib/compare";
+import { PLAN_NAMES } from "@/lib/plans";
 import { AIR_BANDS, publishWind, setAir, useAir, type AirSeason, type AirState } from "@/lib/air/airStore";
 import { CALM_COLORS, CALM_HIGH, createCalmModel } from "@/lib/air/calm";
 import { referenceSpeed } from "@/lib/air/windField";
@@ -252,19 +254,30 @@ export function AirPanel() {
   const dirName = hourWind?.dir != null ? compass[Math.round(hourWind.dir / 22.5) % 16] : "—";
   const curve = HEAT.map((v, h) => `${h ? "L" : "M"}${h * 12 + 6} ${44 - 40 * v / HEAT_MAX}`).join("");
   const x = air.hour * 12 + 6;
-  const row = (name: string, f: (d: Day, k: When) => string, hint?: string) => <tr><td {...(hint ? tip(hint) : {})}>{name}</td>
-    {(["before", "after"] as const).map(k => <td key={k} className="r num">{days[k] ? f(days[k]!, k) : "…"}</td>)}</tr>;
+  // Зэрэгцүүлэхэд хүснэгт «Одоо | загвар | Өөрчлөлт» болно.
+  const planName = PLAN_NAMES[scen.id] + " · " + scen.site;
+  const deltaCell = (a?: number | null, b?: number | null) => {
+    const d = deltaPct(a, b);
+    return <td className="r num delta" data-trend={trend(d)}>{a == null || b == null ? "…" : fmtDelta(d)}</td>;
+  };
+  const row = (name: string, get: (d: Day, k: When) => number, digits = 0, hint?: string) => <tr><td {...(hint ? tip(hint) : {})}>{name}</td>
+    {(["before", "after"] as const).map(k => <td key={k} className="r num">{days[k] ? nf(get(days[k]!, k), digits) : "…"}</td>)}
+    {benefitCompare && deltaCell(days.before && get(days.before, "before"), days.after && get(days.after, "after"))}</tr>;
+  const hourRow = (name: string, get: (f: HourGrid, k: When) => number, digits: number, unit = "", hint?: string) =>
+    <tr><td {...(hint ? tip(hint) : {})}>{name}</td>
+      {([["before", before], ["after", after]] as const).map(([k, f]) => <td key={k} className="r num">{f ? nf(get(f, k), digits) + unit : "…"}</td>)}
+      {deltaCell(before && get(before, "before"), after && get(after, "after"))}</tr>;
 
   return <Section title="24 цагийн утааны тархалт" right={
     <span className="muted" {...tip(calm ? "Салхигүй үеийн утааны харьцангуй төвлөрөл · Сүүлийн 3 цагийн галлагаа"
       : `Гэр, байшингийн зуух · ${nf(ef, 1)} кг PM2.5/т нүүрс · ERA5, Бөөрөлжүүт`)}>Загвар · {CELL} м</span>
   }>
-    <div className="trafBar">
+    {!benefitCompare && <div className="trafBar">
       <div className="segTabs" role="group" aria-label="Газрын зурагт харуулах тохиолдол">
         {(["before", "after"] as const).map(k => <button key={k} className={air.when === k ? "on" : ""} aria-pressed={air.when === k}
           onClick={() => setAir({ when: k })}>{k === "before" ? "Одоо" : "Төлөвлөлтийн дараа"}</button>)}
       </div>
-    </div>
+    </div>}
     <div className={s.controls} role="group" aria-label="Утааны дүрслэл" style={{ display: "flex", gap: 7, marginBottom: 9 }}>
       <div className={s.days} style={{ flex: 1 }}>
         <button aria-pressed={air.display === "smoke"} onClick={() => setAir({ display: "smoke" })}>
@@ -353,6 +366,15 @@ export function AirPanel() {
       </div> : <span className="muted">{wind === undefined ? "Салхины өгөгдлийг ачаалж байна…" : "Салхины өгөгдөл алга."}</span>}
     </article>
 
+    {benefitCompare ? <article className={s.card} data-case="now" aria-label="Агаарын чанар">
+      <header><strong>Агаарын чанар · {pad(air.hour)}:00</strong><span>Зүүн ба баруун зураг</span></header>
+      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">{planName}</th><th className="r">Өөрчлөлт</th></tr></thead><tbody>
+        {hourRow("Яндан", (_, k) => stoves(k) / rates.homesPerFlue, 0)}
+        {hourRow("Дээд PM2.5", f => f.max, 0, "", "Тухайн 1 цагийн хамгийн өндөр PM2.5, мкг/м³")}
+        {hourRow("≥ 50 мкг/м³", f => f.over50, 2, " км²", "1 цагийн PM2.5 ≥ 50 мкг/м³ болох талбай")}
+      </tbody></table>
+      {air.display === "pm" && <AirScale />}
+    </article> :
     <article className={s.card} data-case={air.when === "before" ? "now" : "plan"} aria-label="Агаарын чанар">
       <header><strong>Агаарын чанар · {pad(air.hour)}:00</strong><span>{air.when === "before" ? "Одоо" : "Төлөвлөлтийн дараа"}</span></header>
       <dl className={s.totals} style={{ marginTop: 9 }}>
@@ -361,17 +383,18 @@ export function AirPanel() {
         <div {...tip("1 цагийн PM2.5 ≥ 50 мкг/м³ болох талбай")}><dt>≥ 50 мкг/м³</dt><dd>{field ? nf(field.over50, 2) + " км²" : "…"}</dd></div>
       </dl>
       {air.display === "pm" && <AirScale />}
-    </article>
+    </article>}
 
     <details className={s.details} open>
       <summary>24 цагийн дундаж</summary>
-      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">Дараа</th></tr></thead><tbody>
-        {row("Яндан", (_, k) => flues(k))}
-        {row("Нүүрс, т/өдөр", (_, k) => nf(stoves(k) * kgDay / 1000, 1))}
-        {row("Хамгийн их PM2.5", d => nf(d.max), "24 цагийн дундаж, мкг/м³")}
-        {row("MNS 4585 давсан, км²", d => nf(d.over50, 2), "24 цагийн дундаж ≥ 50 мкг/м³")}
-        {row("ДЭМБ давсан, км²", d => nf(d.over15, 2), "24 цагийн дундаж ≥ 15 мкг/м³")}
-        {row("Өртөх хүн ам", d => nf(d.pop50), "Одоогийн сууцны байршлаар тооцсон, хоногийн дундаж ≥ 50 мкг/м³ бүсийн хүн ам")}
+      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Одоо</th><th className="r">{benefitCompare ? planName : "Дараа"}</th>
+        {benefitCompare && <th className="r">Өөрчлөлт</th>}</tr></thead><tbody>
+        {row("Яндан", (_, k) => stoves(k) / rates.homesPerFlue)}
+        {row("Нүүрс, т/өдөр", (_, k) => stoves(k) * kgDay / 1000, 1)}
+        {row("Хамгийн их PM2.5", d => d.max, 0, "24 цагийн дундаж, мкг/м³")}
+        {row("MNS 4585 давсан, км²", d => d.over50, 2, "24 цагийн дундаж ≥ 50 мкг/м³")}
+        {row("ДЭМБ давсан, км²", d => d.over15, 2, "24 цагийн дундаж ≥ 15 мкг/м³")}
+        {row("Өртөх хүн ам", d => d.pop50, 0, "Одоогийн сууцны байршлаар тооцсон, хоногийн дундаж ≥ 50 мкг/м³ бүсийн хүн ам")}
       </tbody></table>
     </details>
     <div className="muted">Салхи · ERA5 1995–2024 · Бөөрөлжүүтийн цэг</div>

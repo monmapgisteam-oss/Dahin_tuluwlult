@@ -28,6 +28,7 @@ import { useSoil } from "@/lib/soil/soilStore";
 import { SOIL_SCALE, type Field as SoilField } from "@/lib/soil/model";
 import { makeSoilRaster, observeSoil, sampleSoil, type SoilScene } from "@/lib/soil/appearance";
 import { syncViews } from "@/lib/compareViews";
+import { onCompareCursor, setCompareCursor } from "@/lib/compare";
 import type MapView from "@arcgis/core/views/MapView";
 import { useCurrentBy, useZoneSel, setZoneSel, ZONES_URL } from "@/lib/zoneStore";
 import { useFloodView, useSuitImage } from "@/lib/suitStore";
@@ -103,6 +104,7 @@ const streetTypes2d = { ...streetTypes, visualVariables: [{
   stops: [{ value: 0, size: 0 }, { value: 9, size: 9 }],
 }] };
 export const COMPARISON = { building: "#a3b4c2", home: "#5c94ce", street: "#56677a", green: "#79ae78" };
+export const PLAN_MUTED = { building: "#c5d5e6", outline: "rgba(52,84,120,.72)", green: "#9cc792" };   // зэрэгцүүлэхэд баруун талын төлөвлөлт
 // Keep street widths legible at half the usual map width.
 const comparisonStreets = {
   ...planStreets,
@@ -197,6 +199,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const flow = useWindFlow();
   const wind = air.display === "calm" ? null : flow;
   const pollutionProbe = useRef<HTMLDivElement>(null);
+  const pollutionDot = useRef<HTMLDivElement>(null);
   const relocView = section === "prep" && (prepView === "reloc" || prepView === "cost");
   const floodView = useFloodView(section);
   const [currentBy] = useCurrentBy();
@@ -230,7 +233,10 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const facilityType = app.pubOnly && benefitLayer && (facOnly === "school" || facOnly === "health")
     ? " AND sub = '" + (facOnly === "school" ? "төрийн" : "өрхийн") + "'" : "";
   const facilityFilter = overviewPair ? "inside = 1 AND ftype IN ('school','kinder')" : facOnly ? "ftype = '" + facOnly + "'" + facilityType : "";
-  const showPlannedGreen = section === "scenario" || plannedOverview || (!!benefitLayer && benefit === "green" && !before);
+  // Зэрэгцүүлэхэд баруун зурагт сонгосон төлөвлөлтийн барилга, гудамж, ногоон бүдэг өнгөөр харагдана.
+  const pairPlan = !!compareSide && (airOn || soilOn) && !soilHistory;
+  const planSide = pairPlan && secondary;
+  const showPlannedGreen = section === "scenario" || plannedOverview || planSide || (!!benefitLayer && benefit === "green" && !before);
   const floodImage = useFloodMap();
   const floodSelection = floodView ? selected : null;
   const probe = useRef<HTMLDivElement>(null);
@@ -481,7 +487,13 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       if (!primary) return;
       const main = primary as MapView;
       void Promise.all([main.when(), import("@arcgis/core/core/reactiveUtils")]).then(([, { watch }]) => {
-        if (id === generation && !main.destroyed && !other.destroyed) unlink = syncViews(main, other, watch);
+        if (id !== generation || main.destroyed || other.destroyed) return;
+        const views = syncViews(main, other, watch);
+        // Баруун зургийн хэрэгслийг нуусан тул суурь зургийг зүүн талынхаас дагуулна.
+        const base = watch(() => main.map?.basemap, b => {
+          if (b && other.map && other.map.basemap?.id !== b.id) other.map.basemap = mods.current.basemaps?.find(x => x.id === b.id) ?? b.clone();
+        }, { initial: true });
+        unlink = () => { views(); base.remove(); };
       }).catch(e => { if (id === generation) console.warn("[compare]", e); });
     });
     return () => { generation++; off(); unlink?.(); };
@@ -556,9 +568,10 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
             return { value: r.blk, symbol };
           }) }
       : { type:"simple", symbol:fill("#3f4650",0,"rgba(63,70,80,.9)",.8) };
-    L.scenGreen.visible = layers.scenGreen && showPlannedGreen;
+    L.scenGreen.visible = (layers.scenGreen || planSide) && showPlannedGreen;
+    L.scenGreen.opacity = planSide ? .55 : 1;
     L.scenLot.visible = sc || planRoads || (plannedOverview && layers.buildings);
-    L.scenStreet.visible = (sc && !textured) || (overviewPair && layers.osm && !real);
+    L.scenStreet.visible = (sc && !textured) || (overviewPair && layers.osm && !real) || planSide;
     L.scenGround.visible = sc && real;
     L.scenRoad.visible = textured;
     // Модны цэгт хэсгийн дугаар байхгүй тул шүүлттэй үед харуулахгүй.
@@ -569,7 +582,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     if (real && R.current.treeR && L.scenTrees.renderer.type !== "unique-value") L.scenTrees.renderer = R.current.treeR;
     else if (!real && L.scenTrees.renderer.type !== "simple") L.scenTrees.renderer = tree2d;
     L.scenMesh.visible = textured;
-    L.scenBld.visible = sc ? !textured : !real && showWhiteBuildings && (planRoads || (showProposal && layers.buildings));
+    L.scenBld.visible = sc ? !textured : !real && (planSide ? layers.buildings : showWhiteBuildings && (planRoads || (showProposal && layers.buildings)));
     L.scenLot.renderer = { type: "simple", symbol: plannedOverview ? fill("#f0f3f5", .8, "transparent", 0)
       : real ? fill("#cbc4b6", 1, "rgba(60,60,60,.25)", 0.4) : fill("#fcfbf6", .87, "rgba(81,102,123,.5)", .46) };
     const sym = mode === "3d" ? extrude : flat;
@@ -578,7 +591,8 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     L.imesh.visible = im;
     for (const [g, gr] of Object.entries(R.current.bm ?? {})) gr.visible = !(sc && (+g === 1 || (+g === 2 && scen.site === "B")));      // "1" = A-д, "2" = зөвхөн B-д чөлөөлөх барилга
     const buildingSymbols = pollution ? {
-      type: "simple", symbol: mode === "3d" ? extrude("#fafaf9") : fill("#fafaf9", .97, "rgba(82,103,120,.76)", .5),
+      type: "simple", symbol: mode === "3d" ? extrude("#fafaf9") : planSide ? fill(PLAN_MUTED.building, .95, PLAN_MUTED.outline, .55)
+        : fill("#fafaf9", .97, "rgba(82,103,120,.76)", .5),
     } : {
       type: "unique-value", field: "role", defaultSymbol: sym(SCEN_ROLE.res.color),
       uniqueValueInfos: Object.entries(SCEN_ROLE).map(([k, v]) => ({ value: k, symbol: plannedOverview
@@ -594,7 +608,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         ...(mode === "3d" ? { visualVariables: [{ type: "size", valueExpression: `${floorsExpr} * ${FLOOR_H}`, valueUnit: "meters" }] } : {}) };
     }
     L.scenLot.opacity = planRoads ? .45 : sc && scenView !== "plan" ? .35 : 1;
-    L.scenStreet.opacity = sc && (scenView === "green" || scenView === "floors") ? .38 : 1;
+    L.scenStreet.opacity = sc && (scenView === "green" || scenView === "floors") ? .38 : planSide ? .6 : 1;
     L.buildings.visible = showBuildings;
     L.stoveHouses.opacity = opacity.buildings ?? 1;
     // хувилбарт: буулгах гэр хорооллын барилгыг нууж, үлдэхийг саарлаар
@@ -695,7 +709,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
           : { type: "picture-marker", url: href, width: "28px", height: "28px" } }));
       }
     }
-  }, [ready, currentBy, cleared, rows, visibleRows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, textured, planRoads, overviewPair, plannedOverview, showProposal, compareSide, scenView, scenMask, airOn, overlay, soilOn, soilHistory, showWhiteBuildings]);
+  }, [ready, currentBy, cleared, rows, visibleRows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, textured, planRoads, overviewPair, plannedOverview, showProposal, compareSide, scenView, scenMask, airOn, overlay, soilOn, soilHistory, showWhiteBuildings, planSide]);
 
   // Төрөл сонгоход хэсгийн шүүлтүүр, тооцоог өөрчлөхгүй, зөвхөн тэмдгийг солино.
   useEffect(() => {
@@ -1166,32 +1180,46 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     return () => { unsubscribe(); clear(); };
   }, [ready, busy, soilOn, soil.sources, mode, compareSide, tick]);
 
+  const probeOn = soilOn || (airOn && (air.display !== "smoke" || !!compareSide));
   useEffect(() => {
-    const { view } = R.current, label = pollutionProbe.current;
-    if (!ready || busy || !label || !view?.ready || !(soilOn || (airOn && air.display !== "smoke"))) return;
+    const { view } = R.current, label = pollutionProbe.current, dot = pollutionDot.current;
+    if (!ready || busy || !label || !view?.ready || !probeOn) return;
     let scene: AirMapScene | null = null;
     let field: SoilField | null = null;
-    let cursor: { x: number; y: number } | null = null;
-    const hide = () => { cursor = null; label.hidden = true; };
+    // Хулганы цэг газрын зургийн координатаар: зэрэгцүүлэхэд нөгөө зургийн цэгийг ч энд харуулна.
+    let point: Any = null, local = false;
+    const hide = () => { point = null; label.hidden = true; if (dot) dot.hidden = true; };
     const show = () => {
-      if (!cursor || measuring.current) { label.hidden = true; return; }
-      const p = view.toMap(cursor);
-      const value = p && (field ? sampleSoil(field, p.x, p.y) : scene ? sampleAir(scene, p.x, p.y) : null);
-      if (!(value >= (soilOn ? .5 : .1))) { label.hidden = true; return; }
+      if (!point || measuring.current) { label.hidden = true; if (dot) dot.hidden = true; return; }
+      const s = view.toScreen(point);
+      if (!s || s.x < 0 || s.y < 0 || s.x > view.width || s.y > view.height) { label.hidden = true; if (dot) dot.hidden = true; return; }
+      if (dot) { dot.hidden = local || !compareSide; dot.style.left = s.x + "px"; dot.style.top = s.y + "px"; }
+      const value = field ? sampleSoil(field, point.x, point.y) : scene ? sampleAir(scene, point.x, point.y) : null;
+      if (value == null || (!compareSide && !(value >= (soilOn ? .5 : .1)))) { label.hidden = true; return; }
       label.textContent = soilOn ? `Азот · ${Math.round(value)} кг/га`
         : scene?.calm ? `Утааны төвлөрөл · ${value.toFixed(1)} / 100` : `PM2.5 · ${value.toFixed(1)} мкг/м³`;
       label.hidden = false;
-      label.style.left = Math.min(view.width - label.offsetWidth - 6, cursor.x + 14) + "px";
-      label.style.top = Math.max(4, cursor.y - 34) + "px";
+      label.style.left = Math.min(view.width - label.offsetWidth - 6, s.x + 14) + "px";
+      label.style.top = Math.max(4, s.y - 34) + "px";
     };
     const unsubscribe = soilOn ? observeSoil(compareSide, next => { field = next?.field ?? null; show(); })
       : observeAir(compareSide, next => { scene = next; show(); });
-    const move = view.on("pointer-move", (e: Any) => { cursor = { x: e.x, y: e.y }; show(); });
-    const leave = view.on("pointer-leave", hide);
-    const drag = view.on("drag", hide);
-    const wheel = view.on("mouse-wheel", hide);
-    return () => { hide(); unsubscribe(); move.remove(); leave.remove(); drag.remove(); wheel.remove(); };
-  }, [ready, busy, airOn, soilOn, air.display, compareSide, mode, tick]);
+    const offCursor = compareSide ? onCompareCursor(c => {
+      if (!c) { hide(); return; }
+      if (c.from === compareSide) return;
+      point = c.point; local = false; show();
+    }) : () => {};
+    const clear = () => { hide(); if (compareSide) setCompareCursor(null); };
+    const move = view.on("pointer-move", (e: Any) => {
+      const p = view.toMap({ x: e.x, y: e.y });
+      point = p; local = true; show();
+      if (compareSide) setCompareCursor(p ? { point: p, from: compareSide } : null);
+    });
+    const leave = view.on("pointer-leave", clear);
+    const drag = view.on("drag", clear);
+    const wheel = view.on("mouse-wheel", clear);
+    return () => { hide(); unsubscribe(); offCursor(); move.remove(); leave.remove(); drag.remove(); wheel.remove(); };
+  }, [ready, busy, airOn, soilOn, probeOn, compareSide, mode, tick]);
 
   // ── тохиромжийн raster: зураг солигдох бүрд MediaLayer-ийн элементийг шинэчилнэ ──
   // Keep the model above the vector context and independent of the suitability map.
@@ -1353,7 +1381,8 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       {airOn && wind && <canvas ref={windCanvas} data-wind={wind.height} aria-hidden="true"
         style={{ position: "absolute", inset: 0, pointerEvents: "none", width: "100%", height: "100%" }} />}
       {airOn && wind && windError && <div className="mapLoad" role="alert">Салхины загварт барилгын өгөгдөл ачаалж чадсангүй.</div>}
-      {(soilOn || (airOn && air.display !== "smoke")) && <div className="floodProbe" ref={pollutionProbe} hidden />}
+      {probeOn && <div className="floodProbe" ref={pollutionProbe} hidden />}
+      {probeOn && compareSide && <div className="compareDot" ref={pollutionDot} hidden aria-hidden="true" />}
       {trafOn && mode === "2d" && <canvas ref={vehicles} aria-hidden="true"
         style={{ position: "absolute", inset: 0, pointerEvents: "none", width: "100%", height: "100%" }} />}
       {floodView && <div ref={probe} hidden className="floodProbe" />}

@@ -3,6 +3,8 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
 import { useRates } from "@/lib/benefit";
 import { nf } from "@/lib/format";
+import { deltaPct, fmtDelta, trend } from "@/lib/compare";
+import { PLAN_NAMES } from "@/lib/plans";
 import { BASE_YEAR, FIRST_YEAR, SOIL_BANDS, SOIL_EARTH, SOIL_LIMIT, SOIL_YEARS, getSoilYear, setSoil, useSoil, type SoilState } from "@/lib/soil/soilStore";
 import { CELL, PIT_BUFFER_M, createSoilModel, type Dem, type Field, type When } from "@/lib/soil/model";
 import { observeSoil, publishSoil } from "@/lib/soil/appearance";
@@ -25,8 +27,13 @@ export function SoilScale({ display, onMap = false }: { display: SoilState["disp
 
 export function SoilCompareValue({ side }: { side: When }) {
   const [tonnes, setTonnes] = useState<number>();
+  const [base, setBase] = useState<number>();
   useEffect(() => observeSoil(side, scene => setTonnes(scene?.field.tonnes)), [side]);
-  return tonnes != null ? <b>Азот · {nf(tonnes, 1)} т</b> : null;
+  useEffect(() => side === "after" ? observeSoil("before", scene => setBase(scene?.field.tonnes)) : undefined, [side]);
+  if (tonnes == null) return null;
+  const d = side === "after" ? deltaPct(base, tonnes) : null;
+  return <><b>Азот · {nf(tonnes, 1)} т</b>
+    {d != null && <em className="sideDelta" data-trend={trend(d)}>{fmtDelta(d)}</em>}</>;
 }
 
 export function SoilPanel() {
@@ -102,8 +109,22 @@ export function SoilPanel() {
   const cur = curves[soil.when === "before" ? 0 : 1], other = curves[soil.when === "before" ? 1 : 0];
   const x = soil.year / SOIL_YEARS * 288;
   const active = selected?.active ?? model?.active[soil.when] ?? 0;
-  const row = (name: string, f: (d: Field) => string, hint?: string) => <tr><td {...(hint ? tip(hint) : {})}>{name}</td>
-    {(["before", "after"] as const).map(k => <td key={k} className="r num">{end[k] ? f(end[k]!) : "…"}</td>)}</tr>;
+  // Зэрэгцүүлэхэд хүснэгт «Хэвээр | загвар | Өөрчлөлт» болно.
+  const planName = PLAN_NAMES[scen.id] + " · " + scen.site;
+  const deltaCell = (a?: number | null, b?: number | null) => {
+    const d = deltaPct(a, b);
+    return <td className="r num delta" data-trend={trend(d)}>{a == null || b == null ? "…" : fmtDelta(d)}</td>;
+  };
+  const row = (name: string, get: (d: Field) => number, digits = 0, hint?: string) => <tr><td {...(hint ? tip(hint) : {})}>{name}</td>
+    {(["before", "after"] as const).map(k => <td key={k} className="r num">{end[k] ? nf(get(end[k]!), digits) : "…"}</td>)}
+    {benefitCompare && deltaCell(end.before && get(end.before), end.after && get(end.after))}</tr>;
+  const now = (k: When) => frame?.[k]?.field;
+  const nowRow = (name: string, get: (d: Field) => number, digits: number, unit = "", hint?: string) => {
+    const a = now("before"), b = now("after");
+    return <tr><td {...(hint ? tip(hint) : {})}>{name}</td>
+      {[a, b].map((f, i) => <td key={i} className="r num">{f ? nf(get(f), digits) + unit : "…"}</td>)}
+      {deltaCell(a && get(a), b && get(b))}</tr>;
+  };
   const atEnd = soil.year >= SOIL_YEARS;
 
   return <Section title="Хөрсний бохирдол" right={
@@ -121,7 +142,7 @@ export function SoilPanel() {
     {history === null && <div role="alert" className={s.controls}>
       Түүхэн өгөгдөл ачаалагдсангүй. <button onClick={() => setAttempt(n => n + 1)}>Дахин ачаалах</button>
     </div>}
-    {!historical && <div className="trafBar">
+    {!historical && !benefitCompare && <div className="trafBar">
       <div className="segTabs" role="group" aria-label="Газрын зурагт харуулах тохиолдол">
         {(["before", "after"] as const).map(k => <button key={k} className={soil.when === k ? "on" : ""} aria-pressed={soil.when === k}
           onClick={() => setSoil({ when: k })}>{k === "before" ? "Одоогийн хэвээр" : "Төлөвлөлтийн дараа"}</button>)}
@@ -206,6 +227,17 @@ export function SoilPanel() {
         </div>
       </article>
     </> : <>
+    {benefitCompare ? <article className={s.card} data-case="now" aria-label="Хөрсний төлөв">
+      <header><strong>Хөрсний төлөв · {year}</strong><span>Зүүн ба баруун зураг</span></header>
+      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Хэвээр</th><th className="r">{planName}</th><th className="r">Өөрчлөлт</th></tr></thead><tbody>
+        <tr><td>Нүхэн жорлон</td>{(["before", "after"] as const).map(k => <td key={k} className="r num">{model ? "≈ " + nf(model.active[k]) : "…"}</td>)}
+          {deltaCell(model?.active.before, model?.active.after)}</tr>
+        {nowRow("Хөрсөн дэх азот", d => d.tonnes, 1, " т")}
+        {nowRow(`≥ ${SOIL_LIMIT} кг/га`, d => d.over, 1, " га", `Загварын босго ≥ ${SOIL_LIMIT} кг/га`)}
+        {nowRow(`${PIT_BUFFER_M} м-ийн бүс`, d => d.zone, 1, " га", `Ашиглаж буй жорлонгоос ${PIT_BUFFER_M} м-ийн доторх газар`)}
+      </tbody></table>
+      <SoilScale display={soil.display} />
+    </article> :
     <article className={s.card} data-case={soil.when === "before" ? "now" : "plan"} aria-label="Хөрсний төлөв">
       <header><strong>Хөрсний төлөв · {year}</strong><span>{soil.when === "before" ? "Одоогийн хэвээр" : "Төлөвлөлтийн дараа"}</span></header>
       <dl className={s.totals} style={{ marginTop: 9 }}>
@@ -217,17 +249,19 @@ export function SoilPanel() {
       <div className="muted" style={{ fontSize: 11, marginTop: 7 }} {...tip("Жорлонгийн байршлыг сууцаар төлөөлүүлэв. Холбогдсон өрхийн үлдэгдэл азотын цэвэрлэгээг " + (rates.cleanupShare ?? 0) + "% гэж тооцов.")}>
         Гэр, байшингийн өрхийн {rates.pitShare ?? 100}% · {rates.homesPerPit ?? 1} өрх/жорлон
       </div>
-    </article>
+    </article>}
 
     <details className={s.details} open>
       <summary>{BASE_YEAR + SOIL_YEARS} он гэхэд</summary>
-      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Хэвээр</th><th className="r">Дараа</th></tr></thead><tbody>
-        <tr><td>Ашиглаж буй жорлон</td><td className="r num">{model ? nf(model.active.before) : "…"}</td><td className="r num">{model ? nf(model.active.after) : "…"}</td></tr>
-        {row("Хөрсөн дэх азот, т", d => nf(d.tonnes, 1))}
-        {row(`≥ ${SOIL_LIMIT} кг/га талбай, га`, d => nf(d.over, 1), `Загварын босго ≥ ${SOIL_LIMIT} кг/га`)}
-        {row(`${PIT_BUFFER_M} м-ийн бүс, га`, d => nf(d.zone, 1), `Ашиглаж буй жорлонгоос ${PIT_BUFFER_M} м`)}
-        {row("Босго давсан бүсийн өрх", d => nf(d.homes), "Хоёр хувилбарт одоогийн сууцны байршлаар тооцов.")}
-        {row("Хүн ам", d => nf(d.pop), "Одоогийн сууцны байршлаар тооцов.")}
+      <table className="tbl trafTbl"><thead><tr><th>Үзүүлэлт</th><th className="r">Хэвээр</th><th className="r">{benefitCompare ? planName : "Дараа"}</th>
+        {benefitCompare && <th className="r">Өөрчлөлт</th>}</tr></thead><tbody>
+        <tr><td>Ашиглаж буй жорлон</td><td className="r num">{model ? nf(model.active.before) : "…"}</td><td className="r num">{model ? nf(model.active.after) : "…"}</td>
+          {benefitCompare && deltaCell(model?.active.before, model?.active.after)}</tr>
+        {row("Хөрсөн дэх азот, т", d => d.tonnes, 1)}
+        {row(`≥ ${SOIL_LIMIT} кг/га талбай, га`, d => d.over, 1, `Загварын босго ≥ ${SOIL_LIMIT} кг/га`)}
+        {row(`${PIT_BUFFER_M} м-ийн бүс, га`, d => d.zone, 1, `Ашиглаж буй жорлонгоос ${PIT_BUFFER_M} м`)}
+        {row("Босго давсан бүсийн өрх", d => d.homes, 0, "Хоёр хувилбарт одоогийн сууцны байршлаар тооцов.")}
+        {row("Хүн ам", d => d.pop, 0, "Одоогийн сууцны байршлаар тооцов.")}
       </tbody></table>
     </details>
     </>}

@@ -525,7 +525,37 @@ label.row.chk { cursor: pointer; }
 .mapCompare .sideLabel::before { content: ""; width: 8px; height: 8px; flex: none; border-radius: 50%; background: #6cacff; }
 .mapCompare .sideLabel b { border-left: 1px solid var(--glass-line-2); padding-left: 9px; font-variant-numeric: tabular-nums; }
 .mapCompare .sideLabel[data-side="after"]::before { background: #33bc9a; }
-.compareClose { left: 50%; top: 50%; transform: translate(-50%,-50%); width: 32px; height: 38px; border-radius: 12px; font-size: 22px; }
+.shell > .mapCompare { position: relative; }
+/* Голын шугам: чирж өргөнийг өөрчилнө, × нь дээр нь */
+.compareDivider { position: absolute; top: 0; bottom: 0; width: 0; z-index: 11; }
+.compareGrip { position: absolute; top: 0; bottom: 0; left: -7px; width: 14px; cursor: col-resize; touch-action: none; outline: none; }
+.compareGrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; border-radius: 2px; background: var(--accent, #3b82f6); opacity: 0; transition: opacity .15s; }
+.compareGrip:hover::after, .compareGrip:focus-visible::after, body.splitting .compareGrip::after { opacity: 1; }
+body.splitting { cursor: col-resize; user-select: none; }
+body.splitting .mapView { pointer-events: none; }
+.compareClose { left: 0; top: 50%; transform: translate(-50%,-50%); width: 32px; height: 38px; border-radius: 12px; font-size: 22px; cursor: pointer; }
+/* Баруун зургийн хэрэгсэл давхардахгүй: камер, суурь зураг зүүн талыг дагана */
+.mapCompare > .mapWrap + .mapWrap .mapTools { display: none; }
+/* Баруун зургийн шошгон дахь загвар сонгох цэс */
+.sidePick { display: inline-flex; align-items: center; gap: 4px; }
+.sidePick select { field-sizing: content; max-width: 210px;
+  appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 1px 18px 1px 0; cursor: pointer;
+  color: inherit; font: inherit; font-weight: 700; background: transparent
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 2px center;
+}
+.sidePick select:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 2px; border-radius: 4px; }
+.sidePick option, .sidePick optgroup { color: #0f172a; background: #fff; }
+.sideDelta { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 7px; border-radius: 7px; color: var(--muted); background: var(--surface-2); }
+.sideDelta[data-trend="good"], td.delta[data-trend="good"] { color: #0e7a55; }
+.sideDelta[data-trend="bad"], td.delta[data-trend="bad"] { color: #c2392d; }
+.sideDelta[data-trend="good"] { background: #19b47a1f; }
+.sideDelta[data-trend="bad"] { background: #e24b3b1c; }
+[data-theme="dark"] .sideDelta[data-trend="good"], [data-theme="dark"] td.delta[data-trend="good"] { color: #4fd6a0; }
+[data-theme="dark"] .sideDelta[data-trend="bad"], [data-theme="dark"] td.delta[data-trend="bad"] { color: #ff8a7a; }
+td.delta { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* Нөгөө зураг дээрх хулганы цэг */
+.compareDot { position: absolute; z-index: 6; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; pointer-events: none;
+  background: #2b7de9; border: 2px solid #fff; box-shadow: 0 0 0 3px #2b7de93d, 0 1px 4px #0006; }
 .compareClose:hover { background: var(--surface-2); color: var(--ui-ink); }
 @container map (max-width: 305px) {
   .mapCompare .scoreMapScale { display: none; }
@@ -981,3 +1011,4 @@ label.row.chk { cursor: pointer; }
 .airWindDl { margin: 0; display: grid; gap: 7px; }
 .airWindDl dt { font-size: 11px; color: var(--ink-2); }
 .airWindDl dd { margin: 1px 0 0; font-size: 13.5px; font-weight: 600; }
+.trafTbl th.r { white-space: nowrap; }

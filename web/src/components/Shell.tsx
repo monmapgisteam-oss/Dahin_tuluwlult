@@ -4,7 +4,8 @@ import { useCurrentBy } from "@/lib/zoneStore";
 import dynamic from "next/dynamic";
 import { FAC_ICON, GER_ICON } from "@/lib/symbols";
 import { BENEFIT_PERIODS, DEFAULT_RATES, benefitScope, isService, mapPair, setBenefitPeriod, setRates, useBenefit, useBenefitMap, useRates, type BenefitPeriod } from "@/lib/benefit";
-import { PLAN_NAMES } from "@/lib/plans";
+import { PLAN_NAMES, PLAN_OPTIONS, type PlanId } from "@/lib/plans";
+import { deltaPct, fmtDelta, trend } from "@/lib/compare";
 import periodStyle from "./BenefitPeriod.module.css";
 import { CAR_LEG, SPEED_LEG } from "./sections/Traffic";
 import { useTraffic } from "@/lib/trafficStore";
@@ -14,7 +15,7 @@ import { BLD_GROUP, BUILDING_COLORS, CATS, IND, SCORE_LEVELS, CURRENT_LEVELS, CU
 import type { Mode } from "./MapTools";
 import { TipHost } from "./ui";
 import { PanelFilter, PanelFilterToggle } from "./PanelFilter";
-import { COMPARISON, DEFAULT_LAYERS, GREEN_COLORS, ROAD_COLORS, isSansarView, osmDisplay } from "./MapCanvas";
+import { COMPARISON, DEFAULT_LAYERS, GREEN_COLORS, PLAN_MUTED, ROAD_COLORS, isSansarView, osmDisplay } from "./MapCanvas";
 import { DISTRICT_HOME, FLOOR_BREAKS, GREEN_ROLE, RETAINED, SCEN_ROLE, STREET_ROLE, STREET_TYPE } from "@/lib/planSymbols";
 import Overview from "./sections/Overview";
 import Current from "./sections/Current";
@@ -137,7 +138,7 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   const districts = useDistricts();
   const overviewPair = !!compareSide && app.benefitPage === "overview";
   const planned = compareSide === "after";
-  const trafficView = useTraffic().view;
+  const traffic = useTraffic(), trafficView = traffic.view;
   const suitImg = useSuitImage(), ben = useBenefit(), flood = useFloodMap();
   const benefitLayer = useBenefitMap(ben, benefit, compareSide);
   const rates = useRates();
@@ -147,6 +148,8 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   const [currentBy] = useCurrentBy();
   const scoreKey = section === "current" && !floodView && (layers.parcels || layers.units);
   let title = "", items: { c: string; l: string; ring?: boolean }[] = [];
+  // Зэрэгцүүлэхэд хоёр зураг нэг тайлбартай: баруун талын төлөвлөлтийн өнгийг энд нэмнэ.
+  const planKeys = layers.buildings ? [{ c: PLAN_MUTED.building, l: "Төлөвлөсөн барилга" }, { c: PLAN_MUTED.green, l: "Төлөвлөсөн ногоон" }] : [];
   if (section === "overview") {
     if (layers.units) { title = "Хэсгийн төрөл"; items = Object.values(UTYPE).map((v) => ({ c: v.color, l: v.label })); }
   }
@@ -184,11 +187,11 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
     }
     else if (prepView === "benefit" && benefit === "stove" && airOn) {
       title = air.display === "calm" ? "Утаа · Салхигүй" : air.display === "pm" ? "PM2.5, мкг/м³" : "Утааны тархалт";
-      items = [];
+      items = compareSide ? planKeys : [];
     }
     else if (prepView === "benefit" && benefit === "latrine" && soilOn) {
       title = soil.display === "soil" ? "Азотын хуримтлал" : "Азот, кг N/га";
-      items = [];
+      items = compareSide && soil.period !== "history" ? planKeys : [];
     }
     else if (prepView === "benefit" && benefit === "traffic") {
       const carSpeed = compareSide || trafficView === "now";
@@ -214,9 +217,17 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   }
   if (section !== "scenario" && !title && !bld && !layers.osm && !layers.gers) return null;
   let sideValue = "";
+  let sideDelta: number | null = null, lowerBetter = true;
+  const live = traffic.live;
+  if (compareSide && benefit === "traffic" && live) {
+    const now = live.sides.now?.kmh, plan = live.sides.plan?.kmh, v = compareSide === "before" ? now : plan;
+    if (v != null) sideValue = "Дундаж хурд · " + nf(v) + " км/ц";
+    if (planned) { sideDelta = deltaPct(now, plan); lowerBetter = false; }
+  }
   if (compareSide && ben && benefit !== "traffic" && !soilOn && app.visibleRows.length) {
     const { active, summary } = benefitScope(ben, app.rows, app.visibleRows, app.selected);
-    const v = mapPair(summary, benefit, rates)[compareSide === "before" ? 0 : 1];
+    const pair = mapPair(summary, benefit, rates), v = pair[compareSide === "before" ? 0 : 1];
+    if (planned) { sideDelta = deltaPct(pair[0], pair[1]); lowerBetter = !(isService(benefit) || benefit === "green"); }
     if (v != null) sideValue = isService(benefit) ? IND[benefit].short + " · " + nf(v, 1) + "%" :
       benefit === "green" ? "Ногоон · " + nf(v / 1e4, 2) + " га" :
       (benefit === "stove" ? "Зуухтай · " : benefit === "latrine" ? "Нүхэн жорлонтой · " : "") + nf(v) + " өрх";
@@ -225,9 +236,23 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
   const beforeLabel = overviewPair ? "Одоогийн байдал" : soilOn ? "Одоогийн хэвээр" : benefit === "traffic" ? "Одоо · UBHub" : "Одоо";
   const history = soilOn && soil.period === "history";
   const calendar = FIRST_YEAR + soil.year;
+  // Баруун зургаас 5 загвар, A/B талбайг шууд сольж харьцуулна.
+  const pick = <span className="sidePick">
+    {overviewPair && "Дараа · "}
+    <select aria-label="Харьцуулах төлөвлөлт" value={`${app.scen.id}.${app.scen.site}`} onChange={e => {
+      const [id, site] = e.target.value.split(".") as [PlanId, "A" | "B"];
+      app.setScen({ ...app.scen, id, site });
+      if (site !== app.scen.site) app.setCleared(site);
+    }}>
+      {(["A", "B"] as const).map(site => <optgroup key={site} label={`${site} талбай`}>
+        {PLAN_OPTIONS.map(o => <option key={o.k + site} value={`${o.k}.${site}`}>{o.label} · {site}</option>)}
+      </optgroup>)}
+    </select>
+  </span>;
   const periods = compareSide ? <div className="sideLabel" data-side={compareSide}>
-    {history ? `${planned ? BASE_YEAR : calendar} он` : planned ? (overviewPair ? "Дараа · " : "") + PLAN_NAMES[app.scen.id] : beforeLabel}
+    {history ? `${planned ? BASE_YEAR : calendar} он` : planned ? pick : beforeLabel}
     {soilOn ? <SoilCompareValue side={compareSide} /> : sideValue && <b>{sideValue}</b>}
+    {planned && !soilOn && sideDelta != null && <em className="sideDelta" data-trend={trend(sideDelta, lowerBetter)}>{fmtDelta(sideDelta)}</em>}
   </div> : section === "prep" && prepView === "benefit" &&
     <div className={periodStyle.bar} role="group" aria-label="Үр өгөөжийн зураг">
       {benefitLayer && !airOn && !soilOn && (Object.keys(BENEFIT_PERIODS) as BenefitPeriod[]).map(key =>
@@ -243,6 +268,9 @@ function Legend({ layers, bld, textured, open, setOpen, compareSide, ...control 
         {history ? `${calendar === BASE_YEAR ? FIRST_YEAR : BASE_YEAR} онтой харьцуулах` : "Харьцуулах"}
       </button>
     </div>;
+  const singlePair = !!compareSide && !overviewPair && section === "prep" && prepView === "benefit"
+    && (app.benefitPage === "air" || app.benefitPage === "soil" || app.benefitPage === "traffic");
+  if (singlePair && planned) return <>{periods}</>;
   if (!open && overviewPair && (layers.buildings || layers.osm)) return <>
     {periods}
     <button type="button" className={`mapLegendToggle ${periodStyle.keyStrip}`} aria-expanded={false}
@@ -381,6 +409,19 @@ function Inner() {
   const comparing = benefitCompare && active === "benefit";
   const overviewPair = comparing && benefitPage === "overview";
   const [legends, setLegends] = useState({ before: false, after: false });
+  // Голын шугамыг чирж хоёр зургийн өргөнийг өөрчилнө (20–80%).
+  const mainRef = useRef<HTMLElement>(null);
+  const [splitAt, setSplitAt] = useState(.5);
+  const clampSplit = (f: number) => Math.max(.2, Math.min(.8, f));
+  const startSplit = (e: React.PointerEvent) => {
+    const box = mainRef.current?.getBoundingClientRect();
+    if (!box) return;
+    e.preventDefault();
+    const move = (ev: PointerEvent) => setSplitAt(clampSplit((ev.clientX - box.left) / box.width));
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); document.body.classList.remove("splitting"); };
+    document.body.classList.add("splitting");
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
   useEffect(() => {
     if (active !== "benefit") setBenefitCompare(false);
   }, [active, setBenefitCompare]);
@@ -491,7 +532,8 @@ function Inner() {
         </div>
       </nav>
 
-      <main className={comparing ? "map mapCompare" : "map"}>
+      <main className={comparing ? "map mapCompare" : "map"} ref={mainRef}
+        style={comparing ? { gridTemplateColumns: `minmax(0, ${splitAt}fr) minmax(0, ${1 - splitAt}fr)` } : undefined}>
         {(comparing ? ["before", "after"] as const : ["before"] as const).map(side => (
           <MapCanvas key={side} layers={layers} setLayers={setLayers} buildingStyle={activeStyle} compareSide={comparing ? side : undefined}>
             {(bld, mode, textured) => <Legend textured={textured} layers={layers} bld={bld} mode={mode} style={activeStyle} setStyle={highlightStructure}
@@ -501,8 +543,14 @@ function Inner() {
         ))}
         <AgentLayers />
         <DistrictLayers />
-        {comparing && <button type="button" className="compareClose" onClick={() => setBenefitCompare(false)}
-          aria-label="Харьцуулалтыг хаах" title="Харьцуулалтыг хаах">×</button>}
+        {comparing && <div className="compareDivider" style={{ left: `${splitAt * 100}%` }}>
+          <div className="compareGrip" role="separator" aria-orientation="vertical" aria-label="Хоёр зургийн хуваалт" tabIndex={0}
+            aria-valuemin={20} aria-valuemax={80} aria-valuenow={Math.round(splitAt * 100)}
+            onPointerDown={startSplit} onDoubleClick={() => setSplitAt(.5)}
+            onKeyDown={e => { const d = e.key === "ArrowLeft" ? -.04 : e.key === "ArrowRight" ? .04 : 0; if (d) { e.preventDefault(); setSplitAt(f => clampSplit(f + d)); } }} />
+          <button type="button" className="compareClose" onClick={() => setBenefitCompare(false)}
+            aria-label="Харьцуулалтыг хаах" title="Харьцуулалтыг хаах">×</button>
+        </div>}
       </main>
 
       <aside className="panel" data-design={design} data-section={section} aria-label={cur.title}>
