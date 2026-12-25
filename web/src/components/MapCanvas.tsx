@@ -7,13 +7,17 @@ import "@arcgis/core/assets/esri/themes/dark/main.css";
 import { useApp, metricScore } from "@/lib/store";
 import { STATES, lotMatch } from "@/lib/screening";
 import { CLEARANCE } from "@/lib/clearance";
+import master from "@/config/master.json";
 import { SCORE_LEVELS, BLD_USE, BUILDING_COLORS, FAC, UTYPE, NO_DATA, type BuildingGroup, type BuildingStyle } from "@/lib/config";
 import { currentGrade, scoreColor } from "@/lib/score";
 import MapTools, { type LayerDef, type MapMods, type Mode } from "./MapTools";
 import type ImageryLayer from "@arcgis/core/layers/ImageryLayer";
 import { createTerrainLayer } from "@/lib/surface";
 import { loadBuildingMeshes } from "@/lib/bmesh";
-import { buildScenMesh, treeSymbols } from "@/lib/scen3d";
+import PlanZones from "./PlanZones";
+import PlanRoads from "./PlanRoads";
+import { buildScenMesh, propRenderer, treeSymbols } from "@/lib/scen3d";
+import { PLAN_IDS } from "@/lib/plans";
 import { SVC, SVC_ON, MESH_EXT } from "@/lib/services";
 import { loadBaseLayers, type BaseUrls } from "@/lib/svcdata";
 import { useFloodMap } from "@/lib/flood/map";
@@ -76,6 +80,8 @@ const contextFade = (far: string) => [
   { scale: ROAD_DETAIL_SCALE, value: "grayscale(0%) brightness(1) opacity(100%)" },
   { scale: 12000, value: far },
 ];
+/** 05 · 3D: үлдэх барилга — цайвар, ирмэггүй */
+const ghost = { type: "polygon-3d", symbolLayers: [{ type: "extrude", material: { color: [255, 255, 255, .4] }, castShadows: false }] };
 const flat = (color: string) => fill(color, .98, "rgba(31,60,87,.82)", .52);
 const streetSymbol = (role: keyof typeof STREET_ROLE, width: number) =>
   ({ type: "simple-line", color: STREET_ROLE[role].color, width, cap: "round", join: "round" });
@@ -239,7 +245,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   // Нэгтгэсэн mesh-д хэсгийн дугаар байхгүй тул шүүлтүүртэй үед хэсэгтэй холбогдсон дүрслэлийг ашиглана.
   const highlightGers = buildingStyle === "ger";
   const highlightStructures = section === "overview" && buildingStyle !== "all" && buildingStyle !== "outline";
-  const allowMesh = mode === "3d" && !filtering && !highlightStructures && !relocView && !suitView && !floodView && !soilHistory && !airOn;
+  const allowMesh = mode === "3d" && section !== "scenario" && !filtering && !highlightStructures && !relocView && !suitView && !floodView && !soilHistory && !airOn;
   const showMesh = allowMesh && layers.imesh;
   const showBuildings3d = allowMesh && layers.bmesh;
   const imUse = showMesh && meshRings !== null;
@@ -250,7 +256,10 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   const showDsm = mode === "2d" && layers.dsmimg;
   const im = surfOn && imUse;
   const real = im || (surfOn && showBuildings3d && bmOn);
-  const textured = scOn && real && scenView === "plan";
+  // 05: зурмал ерөнхий төлөвлөгөө — 2D-д бүтэн зураг, 3D-д газар нь + барилгын загвар. Үлдэх барилга бүдэг.
+  const scene3d = scOn && mode === "3d";
+  const textured = scene3d && surfOn;
+  const sheet = scOn && mode === "2d" && scenView === "plan";
   // Талбай сонгох хүснэгтийн шүүлт идэвхтэй үед л сонгосон объектын давхаргыг түр харуулна.
   const showBuildings = (layers.buildings || (section === "prep" && matchBuildings)) && !real;
   const modelHouses = airOn && mode === "3d" && showBuildings;
@@ -291,6 +300,11 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       const orthoTiles = TileInfo.create({ numLODs: 20 }); orthoTiles.lods = orthoTiles.lods.filter((l: Any) => l.level >= 7);
       L.ortho = new WebTileLayer({ id: "ortho", visible: false, urlTemplate: `${location.origin}/tiles/{level}/{col}/{row}.webp`, tileInfo: orthoTiles,
         // хүрээ нь давхаргын координатын системд (Web Mercator) байх ёстой — градусаар өгвөл MapView хавтан огт асуухгүй
+        fullExtent: new Extent({ xmin: wmX(x0), ymin: wmY(y0), xmax: wmX(x1), ymax: wmY(y1), spatialReference: { wkid: 3857 } }) });
+      // Ерөнхий төлөвлөгөөний зураг (planning/master_art.py): p — модтой, барилгатай; g — зөвхөн газар
+      const masterTiles = TileInfo.create({ numLODs: 20 }); masterTiles.lods = masterTiles.lods.filter((l: Any) => l.level >= 14);
+      for (const id of PLAN_IDS) for (const kind of ["p", "g"]) L[`master_${kind}_${id}`] = new WebTileLayer({ id: `master_${kind}_${id}`, visible: false,
+        urlTemplate: `${location.origin}/master/${id}/${kind}/{level}/{col}/{row}.webp?v=${master.v}`, tileInfo: masterTiles,
         fullExtent: new Extent({ xmin: wmX(x0), ymin: wmY(y0), xmax: wmX(x1), ymax: wmY(y1), spatialReference: { wkid: 3857 } }) });
       // ── нийтэлсэн үйлчилгээ: бодит 3D mesh, 3 см ортофото (ойртоход), хорооны хил ──
       L.imesh = new IntegratedMeshLayer({ id: "imesh", url: SVC.mesh, visible: false });
@@ -379,6 +393,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       L.scenRoad = gj("scenRoad", "plan_roads", { visible: false, renderer: { type: "unique-value", field: "kind", uniqueValueInfos: [
         { value: "road", symbol: fill("#4b4f55", 1, "rgba(230,230,230,.55)", 0.5) }, { value: "shared", symbol: fill("#a59f93", 1, "rgba(0,0,0,0)", 0) }, { value: "walk", symbol: fill("#c9c3b6", 1, "rgba(0,0,0,0)", 0) }] } });
       L.scenTrees = gj("scenTrees", "plan_trees", { visible: false, renderer: tree2d });
+      L.scenProps = gj("scenProps", "plan_props", { visible: false, renderer: tree2d });      // гэр асар, машин, гэрэлтүүлэг: зөвхөн 3D
       L.scenMesh = new GraphicsLayer({ id: "scenMesh", elevationInfo: { mode: "absolute-height" }, visible: false });
       // үр өгөөж: шинэ сургууль, цэцэрлэгийн байршил ба хүртээмжийн тойрог
       L.fx = new GraphicsLayer({ id: "fx", elevationInfo: { mode: "on-the-ground" } });
@@ -394,7 +409,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       const basemaps = BASEMAPS.map((id) => Basemap.fromId(id)).filter(Boolean);
       mods.current = { ...mods.current, BasemapGallery, LocalBasemapsSource, Measurement, watch, basemaps };
       const map = new ArcGISMap({ basemap: basemaps[0] });
-      R.current.initialLayers = [L.suit, L.units, L.zones, L.green, L.soil, L.roads, L.roadBridges, L.roadMarks, L.roadContext, L.clearedHatch, L.cleared, L.parcels, L.hazard, L.scenGround, L.scenLot, L.scenGreen, L.scenRoad, L.scenStreet, L.flow, L.buildings, L.bmesh, L.scenBld, L.scenMesh, L.scenTrees, L.gers, L.inundation, ...(SVC_ON ? [L.air, L.soilSources, L.khoroo] : []), L.boundary, L.trafRoads, L.trafCars, L.fx, L.facilities];
+      R.current.initialLayers = [L.suit, L.units, L.zones, L.green, L.soil, L.roads, L.roadBridges, L.roadMarks, L.roadContext, L.clearedHatch, L.cleared, L.parcels, L.hazard, ...PLAN_IDS.flatMap((id) => [L[`master_g_${id}`], L[`master_p_${id}`]]), L.scenGround, L.scenLot, L.scenGreen, L.scenRoad, L.scenStreet, L.flow, L.buildings, L.bmesh, L.scenBld, L.scenMesh, L.scenTrees, L.scenProps, L.gers, L.inundation, ...(SVC_ON ? [L.air, L.soilSources, L.khoroo] : []), L.boundary, L.trafRoads, L.trafCars, L.fx, L.facilities];
       R.current.map = map;
       const base = { map, popupEnabled: false, ui: { components: ["attribution"] } };
       const configure = (v: Any) => {
@@ -435,8 +450,8 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         map.ground = "world-elevation";
         const SceneView = (await import("@arcgis/core/views/SceneView")).default;
         if (dead) return;
-        treeSymbols().then((sy) => { if (dead) return; R.current.treeR = { type: "unique-value", field: "sp", defaultSymbol: sy.dec, uniqueValueInfos: Object.entries(sy).map(([k, symbol]) => ({ value: k, symbol })),
-          visualVariables: [{ type: "size", field: "h", axis: "height", valueUnit: "meters" }, { type: "size", axis: "width-and-depth", useSymbolValue: true }, { type: "rotation", field: "rot" }] }; setTreesOn(true); }).catch((e) => console.warn("[trees]", e));
+        { const sy = treeSymbols(); R.current.treeR = { type: "unique-value", field: "sp", defaultSymbol: sy.dec, uniqueValueInfos: Object.entries(sy).map(([k, symbol]) => ({ value: k, symbol })),
+          visualVariables: [{ type: "size", field: "h", axis: "height", valueUnit: "meters" }, { type: "size", axis: "width-and-depth", valueExpression: "$feature.h * Decode($feature.sp, 'dec', .78, 'pop', .36, .46)", valueUnit: "meters" }, { type: "rotation", field: "rot" }] }; setTreesOn(true); }
         return configure(new SceneView({ ...base, viewpoint: vp, qualityProfile: "high",
           environment: { atmosphereEnabled: true, atmosphere: { quality: "high" }, starsEnabled: false,
             lighting: { type: "sun", date: new Date("2026-04-23T03:00:00Z"), directShadowsEnabled: true, ambientOcclusionEnabled: true, cameraTrackingEnabled: false } } } as Any));
@@ -556,18 +571,22 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
             return { value: r.blk, symbol };
           }) }
       : { type:"simple", symbol:fill("#3f4650",0,"rgba(63,70,80,.9)",.8) };
-    L.scenGreen.visible = layers.scenGreen && showPlannedGreen;
-    L.scenLot.visible = sc || planRoads || (plannedOverview && layers.buildings);
-    L.scenStreet.visible = (sc && !textured) || (overviewPair && layers.osm && !real);
-    L.scenGround.visible = sc && real;
-    L.scenRoad.visible = textured;
+    L.scenGreen.visible = !sc && layers.scenGreen && showPlannedGreen;
+    L.scenLot.visible = planRoads || (plannedOverview && layers.buildings);
+    for (const id of PLAN_IDS) {
+      L[`master_p_${id}`].visible = sheet && id === scen.id;
+      L[`master_g_${id}`].visible = sc && !sheet && id === scen.id;
+    }
+    L.scenStreet.visible = overviewPair && layers.osm && !real;
+    L.scenGround.visible = false;
+    L.scenRoad.visible = false;
     // Модны цэгт хэсгийн дугаар байхгүй тул шүүлттэй үед харуулахгүй.
     L.scenTrees.minScale = mode === "2d" ? 5200 : 0;
-    L.scenTrees.visible = sc && layers.scenGreen && !filtering && (
-      (mode === "2d" && (scenView === "plan" || scenView === "green")) || (real && treesOn && (textured || scenView === "green"))
-    );
-    if (real && R.current.treeR && L.scenTrees.renderer.type !== "unique-value") L.scenTrees.renderer = R.current.treeR;
-    else if (!real && L.scenTrees.renderer.type !== "simple") L.scenTrees.renderer = tree2d;
+    L.scenTrees.visible = scene3d && surfOn && treesOn && layers.scenGreen; L.scenProps.visible = textured;
+    if (scene3d && L.scenProps.renderer.type !== "unique-value") L.scenProps.renderer = propRenderer();
+    else if (!scene3d && L.scenProps.renderer.type !== "simple") L.scenProps.renderer = tree2d;
+    if (scene3d && R.current.treeR && L.scenTrees.renderer.type !== "unique-value") L.scenTrees.renderer = R.current.treeR;
+    else if (!scene3d && L.scenTrees.renderer.type !== "simple") L.scenTrees.renderer = tree2d;
     L.scenMesh.visible = textured;
     L.scenBld.visible = sc ? !textured : !real && showWhiteBuildings && (planRoads || (showProposal && layers.buildings));
     L.scenLot.renderer = { type: "simple", symbol: plannedOverview ? fill("#f0f3f5", .8, "transparent", 0)
@@ -597,6 +616,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     L.scenStreet.opacity = sc && (scenView === "green" || scenView === "floors") ? .38 : 1;
     L.buildings.visible = showBuildings;
     L.stoveHouses.opacity = opacity.buildings ?? 1;
+    // 2D төлөвлөгөөнд барилга зурагтаа бий: давхарга нь зөвхөн товшилтод
+    if (sheet) L.scenBld.renderer = { type: "simple", symbol: fill("#ffffff", .004, "transparent", 0) };
+    if (sheet) L.buildings.visible = false;
     // хувилбарт: буулгах гэр хорооллын барилгыг нууж, үлдэхийг саарлаар
     const symKey = `${mode}${im ? "+mesh" : ""}-${relocView ? field : highlightGers ? "highlight-ger" : overviewPair ? "comparison" : activeSuit?.kind ?? "base"}`;
     if (R.current.symMode !== symKey) {      // тэмдгийг зөвхөн 2D ⇄ 3D солигдоход шинэчилнэ (3D тэмдэг MapView-д зурагддаггүй)
@@ -636,7 +658,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     if (sc) {
       // «Үлдэх барилга» тохиргоо шинэ барилгын өнгийг өөрчлөхгүй.
       L.scenBld.opacity = 1;
-      L.buildings.opacity *= scenView === "plan" ? .72 : .26;
+      if (mode === "2d") L.buildings.opacity *= .5;      // 3D-д бүдэг нь ghost тэмдэгтээ бий: ирмэгтэй давхаргын opacity-г солиход SceneView алдаа өгдөг
       if (scenView === "streets" || scenView === "green") L.scenBld.opacity = .22;
       if (scenView === "streets" || scenView === "floors") L.scenGreen.opacity *= .22;
       if (overlay) {
@@ -695,7 +717,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
           : { type: "picture-marker", url: href, width: "28px", height: "28px" } }));
       }
     }
-  }, [ready, currentBy, cleared, rows, visibleRows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, textured, planRoads, overviewPair, plannedOverview, showProposal, compareSide, scenView, scenMask, airOn, overlay, soilOn, soilHistory, showWhiteBuildings]);
+  }, [ready, currentBy, cleared, rows, visibleRows, blockWhere, filtering, vacantMap, floodView, floodSelection, siteMean, screen, relocView, matchBuildings, suitView, activeSuit, section, metric, facOnly, osmGreen, osmRoads, showPlannedGreen, scen, layers, prepView, benefit, ben, benefitLayer, mode, opacity, labels, im, real, showBuildings, treesOn, gerDuplicates, showDsm, highlightGers, currentMap, lightMap, textured, sheet, scene3d, surfOn, planRoads, overviewPair, plannedOverview, showProposal, compareSide, scenView, scenMask, airOn, overlay, soilOn, soilHistory, showWhiteBuildings]);
 
   // Төрөл сонгоход хэсгийн шүүлтүүр, тооцоог өөрчлөхгүй, зөвхөн тэмдгийг солино.
   useEffect(() => {
@@ -704,7 +726,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const symbol = (c:string) => mode==="3d" ? extrude(c) : fill(c,.97,"rgba(82,90,100,.8)",.6);
     const thematic = mode === "3d" ? base : { ...base, visualVariables: [] };
     R.current.L.buildings.renderer = section === "scenario" ? {
-      type: "simple", symbol: mode === "3d" ? extrude(RETAINED.color) : fill(RETAINED.color, .96, "rgba(77,99,125,.48)", .34),
+      type: "simple", symbol: mode === "3d" ? ghost : fill(RETAINED.color, .96, "rgba(77,99,125,.48)", .34),
       visualVariables: base.visualVariables,
     } : airOn && mode === "2d" ? {   // агаарын бохирдол: яндантай (зуухтай) байшинг тодруулна
       type: "unique-value", field: "bid", defaultSymbol: fill("#fafaf9", .9, "rgba(82,103,120,.6)", .4),
@@ -733,8 +755,13 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   // Хувилбарын самбарын «Ойртох» — төлөвлөх талбай (төслийн хил) руу
   useEffect(() => {
     if (!ready) return;
-    const go = () => {
+    const go = (e: Event) => {
       const { view, L } = R.current;
+      if ((e as CustomEvent).detail === "heart") {      // шинэ төв талбай
+        const center = [106.9573, 47.9254];
+        view?.goTo(view.type === "3d" ? { center, scale: 1500, tilt: 58, heading: 350 } : { center, scale: 2200 }, { duration: 900 }).catch(() => {});
+        return;
+      }
       L?.boundary?.queryExtent().then((r: Any) => { if (r?.extent) view?.goTo(r.extent.expand(1.08), { duration: 700 }).catch(() => {}); }).catch(() => {});
     };
     window.addEventListener("scen-focus", go);
@@ -766,7 +793,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       && buildingStyle === "all" && !layers.ortho && !showDsm;
     L.roadContext.effect = detail ? shadow : null;
     const planning = section === "scenario" && mode === "2d";
-    L.scenBld.effect = planning && !overlay && (scenView === "plan" || scenView === "floors")
+    L.scenBld.effect = planning && !overlay && scenView === "floors"
       ? "drop-shadow(1.4px,2px,1.3px,rgba(31,57,83,.38))" : null;
     L.scenStreet.effect = planning ? "drop-shadow(0px,0px,1.2px,rgba(255,255,255,.95))" : null;
     L.boundary.effect = mode === "2d" ? "drop-shadow(0px,0px,1.8px,rgba(255,255,255,.95))" : null;
@@ -882,7 +909,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       [L.scenBld,where(plan,"kind = 'bld'")],
       [L.scenStreet,where(plan, overviewPair ? (secondary ? "" : "cls = 'existing'") : scenExisting ? "" : "cls <> 'existing'")],
       [L.scenRoad,plan],
-      [L.scenTrees,plan],
+      [L.scenTrees,plan],[L.scenProps,plan],
       [L.scenGround,`site = '${scen.site}'`],
       [L.facilities,facilityFilter],
       [L.units,blockWhere],
@@ -992,14 +1019,14 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
     const r = R.current; if (!ready || !r.map) return;
     let dead = false;
     const drop = () => { if (r.surf) { r.map.ground.layers.remove(r.surf); r.surf.destroy?.(); r.surf = undefined; } };
-    if (!showBuildings3d && !imUse) { drop(); setSurfOn(false); return; }
+    if (!showBuildings3d && !imUse && !scene3d) { drop(); setSurfOn(false); return; }
     const mesh = imUse && meshRings ? { ext: MESH_EXT, rings: meshRings, drop: 1.2 } : undefined;
     createTerrainLayer(mesh, mesh && scOn ? scen.site : null).then((lyr) => {
       if (dead || !lyr) { lyr?.destroy?.(); return; }
       drop(); r.surf = lyr; r.map.ground.layers.add(lyr); setSurfOn(true);
     }).catch((e) => console.error("[dtm]", e));
     return () => { dead = true; };
-  }, [ready, showBuildings3d, imUse, meshRings, scOn, scen.site]);
+  }, [ready, showBuildings3d, imUse, meshRings, scOn, scene3d, scen.site]);
 
   // ── хувилбар: дахин төлөвлөх бүсэд серверийн mesh-ийг тайрч (clip), шинэ барилгыг цэвэр газарт суулгана ──
   useEffect(() => {
@@ -1236,9 +1263,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
   useEffect(() => {
     const lyr = R.current.L.scenMesh; if (!ready || !lyr || !textured) return;
     let dead = false;
-    buildScenMesh({ id: scen.id, site: scen.site, floorDelta: scen.floorDelta }).then((g) => { if (dead) return; lyr.removeAll(); if (g) lyr.add(g); }).catch((e) => console.warn("[scen3d]", e));
+    buildScenMesh({ id: scen.id, site: scen.site, floorDelta: scen.floorDelta, byFloor: scenView === "floors" }).then((g) => { if (dead) return; lyr.removeAll(); if (g) lyr.add(g); }).catch((e) => console.warn("[scen3d]", e));
     return () => { dead = true; };
-  }, [ready, textured, scen.id, scen.site, scen.floorDelta]);
+  }, [ready, textured, scen.id, scen.site, scen.floorDelta, scenView]);
 
   // ── 2D ⇄ 3D: идэвхтэй view-ийн container-ийг чөлөөлж, нөгөөг нь ижил харагдацаар (viewpoint) залгана ──
   useEffect(() => {
@@ -1271,7 +1298,9 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
       if (dead) return;
       // Хадгалсан камерын хуучин өндрийг ашиглавал газрын төв нь зөрдөг.
       const target = [center.longitude, center.latitude];
-      await v.goTo(mode === "3d" ? { center: target, scale, tilt, heading } : { center: target, scale, rotation: -heading },
+      // 05: бүтэн талбайгаас 3D рүү шилжвэл төв хүрээлэн, өмнөд хотгорыг ойроос ташуу харуулна
+      const hero = mode === "3d" && section === "scenario" && old.scale > 7000;
+      await v.goTo(hero ? { center: [106.9563, 47.9262], scale: 2900, tilt: 62, heading: 345 } : mode === "3d" ? { center: target, scale, tilt, heading } : { center: target, scale, rotation: -heading },
         { animate: false }).catch(() => {});
       if (dead) return;
       setTick((t) => t + 1); setBusy(false);
@@ -1358,6 +1387,7 @@ export default function MapCanvas({ layers, setLayers, buildingStyle, compareSid
         style={{ position: "absolute", inset: 0, pointerEvents: "none", width: "100%", height: "100%" }} />}
       {floodView && <div ref={probe} hidden className="floodProbe" />}
       {children(buildingLegend, mode, textured)}
+      {section === "scenario" && !secondary && ready && !busy && <><PlanZones getView={() => R.current.view} tick={mode} /><PlanRoads getView={() => R.current.view} tick={mode} /></>}
       {relocView && <MapAssetCard />}
       <MapTools getView={() => R.current.view} wrap={wrap} mods={mods} ready={ready} busy={busy} tick={tick} mode={mode} setMode={setMode} filtering={filtering}
         showScale={mode === "2d" && (scOn || !!compareSide || (lightMap && (layers.parcels || layers.units)))}

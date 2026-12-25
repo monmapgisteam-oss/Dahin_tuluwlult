@@ -15,12 +15,17 @@ export const STREET_TYPE = {
   existing: { label: "Одоогийн зам · хэвээр", color: "#98a3ae", cls: ["existing"] },
 };
 export const RETAINED = { label: "Үлдэх барилга", color: "#a8b4c2" };
-export const DISTRICT_HOME = [
-  { label: "Сууц · 1–3 давхар", color: "#a9cbee" },
-  { label: "Сууц · 4 давхар", color: "#78aadd" },
-  { label: "Сууц · 5+ давхар", color: "#3f77b5" },
-  { label: "Үйлчилгээ, ажлын байр", color: "#8b6fc0" },
-];
+/** Бүсчилсэн зураг: шинэ зүйл тод, ногоон ба үлдэх зүйл бүдэг. Нэг утга — нэг өнгө. */
+export const DISTRICT_BLD = {
+  res: { label: "Сууц", color: "#2f6fb8" }, work: { label: "Үйлчилгээ, ажлын байр", color: "#7d55b8" },
+  school: { label: "Сургууль", color: "#f09a1a" }, kinder: { label: "Цэцэрлэг", color: "#e2506a" },
+};
+export const DISTRICT_STREET = { label: "Гудамж", color: "#e2621b" };
+export const DISTRICT_GREEN = {
+  park: { label: "Цэцэрлэгт хүрээлэн, хашаа", color: "#7cc79b", alpha: .55 },
+  slope: { label: "Энгэрийн хамгаалалтын ногоон", color: "#b3c79a", alpha: .38 },
+  corridor: { label: "Үерийн ус өнгөрөх зурвас", color: "#7cc4d6", alpha: .55 },
+};
 export const SCEN_ROLE = {
   res: { label: "Орон сууц", color: "#78aadd" }, school: { label: "Сургууль", color: "#f4b449" }, kinder: { label: "Цэцэрлэг", color: "#e87486" },
 };
@@ -31,3 +36,11 @@ export const GREEN_ROLE = {
   slope: { label: "Хамгаалалтын ногоон", color: "#a2b78b" },
 };
 export const GREEN = { ...GREEN_ROLE, pocket: GREEN_ROLE.park, yard: GREEN_ROLE.court };
+/** 05 · ерөнхий төлөвлөгөөний зургийн өнгө (planning/master_art.py-тэй ижил) */
+export const MASTER_BLD = [
+  { label: "Орон сууц", color: "#4a7fc0" }, { label: "Сургууль", color: "#f6b93b" }, { label: "Цэцэрлэг", color: "#f58fb0" },
+];
+export const MASTER_KEY = [
+  { label: "Цэцэрлэгт хүрээлэн", color: "#c0c97d" }, { label: "Ой", color: "#7f9150" }, { label: "Ус", color: "#56b4de" }, { label: "Мөсөн гулгуур", color: "#d3ecf8" },
+];
+export const RETAINED_KEY = { label: "Үлдэх барилга", color: "#e0e3e6" };

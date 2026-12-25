@@ -127,11 +127,11 @@ def zone_m():
     return next(r for r in lim("pw.protection_zone")["rows"] if r["class"] == "ohl_1_20_kv")["substation_heat_centre_each_side_m"]
 
 
-def sites(plan):
+def sites(plan, park=True):
     """Дэд өртөө багтах цэг: төлөвлөх газар, гудамжны дэргэд; барилга, хашаанаас нормын зайтай, үерийн зурвас, эгц налуу, сургууль, цэцэрлэгийн талбай, цэцэрлэгт хүрээлэнгээс гадуур.
     Гудамж нь хамгийн ойрын хананаас ойр байх нөхцөл тээврийн замыг барилгаар таслуулахгүй. → xy, гудамжны зангилаа, түүн хүртэлх зай"""
     net, g, s = plan.net, plan.green, plan.streets
-    bar = [sh.buffer(x, TP_R) for x in (plan.flood, *plan.lots.geometry[plan.lots.role != "res"], *g.geometry[g.role.isin(["corridor", "yard", "park"])])]
+    bar = [sh.buffer(x, TP_R) for x in (plan.flood, *plan.lots.geometry[plan.lots.role != "res"], *g.geometry[g.role.isin(["corridor", "yard", "pocket"] + ["park"] * park)])]
     land = plan.zones.union_all().buffer(-TP_R).difference(sh.union_all(bar + list(sh.buffer(s.geometry.to_numpy(), s.width / 2 + TP_R))))
     x0, y0, x1, y1 = land.bounds
     xy = np.stack(np.meshgrid(np.arange(x0, x1, 6.), np.arange(y0, y1, 6.)), -1).reshape(-1, 2)
@@ -142,6 +142,8 @@ def sites(plan):
                         & (d <= np.minimum(wall + TP_R, ROAD_M)) & ~sh.intersects(plan.flood, sh.points(net.xy[node])))
     ok = ok[np.argsort(d[ok], kind="stable")]
     ok = ok[np.unique((xy[ok] // CELL).astype(int), axis=0, return_index=True)[1]]
+    if park and len(ok) < 40:                                        # чөлөөт зохиомжид үлдсэн ногоон бүр «park»: гудамжны захын ногоонд зөвшөөрнө
+        return sites(plan, False)
     return xy[ok], node[ok], d[ok]
 
 
@@ -257,7 +259,9 @@ def lv(plan, node, hl, V, S, own, who, chain):
     net, amps, (both, one) = plan.net, max(a for a, _ in LV.values()), loss_max(); cap = math.sqrt(3) * U * amps / 1000
     lines, segs, du = [], [], np.zeros(len(V)); count, split = np.zeros(len(net.len), int), np.zeros(len(net.len), bool)
     for k, j in enumerate(own):
-        group = np.flatnonzero(who == k); root, stub = S["node"][j], S["stub"][j]; tr = net.tree([root], node[group])
+        group = np.flatnonzero(who == k)
+        if not len(group): continue                                  # ачаалал оногдоогүй дэд өртөө
+        root, stub = S["node"][j], S["stub"][j]; tr = net.tree([root], node[group])
         n, sec, far, flow = np.zeros(net.n, int), np.zeros(net.n, int), np.zeros(net.n), np.zeros((net.n, len(COLS)))
         for v0, blds, via in feeders(tr, node, V, group, cap, chain):
             c = np.array([a for a, _ in via], int); v = np.array([a for _, a in via]).reshape(-1, len(COLS)); w = pq(v)
@@ -347,7 +351,9 @@ def mv(plan, S, own, V, who, src, rings):
 def design(plan, S, node, hl, V, kva, count, src, rings, chain):
     """Нэг чадлын хувьсгуурын бүтэн хувилбар: дэд өртөөний тоог хамгийн цөөнөөс нэгээр нэмж, алдагдал хэтэрсэн барилга цөөн, дараа нь индекс бага тоог авна."""
     low = max(1, math.ceil(demand(V.sum(0))[1] / kva / lim("pw.tp_load_factor")["overload_limit_dry"])); best, own, worse = None, (), 0
-    for n in ([count] if count else range(low, low + MORE)):
+    for n in ([count] if count else range(low, low + 8 * MORE)):      # хуваарилалт олдтол тоог нэмнэ; олдсоны дараа MORE-оос цааш явахгүй
+        if best is not None and n >= low + MORE:
+            break
         a = siting(S, V, kva, n, own, bool(count))
         if a is None:
             continue
@@ -359,6 +365,8 @@ def design(plan, S, node, hl, V, kva, count, src, rings, chain):
             worse += 1
         if worse == 2:
             break
+    if best is None:
+        return None
     best["mv"] = mv(plan, S, best["own"], V, best["who"], src, rings); best["index"] += best["mv"]["cable"] / 1000
     return best
 
@@ -448,7 +456,11 @@ def scenarios(plan, S, V, lamps, kva, trade, ev, heat):
     rows = []
     for name, v in [("Энэ тооцоо", V)] + [(name, consumers(plan, trade, x if key == "ev" else ev, x if key == "heat" else heat, lamps)) for name, key, x in TRY]:
         s = float(demand(v.sum(0))[1]); low = math.ceil(s / kva / lim("pw.tp_load_factor")["overload_limit_dry"])
-        n = next(n for n in itertools.count(max(1, low)) if siting(S, v, kva, n)); rows.append([name, s / 1000, s / plan.hh, n, n - (rows[0][3] if rows else n)])
+        cap = kva * lim("pw.tp_load_factor")["overload_limit_dry"]; big = float(demand(v)[1].max()) > cap      # ганц барилга нэг өртөөний чадлаас хэтэрвэл тоо нэмээд тусгүй
+        n = None if big else next((n for n in range(max(1, low), low + 3 * MORE) if n <= len(S["xy"]) and siting(S, v, kva, n)), None)
+        if n is None:
+            rows.append([name, s / 1000, s / plan.hh, "багтахгүй", "—"]); continue
+        rows.append([name, s / 1000, s / plan.hh, n, n - rows[0][3] if rows and isinstance(rows[0][3], int) else 0])
     return rows
 
 
@@ -468,7 +480,9 @@ def build(plan, kva=0, count=0, chain=5, rings=0, trade=20., ev=0., heatpump=0.)
     xy, at, stub = sites(plan); u, inv = np.unique(node, return_inverse=True)
     D = dijkstra(net.graph(), indices=u)[:, at].T[:, inv] + stub[:, None] + hl; ok = np.isfinite(D).all(1)
     S = {"xy": xy[ok], "node": at[ok], "stub": stub[ok], "D": D[ok]}; src = supply(plan, np.isfinite(net.dist([node[0]])))
-    alts = [design(plan, S, node, hl, V, k, count, src, rings, chain) for k in ((kva,) if kva else TP_KM)]
+    alts = [design(plan, S, node, hl, V, k, count, src, rings, chain) for k in ((kva,) if kva else TP_KM)]; alts = [a for a in alts if a]
+    if not alts:
+        raise ValueError("Дэд өртөөний хуваарилалт олдсонгүй")
     A = min([a for a in alts if a["kva"] in lim("pw.tp_city_sizes")] or alts, key=lambda a: (a["bad"], a["index"]))
     loads(R, plan, V, trade, ev, heatpump); network(R, plan, S, A, alts, V, hook, hl, src); streets(R, lamps, lit)
     outlook(R, plan, A, V, scenarios(plan, S, V, lamps, A["kva"], trade, ev, heatpump), src)
@@ -501,7 +515,7 @@ def loads(R, plan, V, trade, ev, heatpump):
 def network(R, plan, S, A, alts, V, hook, hl, src):
     net, b, N, M, n, kva, own, who = plan.net, plan.bld, A["lv"], A["mv"], A["n"], A["kva"], A["own"], A["who"]
     (both, one), top, du, xy, G = loss_max(), lim("pw.tp_load_factor")["overload_limit_dry"], N["du"], S["xy"][own], total(V, who, n)
-    no, lines = [f"ДӨ-{k + 1}" for k in range(n)], N["lines"]; wall, care, fence = around(plan, xy); far = [max(x["far"] for x in lines if x["tp"] == k) for k in range(n)]
+    no, lines = [f"ДӨ-{k + 1}" for k in range(n)], N["lines"]; wall, care, fence = around(plan, xy); far = [max((x["far"] for x in lines if x["tp"] == k), default=0.) for k in range(n)]
     R.table("alternatives", "Хувьсгуурын чадлын хувилбар", ["Дэд өртөө", "Тоо", "Нэг өртөөнд айл", "0.4 кВ-ын кабель, км", "10 кВ-ын кабель, км", "Хамгийн хол барилга, м", "Алдагдал хэтэрсэн барилга", "Индекс, км", "Сонгосон"],
             [[f"2×{a['kva']} кВА", a["n"], plan.hh / a["n"], a["lv"]["cable"] / 1000, a["mv"]["cable"] / 1000, max(x["far"] for x in a["lv"]["lines"]), a["bad"], a["index"],
               "✓" if a is A else "" if a["kva"] in lim("pw.tp_city_sizes") else "хотын сүлжээний чадал биш, харьцуулалтад"] for a in alts])
@@ -584,12 +598,13 @@ def outlook(R, plan, A, V, scen, src):
         R.ask(f"Нийт ачаалал {fmt(s)} МВА, {fmt(lim('pw.connection_5mva'))} МВА-аас их тул Диспетчерийн үндэсний төвийн горимын тооцоог хэзээ захиалах вэ?", "захиалагч", "техникийн нөхцөлийн хүсэлтэд заавал хавсаргана; нөхцөлийг эрчим хүчний асуудал эрхэлсэн яам олгоно (ЗГ 2020/97, 1-р хавсралт 1.4, 2.6.2)")
     R.ask("Дэд өртөөнд хуурай хувьсгуур тавих уу, тосон уу?", "захиалагч, цахилгаан түгээх байгууллага", "тооцоонд хуурай хувьсгуурын 1.2 хэт ачааллыг авсан; тосон хувьсгуурт үйлдвэрлэгчийн утга, ил тавивал галын зай хэрэгтэй")
     R.ask(f"Доод давхрын {fmt(plan.bld.gfa_com.sum())} м² үйлчилгээний талбайд ямар үйлчилгээ орох вэ (хоолны газар, супермаркет, оффис)?", "төлөвлөгч, захиалагч", "үйлчилгээний ачаалал нийт ачааллын гол хэсгийг тодорхойлж, дэд өртөөний тоонд нөлөөлнө")
+    add = lambda x: f"дэд өртөө {x[4]}-ээр нэмэгдэнэ" if isinstance(x[4], int) else f"зарим барилга 2×{A['kva']} кВА-ын нэг дэд өртөөнд багтахгүй"
     N, M, L = A["lv"], A["mv"], R.d["kpi"]; k = {x["key"]: x["value"] for x in L}
     R.say(f"{fmt(round(plan.hh))} айл, доод давхрын үйлчилгээ, сургууль, цэцэрлэгийн нийт тооцоот ачаалал {fmt(s)} МВА, айлд ногдох оргил {k['load_flat']:.2f} кВт.")
     R.say(f"{A['n']} дэд өртөө (2×{A['kva']} кВА) хангана: хэвийн үед хамгийн ихдээ {k['tp_load']:.0f} %, нэг хувьсгуур тасрахад нөгөө нь {100 * A['load'].max() / A['kva']:.0f} % ачаална.")
     R.say(f"0.4 кВ-ын {N['cable'] / 1000:.1f} км, 10 кВ-ын {M['cable'] / 1000:.1f} км кабель, {len(rings)} цагираг; хамгийн хол барилга {k['far']:.0f} м, хүчдэлийн алдагдал {N['du'].max() / 2:.1f} % (нэг кабель тасрахад {N['du'].max():.1f} %).")
     R.say(f"Гэрэлгүй гудамжид {k['poles']} гэрлийн шон, {k['light_kw']:.0f} кВт; дээврийн нарны цахилгаан жилд {mwh:,.0f} МВт·ц өгөх боломжтой.")
-    R.say(f"Орон сууцны 10 % нь дулааны насосоор халвал ачаалал {scen[-2][1]:.1f} МВА болж, дэд өртөө {scen[-2][4]}-ээр нэмэгдэнэ; зогсоолын 50 % цэнэглэгчтэй бол {scen[-3][4]}-ээр.")
+    R.say(f"Орон сууцны 10 % нь дулааны насосоор халвал ачаалал {scen[-2][1]:.1f} МВА болж, {add(scen[-2])}; зогсоолын 50 % цэнэглэгчтэй бол {add(scen[-3])}.")
 
 
 def command(plan, extra):
